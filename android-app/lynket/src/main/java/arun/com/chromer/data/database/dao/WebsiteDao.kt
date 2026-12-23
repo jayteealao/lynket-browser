@@ -200,7 +200,8 @@ interface WebsiteDao {
     /**
      * Records one visit to [url] at [now], in one SQL statement: a new row with one visit and the
      * given details, or, for a stored URL, one more visit and the new visit time. A stored row keeps
-     * its id, its title and its other details. Two visits to the same new page at the same moment
+     * its id, its title and its other details; only an empty detail takes the given one, so a page
+     * that could not be fetched on its first visit gets its details later. Two visits to the same new page at the same moment
      * give one row with two visits, because one statement runs under SQLite's write lock.
      *
      * The statement rewrites a stored row with its own id (`INSERT OR REPLACE` of the row read in
@@ -213,11 +214,11 @@ interface WebsiteDao {
             (id, url, title, favicon_url, canonical_url, theme_color, amp_url, bookmarked, created_at, visit_count)
         SELECT seen.id,
                :url,
-               CASE WHEN seen.id IS NULL THEN :title ELSE seen.title END,
-               CASE WHEN seen.id IS NULL THEN :faviconUrl ELSE seen.favicon_url END,
-               CASE WHEN seen.id IS NULL THEN :canonicalUrl ELSE seen.canonical_url END,
-               CASE WHEN seen.id IS NULL THEN :themeColor ELSE seen.theme_color END,
-               CASE WHEN seen.id IS NULL THEN :ampUrl ELSE seen.amp_url END,
+               IFNULL(NULLIF(seen.title, ''), :title),
+               IFNULL(NULLIF(seen.favicon_url, ''), :faviconUrl),
+               IFNULL(NULLIF(seen.canonical_url, ''), :canonicalUrl),
+               IFNULL(NULLIF(seen.theme_color, ''), :themeColor),
+               IFNULL(NULLIF(seen.amp_url, ''), :ampUrl),
                CASE WHEN seen.id IS NULL THEN :bookmarked ELSE seen.bookmarked END,
                :now,
                IFNULL(seen.visit_count, 0) + 1

@@ -110,6 +110,36 @@ class WebsiteDaoRecordVisitTest {
   }
 
   @Test
+  fun aVisitFillsOnlyTheEmptyDetailsOfAStoredRow() = runTest {
+    val stored = WebsiteEntity(
+      url = "https://blank.example/",
+      title = null,
+      faviconUrl = "",
+      canonicalUrl = null,
+      themeColor = "#3F51B5",
+      ampUrl = null,
+      bookmarked = true,
+      createdAt = 1_000L,
+      visitCount = 1
+    )
+    val id = dao.insert(stored)
+
+    dao.visit("https://blank.example/", title = "Loaded page")
+
+    assertThat(dao.getByUrl("https://blank.example/")).isEqualTo(
+      stored.copy(
+        id = id,
+        title = "Loaded page",
+        faviconUrl = "https://new.example/icon.png",
+        canonicalUrl = "https://new.example/canonical",
+        ampUrl = "https://new.example/amp",
+        createdAt = clock.now().toEpochMilliseconds(),
+        visitCount = 2
+      )
+    )
+  }
+
+  @Test
   fun aNewUrlGetsOneRowWithOneVisitInOneStatement() = runTest {
     assertThat(dao.getCount()).isEqualTo(0) // opens the database, so its schema statements are not counted
     driver.clear()
