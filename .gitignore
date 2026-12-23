@@ -47,3 +47,9 @@ _sandbox
 
 # Workflow records live in the records repo.
 .ai/workflows/
+
+# sdlc-workflow artifacts
+.ai/*
+!.ai/ship-plan.md
+!.ai/sdlc-config.json
+!.ai/design/

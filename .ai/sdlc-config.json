@@ -1,0 +1,28 @@
+{
+  "records": {
+    "project": "lynket-browser"
+  },
+  "testProfile": {
+    "budget": {
+      "preset": "balanced",
+      "slice": 600,
+      "long": 3600,
+      "machines": []
+    },
+    "full": {
+      "command": "cd /d C:\\Users\\jayte\\Documents\\dev\\lynket-browser\\android-app && C:\\Users\\jayte\\Documents\\dev\\lynket-browser\\android-app\\gradlew.bat :lynket:testDebugUnitTest",
+      "estimateSeconds": 900,
+      "measuredSeconds": 410,
+      "measuredAt": "2026-11-09T09:07:10Z",
+      "passedAt": "baa17ee03a651726e09f0322fb0658171fd1f47b"
+    },
+    "heavy": {
+      "command": "cd /d C:\\Users\\jayte\\Documents\\dev\\lynket-browser\\android-app && C:\\Users\\jayte\\Documents\\dev\\lynket-browser\\android-app\\gradlew.bat :lynket:lintDebug :lynket:verifyRoborazziDebug",
+      "estimateSeconds": 900,
+      "measuredSeconds": 446,
+      "measuredAt": "2026-11-09T09:14:38Z",
+      "passedAt": "baa17ee03a651726e09f0322fb0658171fd1f47b"
+    }
+  },
+  "artifactTracking": "ignored"
+}
