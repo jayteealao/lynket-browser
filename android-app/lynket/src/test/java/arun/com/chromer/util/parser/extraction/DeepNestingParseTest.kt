@@ -25,7 +25,7 @@ import org.junit.Test
 class DeepNestingParseTest {
 
   @Test
-  fun deeplyNestedPageParsesAndExtractsWithinFiveSeconds() {
+  fun deeplyNestedPageParsesAndExtractsWithinTheTimeLimit() {
     val html = deeplyNestedPage()
     assertThat(html.length).isAtLeast(1_000_000)
 
@@ -40,8 +40,12 @@ class DeepNestingParseTest {
     println("Deeply nested page (${html.length} chars): parse and extraction took $millis ms")
 
     assertWithMessage("parse and extraction threw").that(failure).isNull()
-    assertWithMessage("parse and extraction took $millis ms").that(millis).isLessThan(5_000L)
+    assertWithMessage("parse and extraction took $millis ms").that(millis).isLessThan(limitMillis())
   }
+
+  // GitHub's runners are slower than a development machine and vary from run to run, so there the
+  // limit only catches a hang or a severe slowdown. GitHub Actions sets CI to true.
+  private fun limitMillis(): Long = if (System.getenv("CI") == "true") 30_000L else 5_000L
 
   private fun parseAndExtract(html: String) {
     val document = Jsoup.parse(html, URL)
