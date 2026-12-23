@@ -91,12 +91,14 @@ internal constructor(
 
   /**
    * The one chain of a website read: the cache, then history, then the network, and the bare
-   * address when nothing answers, which is a failed fetch. [saves] says what the read stores;
+   * address when nothing answers, which is a failed fetch. A history row without details is the
+   * visit of a page that could not be fetched, so the network is read again. [saves] says what the read stores;
    * with [readsStores] false it skips the cache and history and reads the network only.
    */
   private fun lookup(url: String, saves: Saves, readsStores: Boolean = true): Flow<WebsiteLookup> = flow {
     val known = if (readsStores) {
-      cacheStore.getWebsite(url).filterNotNull().firstOrNull() ?: historyRepository.get(Website(url))
+      cacheStore.getWebsite(url).filterNotNull().firstOrNull()
+        ?: historyRepository.get(Website(url))?.takeIf { it.hasDetails() }
     } else {
       null
     }
@@ -126,6 +128,10 @@ internal constructor(
     Timber.e(throwable)
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.flowOn(Dispatchers.IO)
+
+  /** A fetched page always has a canonical address, so a page without a title has details too. */
+  private fun Website.hasDetails(): Boolean =
+    listOf(title, faviconUrl, canonicalUrl, themeColor).any { !it.isNullOrEmpty() }
 
   override fun getWebsiteColorSync(url: String): Int {
     return blockingWait("WebsiteRepository.getWebsiteColorSync") {

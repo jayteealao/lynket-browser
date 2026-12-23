@@ -212,6 +212,46 @@ class DefaultWebsiteRepositoryTest {
     assertThat(cache.saves.map { it.url }).containsExactly(url)
   }
 
+  @Test
+  fun a_page_whose_first_lookup_failed_is_read_from_the_network_again() = runBlocking<Unit> {
+    history.stored = Website(url)
+    network.website = site
+
+    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+
+    assertThat(lookup.fromNetwork).isTrue()
+    assertThat(lookup.fetchFailed).isFalse()
+    assertThat(lookup.website.title).isEqualTo("Example page")
+    withTimeout(5_000) {
+      history.firstInsert.await()
+      cache.firstSave.await()
+    }
+    assertThat(history.inserts.map { it.title }).containsExactly("Example page")
+    assertThat(cache.saves.map { it.url }).containsExactly(url)
+  }
+
+  @Test
+  fun a_page_that_fails_again_is_still_failed_and_counts_one_visit() = runBlocking<Unit> {
+    history.stored = Website(url)
+
+    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+
+    assertThat(lookup.fetchFailed).isTrue()
+    delay(SETTLE_MS)
+    assertThat(history.inserts.map { it.url }).containsExactly(url)
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun a_fetched_page_without_a_title_is_known_from_history() = runBlocking<Unit> {
+    history.stored = Website(url).apply { canonicalUrl = url }
+
+    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+
+    assertThat(lookup.fromNetwork).isFalse()
+    assertThat(lookup.fetchFailed).isFalse()
+  }
+
   private class CountingStore : WebsiteStore {
     @Volatile var website: Website? = null
     @Volatile var failure: Throwable? = null
