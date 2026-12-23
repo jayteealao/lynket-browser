@@ -161,8 +161,8 @@ its settings. The emulator tests run on Google's API 34 image only.
 
 ## CI
 
-Today CI runs no check: every job in `.github/workflows/android.yml` is commented out, and the
-emulator tests run by hand. An emulator test can fail for reasons of the emulator, such as a slow
+Today CI checks each pull request to `main` (`.github/workflows/pr-checks.yml`), but it starts no
+emulator: the emulator tests run by hand. An emulator test can fail for reasons of the emulator, such as a slow
 boot or a busy host, so a CI gate on it can block work that is fine.
 
 | Criterion | Check | Where |
