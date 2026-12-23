@@ -201,8 +201,9 @@ interface WebsiteDao {
      * Records one visit to [url] at [now], in one SQL statement: a new row with one visit and the
      * given details, or, for a stored URL, one more visit and the new visit time. A stored row keeps
      * its id, its title and its other details; only an empty detail takes the given one, so a page
-     * that could not be fetched on its first visit gets its details later. Two visits to the same new page at the same moment
-     * give one row with two visits, because one statement runs under SQLite's write lock.
+     * that could not be fetched on its first visit gets its details later. Two visits to the same
+     * new page at the same moment give one row with two visits, because one statement runs under
+     * SQLite's write lock.
      *
      * The statement rewrites a stored row with its own id (`INSERT OR REPLACE` of the row read in
      * the same statement), so the id never changes. It is not `@Upsert`, which can replace the row
