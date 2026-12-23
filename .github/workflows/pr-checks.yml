@@ -1,0 +1,86 @@
+# Added by wf ship-plan build — plan v1, 2026-12-23
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+# A new push to the pull request replaces the run of the push before it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    # The status of each job on the pull request is the bare check name.
+    name: ${{ matrix.check }}
+    # Windows only: gradle/verification-metadata.xml has the aapt2 checksum for Windows alone.
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+        check: [compose-only, lint, unit-tests, disk-cache-tests, screenshots, release-build]
+        include:
+          - check: compose-only
+            command: bash android-app/scripts/check-compose-only.sh
+          - check: lint
+            command: cd android-app && ./gradlew :lynket:lintDebug
+          - check: unit-tests
+            command: cd android-app && ./gradlew :lynket:testDebugUnitTest
+          - check: disk-cache-tests
+            command: cd android-app && ./gradlew :disk-cache:testDebugUnitTest
+          - check: screenshots
+            command: cd android-app && ./gradlew :lynket:verifyRoborazziDebug
+          - check: release-build
+            command: cd android-app && ./gradlew :lynket:assembleRelease
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Gradle accepts only the JDK that this file names, so the version is read from it.
+      - name: Read the JDK version
+        id: jdk
+        if: matrix.check != 'compose-only'
+        run: sed -n 's/^toolchainVersion=\([0-9]*\).*/version=\1/p' android-app/gradle/gradle-daemon-jvm.properties >> "$GITHUB_OUTPUT"
+
+      - name: Set up the JetBrains Runtime
+        if: matrix.check != 'compose-only'
+        uses: actions/setup-java@v6
+        with:
+          distribution: jetbrains
+          java-version: ${{ steps.jdk.outputs.version }}
+          cache: gradle
+          cache-dependency-path: |
+            android-app/**/gradle.lockfile
+            android-app/gradle/verification-metadata.xml
+            android-app/gradle/wrapper/gradle-wrapper.properties
+          # One job saves the cache. The jobs share a key, so the first to finish would otherwise
+          # fix a cache that holds only its own dependencies.
+          cache-read-only: ${{ matrix.check != 'screenshots' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Run ${{ matrix.check }}
+        run: ${{ matrix.command }}
+
+      - name: Upload the reports
+        if: failure() && matrix.check != 'compose-only'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.check }}-reports
+          path: |
+            android-app/*/build/reports/
+            android-app/*/build/outputs/roborazzi/
+            android-app/*/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
