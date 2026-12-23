@@ -129,7 +129,10 @@ internal constructor(
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.flowOn(Dispatchers.IO)
 
-  /** A fetched page always has a canonical address, so a page without a title has details too. */
+  /**
+   * A parsed page always has a canonical address, so a page without a title has details too. A file
+   * that is not a page, such as an image, has none; the cache keeps its answer.
+   */
   private fun Website.hasDetails(): Boolean =
     listOf(title, faviconUrl, canonicalUrl, themeColor).any { !it.isNullOrEmpty() }
 
