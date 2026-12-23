@@ -51,8 +51,9 @@ interface WebsiteRepository {
   fun lookUpWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup>
 
   /**
-   * Reads the page of [url] from the network only, storing what [lookUpWebsite] would, and tells
-   * whether it could not be fetched. A web head whose site is already known reads its page this way.
+   * Reads the page of [url] from the network only, and tells whether it could not be fetched. The
+   * page goes to the cache, or nowhere when [incognito], and no visit goes to history: a web head
+   * whose site is already known reads its page this way after [lookUpWebsite] recorded the visit.
    */
   fun fetchWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup> = lookUpWebsite(url, incognito)
 

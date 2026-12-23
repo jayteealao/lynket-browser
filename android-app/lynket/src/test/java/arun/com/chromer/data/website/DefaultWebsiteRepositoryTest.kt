@@ -252,6 +252,32 @@ class DefaultWebsiteRepositoryTest {
     assertThat(lookup.fetchFailed).isFalse()
   }
 
+  @Test
+  fun a_fetch_after_the_lookup_of_a_known_site_adds_no_second_visit() = runBlocking<Unit> {
+    history.stored = site
+    network.website = site
+
+    repository.lookUpWebsite(url, incognito = false).first()
+    repository.fetchWebsite(url, incognito = false).first()
+
+    withTimeout(5_000) { cache.firstSave.await() }
+    delay(SETTLE_MS)
+    assertThat(history.inserts).hasSize(1)
+    assertThat(cache.saves).hasSize(1)
+  }
+
+  @Test
+  fun a_fetch_that_fails_after_the_lookup_adds_no_second_visit() = runBlocking<Unit> {
+    history.stored = site
+
+    repository.lookUpWebsite(url, incognito = false).first()
+    val fetch = repository.fetchWebsite(url, incognito = false).first()
+
+    assertThat(fetch.fetchFailed).isTrue()
+    delay(SETTLE_MS)
+    assertThat(history.inserts).hasSize(1)
+  }
+
   private class CountingStore : WebsiteStore {
     @Volatile var website: Website? = null
     @Volatile var failure: Throwable? = null

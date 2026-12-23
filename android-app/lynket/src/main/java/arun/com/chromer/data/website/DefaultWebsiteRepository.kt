@@ -69,7 +69,7 @@ internal constructor(
     lookup(url, if (incognito) Saves.NOTHING else Saves.ALL)
 
   override fun fetchWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup> =
-    lookup(url, if (incognito) Saves.NOTHING else Saves.ALL, readsStores = false)
+    lookup(url, if (incognito) Saves.NOTHING else Saves.CACHE_ONLY, readsStores = false)
 
   override fun getWebsiteWithoutHistory(url: String): Flow<Website> =
     lookup(url, Saves.CACHE_ONLY).map { it.website }
