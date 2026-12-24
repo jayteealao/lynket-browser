@@ -37,6 +37,7 @@ import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
+import java.util.zip.ZipException
 
 /**
  * Created by Arunkumar on 16/02/17.
@@ -304,9 +305,9 @@ internal object WebsiteUtilities {
 
     /**
      * Reads the lines from `<head` to `</head>`. A page that breaks off inside its head gives the
-     * part that arrived.
+     * whole lines that arrived.
      *
-     * @throws IOException when the page breaks off before any of its head arrived
+     * @throws IOException when the page breaks off before a whole line of its head arrived
      */
     @Throws(IOException::class)
     fun grabHeadTag(inputStream: InputStream, encoding: String?): String {
@@ -339,6 +340,9 @@ internal object WebsiteUtilities {
         }
       } catch (e: UnsupportedEncodingException) {
         // The page arrived, but names an unknown charset: it is a page without details.
+        Timber.e(e)
+      } catch (e: ZipException) {
+        // The page arrived, but cannot be unpacked: it is a page without details too.
         Timber.e(e)
       } catch (e: IOException) {
         if (headTagContents.isEmpty()) throw e

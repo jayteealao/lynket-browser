@@ -22,8 +22,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.zip.DeflaterOutputStream
 import kotlin.concurrent.thread
 
 /** A page that cannot be read gives no website, so the lookup of a web head reports a failure. */
@@ -79,24 +81,45 @@ class WebsiteNetworkStoreTest {
     }
   }
 
+  @Test
+  fun aPageThatCannotBeUnpackedIsAPageWithoutDetails() = runBlocking<Unit> {
+    // The zlib form of deflate; the reader unpacks the raw form only.
+    val packed = ByteArrayOutputStream().also { bytes ->
+      DeflaterOutputStream(bytes).use { it.write("<html>\n<head><title>Example page</title></head>\n".toByteArray()) }
+    }.toByteArray()
+    server("Content-Encoding: deflate\r\nContent-Length: ${packed.size}", packed).use { whole ->
+      val url = "http://127.0.0.1:${whole.localPort}/article"
+
+      val website = store.getWebsite(url).first()
+
+      assertThat(website?.url).isEqualTo(url)
+      assertThat(website?.title).isNull()
+    }
+  }
+
   /** Answers each GET with [start] as the first chunk of a page, then closes without the last chunk. */
-  private fun serverThatBreaksOffAfter(start: String): ServerSocket {
-    val broken = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+  private fun serverThatBreaksOffAfter(start: String): ServerSocket =
+    server("Transfer-Encoding: chunked", "${start.length.toString(16)}\r\n$start\r\n".toByteArray())
+
+  /** Answers each request with [headers], and a GET with [body] too, then closes the connection. */
+  private fun server(headers: String, body: ByteArray): ServerSocket {
+    val listening = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     thread(isDaemon = true) {
-      while (!broken.isClosed) {
+      while (!listening.isClosed) {
         runCatching {
-          broken.accept().use { socket ->
+          listening.accept().use { socket ->
             val request = socket.getInputStream().bufferedReader()
             val method = request.readLine().substringBefore(' ')
             while (!request.readLine().isNullOrEmpty()) Unit
-            val headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
-              "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
-            val chunk = if (method == "HEAD") "" else "${start.length.toString(16)}\r\n$start\r\n"
-            socket.getOutputStream().apply { write((headers + chunk).toByteArray()) }.flush()
+            val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n$headers\r\nConnection: close\r\n\r\n"
+            val output = socket.getOutputStream()
+            output.write(head.toByteArray())
+            if (method != "HEAD") output.write(body)
+            output.flush()
           }
         }
       }
     }
-    return broken
+    return listening
   }
 }
