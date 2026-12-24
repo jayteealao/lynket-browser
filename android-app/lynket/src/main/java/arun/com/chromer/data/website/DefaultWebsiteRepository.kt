@@ -91,9 +91,10 @@ internal constructor(
 
   /**
    * The one chain of a website read: the cache, then history, then the network, and the bare
-   * address when nothing answers, which is a failed fetch. A history row without details is the
-   * visit of a page that could not be fetched, so the network is read again. [saves] says what the
-   * read stores; with [readsStores] false it skips the cache and history and reads the network only.
+   * address when nothing answers, which is a failed fetch. A history row without details does
+   * not answer, since the page may not have been fetched on that visit, so the network is read
+   * again. [saves] says what the read stores; with [readsStores] false it skips the cache and
+   * history and reads the network only.
    */
   private fun lookup(url: String, saves: Saves, readsStores: Boolean = true): Flow<WebsiteLookup> = flow {
     val known = if (readsStores) {

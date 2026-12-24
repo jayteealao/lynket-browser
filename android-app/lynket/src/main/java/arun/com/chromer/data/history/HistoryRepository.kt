@@ -32,7 +32,7 @@ interface HistoryRepository {
 
   /**
    * Records a visit: a new row, or one more visit and a new visit time for a stored URL, whose
-   * title and other details stay.
+   * title and other details stay; only its empty details take those of [website].
    */
   suspend fun insert(website: Website)
 
