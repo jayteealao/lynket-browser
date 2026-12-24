@@ -55,7 +55,7 @@ interface WebsiteRepository {
    * page goes to the cache, or nowhere when [incognito], and no visit goes to history: a web head
    * whose site is already known reads its page this way after [lookUpWebsite] recorded the visit.
    */
-  fun fetchWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup> = lookUpWebsite(url, incognito)
+  fun fetchWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup>
 
   /**
    * Reads the website from the cache, history and the network, and writes no history row; a
