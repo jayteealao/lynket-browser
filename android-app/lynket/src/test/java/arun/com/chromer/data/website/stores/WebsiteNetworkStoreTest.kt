@@ -62,4 +62,41 @@ class WebsiteNetworkStoreTest {
 
     assertThat(store.getWebsite("http://127.0.0.1:$port/article").first()).isNull()
   }
+
+  @Test
+  fun aPageThatBreaksOffBeforeItsHeadGivesNoWebsite() = runBlocking<Unit> {
+    serverThatBreaksOffAfter("<!doctype html>\n<html>\n").use { broken ->
+      assertThat(store.getWebsite("http://127.0.0.1:${broken.localPort}/article").first()).isNull()
+    }
+  }
+
+  @Test
+  fun aPageThatBreaksOffInItsHeadKeepsTheDetailsReadSoFar() = runBlocking<Unit> {
+    serverThatBreaksOffAfter("<html>\n<head><title>Example page</title>\n").use { broken ->
+      val website = store.getWebsite("http://127.0.0.1:${broken.localPort}/article").first()
+
+      assertThat(website?.title).isEqualTo("Example page")
+    }
+  }
+
+  /** Answers each GET with [start] as the first chunk of a page, then closes without the last chunk. */
+  private fun serverThatBreaksOffAfter(start: String): ServerSocket {
+    val broken = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+    thread(isDaemon = true) {
+      while (!broken.isClosed) {
+        runCatching {
+          broken.accept().use { socket ->
+            val request = socket.getInputStream().bufferedReader()
+            val method = request.readLine().substringBefore(' ')
+            while (!request.readLine().isNullOrEmpty()) Unit
+            val headers = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+              "Transfer-Encoding: chunked\r\nConnection: close\r\n\r\n"
+            val chunk = if (method == "HEAD") "" else "${start.length.toString(16)}\r\n$start\r\n"
+            socket.getOutputStream().apply { write((headers + chunk).toByteArray()) }.flush()
+          }
+        }
+      }
+    }
+    return broken
+  }
 }

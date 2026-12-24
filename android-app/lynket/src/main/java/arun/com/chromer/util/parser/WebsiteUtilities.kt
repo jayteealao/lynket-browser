@@ -302,6 +302,13 @@ internal object WebsiteUtilities {
       return ""
     }
 
+    /**
+     * Reads the lines from `<head` to `</head>`. A page that breaks off inside its head gives the
+     * part that arrived.
+     *
+     * @throws IOException when the page breaks off before any of its head arrived
+     */
+    @Throws(IOException::class)
     fun grabHeadTag(inputStream: InputStream, encoding: String?): String {
       this.encoding = encoding
       // Http 1.1. standard is iso-8859-1 not utf8 :(
@@ -330,7 +337,11 @@ internal object WebsiteUtilities {
             }
           }
         }
+      } catch (e: UnsupportedEncodingException) {
+        // The page arrived, but names an unknown charset: it is a page without details.
+        Timber.e(e)
       } catch (e: IOException) {
+        if (headTagContents.isEmpty()) throw e
         Timber.e(e)
       }
       return headTagContents.toString()
