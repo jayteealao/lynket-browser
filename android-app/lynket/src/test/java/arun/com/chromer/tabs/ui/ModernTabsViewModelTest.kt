@@ -30,9 +30,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -176,7 +178,7 @@ class ModernTabsViewModelTest {
     every { websites.getWebsiteWithoutSaving(webView.url) } returns flowOf(Website("Quick", webView.url, null, null, null, null, false, 0, 1))
     val vm = viewModel()
     vm.load()
-    advanceUntilIdle()
+    advanceTimeBy(301)
 
     val shown = vm.uiState.value as TabsUiState.Loaded
     assertThat(shown.refreshing).isFalse()
@@ -205,5 +207,58 @@ class ModernTabsViewModelTest {
     assertThat(state.refreshing).isFalse()
     assertThat(state.tabs[0].website?.title).isEqualTo("Example")
     vm.viewModelScope.cancel()
+  }
+
+  @Test
+  fun aFailedReadKeepsTheKnownSiteOfATab() = runTest(dispatcher) {
+    val vm = viewModel()
+    vm.load()
+    advanceUntilIdle()
+    every { websites.getWebsiteWithoutSaving(custom.url) } returns flowOf(Website(custom.url)) // what a failed read gives
+
+    vm.load()
+    advanceUntilIdle()
+
+    assertThat((vm.uiState.value as TabsUiState.Loaded).tabs[0].website?.title).isEqualTo("Example")
+  }
+
+  @Test
+  fun aSlowSiteOfAnOlderLoadNeverBringsAClosedTabBack() = runTest(dispatcher) {
+    val slow = CompletableDeferred<Website>()
+    every { websites.getWebsiteWithoutSaving(custom.url) } returns flow { emit(slow.await()) }
+    val vm = viewModel()
+    vm.load()
+    advanceTimeBy(301)
+    coEvery { tabsManager.getActiveTabs() } returns listOf(webView)
+    vm.load()
+    advanceUntilIdle()
+
+    slow.complete(Website("Slow", custom.url, null, null, null, null, false, 0, 1))
+    advanceUntilIdle()
+
+    assertThat((vm.uiState.value as TabsUiState.Loaded).tabs.map { it.url }).containsExactly(webView.url)
+  }
+
+  @Test
+  fun manyTabsReadOnlySomeSitesAtATime() = runTest(dispatcher) {
+    val many = List(40) { Tab("https://example.com/?t=$it", CUSTOM_TAB) }
+    var reading = 0
+    var most = 0
+    coEvery { tabsManager.getActiveTabs() } returns many
+    every { websites.getWebsiteWithoutSaving(any()) } answers {
+      val url = firstArg<String>()
+      flow {
+        most = maxOf(most, ++reading)
+        delay(1_000)
+        reading--
+        emit(Website("Page of $url", url, null, null, null, null, false, 0, 1))
+      }
+    }
+    val vm = viewModel()
+    vm.load()
+    advanceUntilIdle()
+
+    assertThat(most).isAtMost(16)
+    assertThat((vm.uiState.value as TabsUiState.Loaded).tabs.map { it.website?.title }).doesNotContain(null)
   }
 }

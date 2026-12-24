@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
@@ -53,12 +55,15 @@ class ModernTabsViewModel @Inject constructor(
 
   private var loadJob: Job? = null
 
+  /** Shared by every load: a cancelled read holds its thread until the connection times out. */
+  private val siteReads = Semaphore(MAX_SITE_READS)
+
   /**
    * Reads the open tasks and the site of each page, and stores nothing, since the list cannot tell
    * an incognito tab from a normal one. A site that is not stored is read from the network, so the
    * list waits only [SITES_WAIT_MS] for the sites; a slower one fills its row when it arrives, and
-   * until then the row keeps the site it had. A new load cancels the one in progress, so an older,
-   * slower read never replaces a newer list.
+   * until then, or when the read fails, the row keeps the site it had. A new load cancels the one in
+   * progress, so an older, slower read never replaces a newer list.
    */
   fun load() {
     uiState.update { if (it is TabsUiState.Loaded) it.copy(refreshing = true) else it }
@@ -70,7 +75,8 @@ class ModernTabsViewModel @Inject constructor(
         var shown = false
         val reads = tabs.map { tab ->
           launch {
-            sites[tab.url] = readSite(tab.url)
+            val site = siteReads.withPermit { readSite(tab.url) }
+            if (site != null) sites[tab.url] = site
             if (shown) show(tabs, sites)
           }
         }
@@ -86,8 +92,9 @@ class ModernTabsViewModel @Inject constructor(
     }
   }
 
+  /** The site of [url], or null when nothing but its address is known. */
   private suspend fun readSite(url: String): Website? = try {
-    websiteRepository.getWebsiteWithoutSaving(url).first()
+    websiteRepository.getWebsiteWithoutSaving(url).first().takeUnless { it.title.isNullOrEmpty() && it.faviconUrl.isNullOrEmpty() }
   } catch (e: CancellationException) {
     throw e
   } catch (e: Exception) {
@@ -134,5 +141,8 @@ class ModernTabsViewModel @Inject constructor(
   private companion object {
     /** Stored sites arrive well within this; a page read from the network may not. */
     const val SITES_WAIT_MS = 300L
+
+    /** Leaves most of the 64 IO threads to the rest of the app when many sites do not answer. */
+    const val MAX_SITE_READS = 16
   }
 }
