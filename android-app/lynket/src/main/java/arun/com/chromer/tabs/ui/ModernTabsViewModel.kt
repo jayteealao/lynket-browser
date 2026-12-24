@@ -25,7 +25,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -52,27 +54,29 @@ class ModernTabsViewModel @Inject constructor(
   private var loadJob: Job? = null
 
   /**
-   * Reads the open tasks, with the stored site of each page when there is one, and stores nothing,
-   * since the list cannot tell an incognito tab from a normal one. A new load cancels
-   * the one in progress, so an older, slower read never replaces a newer list.
+   * Reads the open tasks and the site of each page, and stores nothing, since the list cannot tell
+   * an incognito tab from a normal one. A site that is not stored is read from the network, so the
+   * list waits only [SITES_WAIT_MS] for the sites; a slower one fills its row when it arrives, and
+   * until then the row keeps the site it had. A new load cancels the one in progress, so an older,
+   * slower read never replaces a newer list.
    */
   fun load() {
     uiState.update { if (it is TabsUiState.Loaded) it.copy(refreshing = true) else it }
     loadJob?.cancel()
     loadJob = viewModelScope.launch {
       try {
-        val tabs = tabsManager.getActiveTabs().map { tab ->
-          tab.website = try {
-            websiteRepository.getWebsiteWithoutSaving(tab.url).first()
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            Timber.w(e, "No stored site for a tab")
-            null
+        val tabs = tabsManager.getActiveTabs()
+        val sites = (uiState.value as? TabsUiState.Loaded)?.tabs.orEmpty().associate { it.url to it.website }.toMutableMap()
+        var shown = false
+        val reads = tabs.map { tab ->
+          launch {
+            sites[tab.url] = readSite(tab.url)
+            if (shown) show(tabs, sites)
           }
-          tab
         }
-        uiState.update { TabsUiState.Loaded(tabs, confirmCloseAll = (it as? TabsUiState.Loaded)?.confirmCloseAll == true && tabs.isNotEmpty()) }
+        withTimeoutOrNull(SITES_WAIT_MS) { reads.joinAll() }
+        shown = true
+        show(tabs, sites)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -80,6 +84,22 @@ class ModernTabsViewModel @Inject constructor(
         uiState.value = TabsUiState.Error(e.message ?: "")
       }
     }
+  }
+
+  private suspend fun readSite(url: String): Website? = try {
+    websiteRepository.getWebsiteWithoutSaving(url).first()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Timber.w(e, "No site for a tab")
+    null
+  }
+
+  private fun show(tabs: List<Tab>, sites: Map<String, Website?>) = uiState.update {
+    TabsUiState.Loaded(
+      tabs = tabs.map { tab -> tab.copy(website = sites[tab.url]) },
+      confirmCloseAll = (it as? TabsUiState.Loaded)?.confirmCloseAll == true && tabs.isNotEmpty(),
+    )
   }
 
   /** Brings the tab's task forward. When no task holds it any more, the list reloads; nothing opens. */
@@ -109,5 +129,10 @@ class ModernTabsViewModel @Inject constructor(
       }
       load()
     }
+  }
+
+  private companion object {
+    /** Stored sites arrive well within this; a page read from the network may not. */
+    const val SITES_WAIT_MS = 300L
   }
 }

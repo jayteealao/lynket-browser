@@ -26,6 +26,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Rule
@@ -161,9 +163,47 @@ class ModernTabsViewModelTest {
     every { websites.getWebsiteWithoutSaving(custom.url) } returns flow { awaitCancellation() }
     val vm = viewModel()
     vm.load()
-    advanceUntilIdle()
+    runCurrent()
     vm.viewModelScope.cancel()
     advanceUntilIdle()
     assertThat(vm.uiState.value).isEqualTo(TabsUiState.Loading)
+  }
+
+  @Test
+  fun aSlowSiteDoesNotHoldTheListBack() = runTest(dispatcher) {
+    val slow = CompletableDeferred<Website>()
+    every { websites.getWebsiteWithoutSaving(custom.url) } returns flow { emit(slow.await()) }
+    every { websites.getWebsiteWithoutSaving(webView.url) } returns flowOf(Website("Quick", webView.url, null, null, null, null, false, 0, 1))
+    val vm = viewModel()
+    vm.load()
+    advanceUntilIdle()
+
+    val shown = vm.uiState.value as TabsUiState.Loaded
+    assertThat(shown.refreshing).isFalse()
+    assertThat(shown.tabs.map { it.website?.title }).containsExactly(null, "Quick").inOrder()
+
+    vm.requestCloseAll()
+    slow.complete(Website("Slow", custom.url, null, null, null, null, false, 0, 1))
+    advanceUntilIdle()
+
+    val filled = vm.uiState.value as TabsUiState.Loaded
+    assertThat(filled.tabs.map { it.website?.title }).containsExactly("Slow", "Quick").inOrder()
+    assertThat(filled.confirmCloseAll).isTrue()
+  }
+
+  @Test
+  fun aReloadKeepsTheKnownSiteOfATabWhileItIsReadAgain() = runTest(dispatcher) {
+    val vm = viewModel()
+    vm.load()
+    advanceUntilIdle()
+    every { websites.getWebsiteWithoutSaving(custom.url) } returns flow { awaitCancellation() }
+
+    vm.load()
+    advanceUntilIdle()
+
+    val state = vm.uiState.value as TabsUiState.Loaded
+    assertThat(state.refreshing).isFalse()
+    assertThat(state.tabs[0].website?.title).isEqualTo("Example")
+    vm.viewModelScope.cancel()
   }
 }
