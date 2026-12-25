@@ -32,6 +32,9 @@ import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.bubbles.system.BubbleRefusal
 import arun.com.chromer.data.website.model.Website
 
+/** The task id of a tab whose Android task is not known. */
+const val NO_TASK_ID = -1
+
 /**
  * Helper class to manage tabs opened by Lynket. Responsible for managing Lynket's task stack.
  */
@@ -62,7 +65,16 @@ interface TabsManager {
   // Event for minimize command.
   data class MinimizeEvent(val tab: Tab)
 
-  data class Tab(val url: String, @param:TabType var type: Int, var website: Website? = null) {
+  /**
+   * A browsing tab. [taskId] is its Android task, so two tabs of one address stay apart; it is
+   * [NO_TASK_ID] when the tab was not read from a task.
+   */
+  data class Tab(
+    val url: String,
+    @param:TabType var type: Int,
+    var website: Website? = null,
+    val taskId: Int = NO_TASK_ID,
+  ) {
     fun getTargetActivityName(): String = when (type) {
       WEB_VIEW -> WebViewActivity::class.java.name
       WEB_VIEW_EMBEDDED -> EmbeddableWebViewActivity::class.java.name
@@ -135,6 +147,18 @@ interface TabsManager {
     website: Website,
     activityNames: List<String>? = null
   ): Boolean
+
+  /**
+   * Brings the task of [tab] to the front. Returns false when that task is gone. A tab with no
+   * known task is found by its address, as [reOrderTabByUrl] does.
+   */
+  fun reOrderTab(context: Context, tab: Tab): Boolean
+
+  /**
+   * Finishes and removes the task of [tab]. Returns false when that task is gone. A tab with no
+   * known task is found by its address, as [finishTabByUrl] does.
+   */
+  fun finishTab(context: Context, tab: Tab): Boolean
 
   /**
    * If a task exist with this url already then this method should minimize it a.k.a putting it in

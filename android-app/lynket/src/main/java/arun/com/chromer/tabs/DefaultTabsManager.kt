@@ -235,6 +235,35 @@ constructor(
     }
   }
 
+  override fun reOrderTab(context: Context, tab: TabsManager.Tab): Boolean {
+    if (tab.taskId == NO_TASK_ID) {
+      return reOrderTabByUrl(context, Website(tab.url), listOf(tab.getTargetActivityName()))
+    }
+    val task = findTaskById(context, tab.taskId) ?: return false
+    task.moveToFront()
+    return true
+  }
+
+  override fun finishTab(context: Context, tab: TabsManager.Tab): Boolean {
+    if (tab.taskId == NO_TASK_ID) {
+      return finishTabByUrl(context, Website(tab.url), listOf(tab.getTargetActivityName()))
+    }
+    val task = findTaskById(context, tab.taskId) ?: return false
+    task.finishAndRemoveTask()
+    return true
+  }
+
+  /** The app task whose id is [taskId], or null when it is gone. */
+  private fun findTaskById(context: Context, taskId: Int): ActivityManager.AppTask? = try {
+    val am = context.getSystemService(ACTIVITY_SERVICE) as ActivityManager
+    am.appTasks.orEmpty().firstOrNull { task ->
+      DocumentUtils.getTaskInfoFromTask(task)?.let(DocumentUtils::taskIdOf) == taskId
+    }
+  } catch (e: Exception) {
+    Timber.e(e)
+    null
+  }
+
   /**
    * Talks to activity manager and finds all active task. Then find a task that matches the input
    * criteria which is base url and optionally and preferred activity name the url belongs to.
@@ -645,7 +674,7 @@ constructor(
 
             @Suppress("RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
             val type = getTabType(it.baseIntent.component!!.className)
-            TabsManager.Tab(url, type)
+            TabsManager.Tab(url, type, taskId = DocumentUtils.taskIdOf(it))
           }.filter { it.type != OTHER }
           .toMutableList()
       } catch (e: Exception) {
@@ -659,9 +688,7 @@ constructor(
   override suspend fun closeAllTabs(): List<TabsManager.Tab> {
     return withContext(Dispatchers.IO) {
       val tabs = getActiveTabs()
-      tabs.forEach { tab ->
-        finishTabByUrl(application, Website(tab.url), listOf(tab.getTargetActivityName()))
-      }
+      tabs.forEach { tab -> finishTab(application, tab) }
       tabs
     }
   }

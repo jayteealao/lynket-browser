@@ -36,6 +36,18 @@ object DocumentUtils {
     }
 
     /**
+     * The id of the task that [info] describes, valid while the task is not running too.
+     */
+    fun taskIdOf(info: ActivityManager.RecentTaskInfo): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            info.taskId
+        } else {
+            // sdlc-debt: persistentId is deprecated from Q; it is the only task id below Q, where it is still read.
+            @Suppress("DEPRECATION")
+            info.persistentId
+        }
+
+    /**
      * Check if a task is still valid
      */
     @RequiresApi(Build.VERSION_CODES.LOLLIPOP)
