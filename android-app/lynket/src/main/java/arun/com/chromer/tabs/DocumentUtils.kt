@@ -42,7 +42,7 @@ object DocumentUtils {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             info.taskId
         } else {
-            // sdlc-debt: persistentId is deprecated from Q; it is the only task id below Q, where it is still read.
+            // sdlc-debt: persistentId is deprecated from Q; it is the only task id below Q, where it is still read. Remove this branch when minSdk reaches 29 (Q).
             @Suppress("DEPRECATION")
             info.persistentId
         }
