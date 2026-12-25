@@ -73,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -216,8 +217,13 @@ fun HistoryContent(
 ) {
   val context = LocalContext.current
   val listState = rememberLazyListState()
-  // The search field is the first item; without this scroll it would open above the screen.
-  LaunchedEffect(state.searchOpen) { if (state.searchOpen) listState.scrollToItem(0) }
+  // The search field is the first item; without this scroll it would open above the screen. It
+  // runs only when search opens, so a screen built again with search open keeps its place.
+  var searchWasOpen by rememberSaveable { mutableStateOf(state.searchOpen) }
+  LaunchedEffect(state.searchOpen) {
+    if (state.searchOpen && !searchWasOpen) listState.scrollToItem(0)
+    searchWasOpen = state.searchOpen
+  }
   val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
   val refresh = items.loadState.refresh
   val hasRows = items.itemCount > 0

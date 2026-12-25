@@ -13,6 +13,11 @@ package arun.com.chromer.ui.history
 
 import arun.com.chromer.history.HistoryListItem
 import android.app.Application
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -210,6 +215,48 @@ class HistoryScreenTest {
     composeRule.onNodeWithTag("history-search").assertExists()
     composeRule.onNodeWithTag("history-no-match").assertExists()
     composeRule.onNodeWithText("No history matches \"zebra\"").assertExists()
+  }
+
+  private val longHistory = flowOf(loaded((1..40).map { site(it, it.toLong()) }))
+
+  @Composable
+  private fun LongHistory(state: HistoryUiState) {
+    ChromerTheme(themeMode = ThemeMode.Light) {
+      HistoryContent(
+        state = state,
+        items = longHistory.collectAsLazyPagingItems(),
+        providerName = "Chrome",
+        actions = actions,
+        now = TEST_NOW,
+        timeZone = TEST_ZONE,
+      )
+    }
+  }
+
+  @Test
+  fun aScreenBuiltAgainWithSearchOpenKeepsItsPlace() {
+    val restoration = StateRestorationTester(composeRule)
+    restoration.setContent { LongHistory(HistoryUiState(searchOpen = true)) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("history-list").performScrollToNode(hasText("Seed page 035"))
+    composeRule.onNodeWithText("Seed page 035").assertIsDisplayed()
+
+    restoration.emulateSavedInstanceStateRestore()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("Seed page 035").assertIsDisplayed()
+    composeRule.onNodeWithTag("history-search").assertDoesNotExist()
+  }
+
+  @Test
+  fun openingSearchStillBringsTheFieldIntoView() {
+    var state by mutableStateOf(HistoryUiState())
+    composeRule.setContent { LongHistory(state) }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("history-list").performScrollToNode(hasText("Seed page 035"))
+    state = HistoryUiState(searchOpen = true)
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("history-search").assertIsDisplayed()
   }
 
   // With the view model: the effects that need the store, the browsing path or the snackbar.
