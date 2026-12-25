@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>resizes 0 h 0</title>
+<style>
+  body { margin: 0; font: 18px sans-serif; }
+  #tall { height: 6000px; background: linear-gradient(#fff, #9ad); padding: 16px; box-sizing: border-box; }
+  a { display: inline-block; padding: 16px; font-size: 22px; }
+</style>
+</head>
+<body>
+<div id="tall">
+  <p id="count">resizes 0</p>
+  <p>A tall page for the resize check: each window resize event adds one to the title.</p>
+  <a id="fail" href="http://localhost:8001/short.html">Fail</a>
+</div>
+<script>
+  // The title carries the count, so a check reads it from the window title without a debugger.
+  var n = 0;
+  function show() {
+    document.title = "resizes " + n + " h " + window.innerHeight;
+    document.getElementById("count").textContent = document.title;
+  }
+  window.addEventListener("resize", function () { n++; show(); });
+  show();
+</script>
+</body>
+</html>
