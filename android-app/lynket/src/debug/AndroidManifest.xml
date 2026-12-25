@@ -37,5 +37,30 @@
       android:permission="android.permission.DUMP"
       tools:node="merge"
       tools:replace="android:exported" />
+    <!-- A speech recogniser that answers with a fixed text, for the voice check of New tab on an
+         emulator, which cannot hear speech. Off until `adb shell pm enable`: the opaque activity
+         covers the screen like most recognisers, the translucent one lets the screen below stay
+         visible like a recogniser drawn as a dialog. -->
+    <activity
+      android:name="arun.com.chromer.debug.VoiceStubActivity"
+      android:enabled="false"
+      android:exported="true"
+      android:theme="@android:style/Theme.Material.Light.NoActionBar">
+      <intent-filter>
+        <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
+
+    <activity
+      android:name="arun.com.chromer.debug.VoiceStubTranslucent"
+      android:enabled="false"
+      android:exported="true"
+      android:theme="@style/Theme.Lynket.Translucent">
+      <intent-filter>
+        <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        <category android:name="android.intent.category.DEFAULT" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>
