@@ -256,6 +256,43 @@ class WebHeadsControllerTest {
   }
 
   @Test
+  fun a_touch_the_system_takes_over_on_the_trash_closes_nothing() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    val trashCentreX = c.trashX + trashPx / 2f
+    val trashCentreY = c.trashY + trashPx / 2f
+    val (x0, y0) = host.windows.getValue(head.url)
+    c.onTouchDown(head, x0 + headPx / 2f, y0 + headPx / 2f)
+    c.onTouchMove(head, trashCentreX, trashCentreY)
+    settle(1_000)
+    assertThat(head.lockedToTrash).isTrue()
+
+    c.onTouchCancel(head)
+    settle(1_000)
+
+    assertThat(head.closing).isFalse()
+    assertThat(host.destroyed).isEmpty()
+    assertThat(host.windows).containsKey(head.url)
+    assertThat(head.lockedToTrash).isFalse()
+    assertThat(c.trash.scale).isEqualTo(0f)
+    // Back on a wall, not left over the trash.
+    val (x, _) = host.windows.getValue(head.url)
+    assertThat(x <= c.bounds.left || x >= c.bounds.right).isTrue()
+  }
+
+  @Test
+  fun a_short_touch_the_system_takes_over_opens_nothing() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    val (x0, y0) = host.windows.getValue(head.url)
+    c.onTouchDown(head, x0 + headPx / 2f, y0 + headPx / 2f)
+    c.onTouchCancel(head)
+    settle(1_000)
+    assertThat(host.clicked).isEmpty()
+    assertThat(host.destroyed).isEmpty()
+  }
+
+  @Test
   fun closing_the_master_makes_the_next_head_master() = runTest {
     val c = controller()
     val a = c.add("https://a.example")

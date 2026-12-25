@@ -96,6 +96,12 @@ interface WebHeadGestures {
 
   /** Closes the head without dragging it to the trash. */
   fun onClose(head: WebHeadState) {}
+
+  /**
+   * The system took the touch over (a back swipe, a window that took the focus): the finger is
+   * gone, but nothing was tapped, flung or dropped on the trash.
+   */
+  fun onCancel(head: WebHeadState) {}
 }
 
 const val WEB_HEAD_TEST_TAG = "web_head"
@@ -349,8 +355,14 @@ private fun Modifier.webHeadGestures(head: WebHeadState, gestures: WebHeadGestur
         last = event.raw(last)
         tracker.addPosition(change.uptimeMillis, last)
         if (!change.pressed) {
-          val v = tracker.calculateVelocity()
-          gestures.onUp(head, Offset(v.x, v.y), last, tap = !moved && !longPressed)
+          // Compose hands a cancelled touch (the system took it over) over as an up that is
+          // already consumed; a real lift is not consumed before this handler.
+          if (change.isConsumed) {
+            gestures.onCancel(head)
+          } else {
+            val v = tracker.calculateVelocity()
+            gestures.onUp(head, Offset(v.x, v.y), last, tap = !moved && !longPressed)
+          }
           change.consume()
           break
         }

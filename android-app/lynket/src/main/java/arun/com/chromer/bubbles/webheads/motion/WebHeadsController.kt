@@ -443,6 +443,30 @@ class WebHeadsController(
     scheduleCoasting()
   }
 
+  /**
+   * The system took the touch over (a back swipe, a window that took the focus). The finger is
+   * gone, but nothing was meant: no tap, no fling and no close on the trash. A dragged head goes to
+   * its wall; a re-snap that waited for the finger runs.
+   */
+  fun onTouchCancel(head: WebHeadState) {
+    if (!acceptsTouch(head)) return
+    val resnapAfterRelease = releaseFinger()
+    val dragged = dragging
+    anchorHeld = false
+    dragging = false
+    recentMoves.clear()
+    head.lockedToTrash = false
+    displacementEnabled = true
+    if (resnapAfterRelease) {
+      val here = StackAnchor.of(head.windowX, head.windowY, bounds, dispWidth)
+      resnap(if (dragged) here else anchor ?: here)
+    } else if (userMovedHead) {
+      stickToWall(head)
+    }
+    hideTrash()
+    scheduleCoasting()
+  }
+
   fun onTap(head: WebHeadState) {
     if (!acceptsTouch(head)) return
     if (closeOnOpen()) {

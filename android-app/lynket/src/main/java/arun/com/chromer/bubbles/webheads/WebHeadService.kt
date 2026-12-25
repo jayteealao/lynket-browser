@@ -414,6 +414,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     controller?.onLongPress(head)
   }
 
+  override fun onCancel(head: WebHeadState) {
+    controller?.onTouchCancel(head)
+  }
+
   override fun onOpen(head: WebHeadState) {
     controller?.onTap(head)
   }
