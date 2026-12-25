@@ -415,8 +415,13 @@ mode_chooser_source() {
   if [ -n "$pick" ]; then
     # shellcheck disable=SC2086
     a shell input tap $pick
-    sleep 6
-    a logcat -d | tr -d '\r' > "$OUT/chooser-source-$VARIANT-chooser.logcat.txt"
+    # A cold start of the app on a busy emulator can take a while: wait for the line, up to 20 s.
+    local _
+    for _ in $(seq 1 20); do
+      a logcat -d | tr -d '\r' > "$OUT/chooser-source-$VARIANT-chooser.logcat.txt"
+      rg -q 'Link source' "$OUT/chooser-source-$VARIANT-chooser.logcat.txt" && break
+      sleep 1
+    done
     via="$(rg -o 'Link source: [^ ]*' "$OUT/chooser-source-$VARIANT-chooser.logcat.txt" | tail -1)"
     via="${via#Link source: }"
     log "system chooser: the app logged the link source ${via:-(none)}"
