@@ -388,4 +388,16 @@ class WebViewScreenTest {
     assertThat(tops.distinct().size).isAtLeast(5)
     assertThat(bottoms.last()).isWithin(0.5f).of(restingBottom)
   }
+
+  /** A bar left part-way when the page stops comes to rest whole, so the page is resized once. */
+  @Test
+  fun aTopBarLeftPartWaySettlesWhole() {
+    val bars = WebViewBarsState()
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100), bars = bars)
+    composeRule.waitForIdle()
+    composeRule.runOnIdle { bars.onPageScroll(40, 0) }
+    composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isNotIn(listOf(0f, 1f)) }
+    composeRule.mainClock.advanceTimeBy(1_000)
+    composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isAnyOf(0f, 1f) }
+  }
 }

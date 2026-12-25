@@ -11,6 +11,9 @@
 
 package arun.com.chromer.ui.webview
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -74,7 +77,9 @@ import arun.com.chromer.ui.browsing.BrowsingBottomBar
 import arun.com.chromer.ui.browsing.BrowsingTopBarActions
 import arun.com.chromer.ui.browsing.HideOnScrollState
 import arun.com.chromer.ui.theme.readableContentColor
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
 
 /** What the web view's bars show. [progress] is 0..100; at 100 the progress bar hides. */
@@ -103,6 +108,20 @@ class WebViewBarsState {
   /** Counts page scroll changes, so the screen can settle the bottom bar once the page rests. */
   var scrollTick by mutableIntStateOf(0)
     private set
+
+  /**
+   * Brings the top bar to rest whole, shown or hidden, as the bottom bar does: the page under it is
+   * resized only when the bar rests, so a bar left half-way would resize it at every pause.
+   */
+  suspend fun settleTop() {
+    val limit = top.heightOffsetLimit
+    if (limit >= 0f || limit == -Float.MAX_VALUE) return
+    val target = if (top.collapsedFraction > 0.5f) limit else 0f
+    if (top.heightOffset == target) return
+    animate(top.heightOffset, target, animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) { value, _ ->
+      top.heightOffset = value
+    }
+  }
 
   /** The page scrolled from [oldY] to [y] px. */
   fun onPageScroll(y: Int, oldY: Int) {
@@ -142,11 +161,14 @@ fun WebViewScreen(
 ) {
   val foreground = toolbarColour.readableContentColor()
   val behavior = TopAppBarDefaults.enterAlwaysScrollBehavior(state = bars.top, canScroll = { true })
-  // A WebView reports no fling end, so the bottom bar settles shown or hidden once scrolling stops.
+  // A WebView reports no fling end, so the bars settle shown or hidden once scrolling stops.
   LaunchedEffect(bars) {
     snapshotFlow { bars.scrollTick }.collectLatest {
       delay(SCROLL_REST_MS)
-      bars.bottom.animateSettle()
+      coroutineScope {
+        launch { bars.bottom.animateSettle() }
+        launch { bars.settleTop() }
+      }
     }
   }
   val failure = page.load as? PageLoad.Failed
