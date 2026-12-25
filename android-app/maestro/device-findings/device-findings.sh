@@ -468,8 +468,11 @@ mode_resize() {
   # The end of a long page: scrolled to the end, its last line is on screen above the bottom bar,
   # and stays there after the bars come to rest.
   local endv1 endv2
-  swipes up 12
-  sleep 1
+  local w h _
+  read -r w h < <(screen_size)
+  # Quick flings to the end of the page (slow swipes move it about 300 css px each).
+  for _ in $(seq 1 25); do a shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 4)) 80; done
+  sleep 2
   endv1="$(end_visible)"
   sleep 3
   endv2="$(end_visible)"
