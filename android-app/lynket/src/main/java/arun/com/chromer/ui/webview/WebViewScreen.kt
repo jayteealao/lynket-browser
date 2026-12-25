@@ -254,11 +254,14 @@ fun WebViewScreen(
         Modifier
           .fillMaxSize()
           .layout { measurable, constraints ->
-            val height = (constraints.maxHeight - (restingTop ?: padding.calculateTopPadding()).roundToPx()).coerceAtLeast(0)
+            val top = (restingTop ?: padding.calculateTopPadding()).roundToPx()
+            val height = (constraints.maxHeight - top).coerceAtLeast(0)
             val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
-            // Read in placement only: a moving bar moves the page and does not measure it again.
-            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, padding.calculateTopPadding().roundToPx()) }
-          },
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
+          }
+          // While the bar moves, the page is only drawn where the bar leaves it: the WebView keeps
+          // its size and its place in the layout, which it would answer with a resize.
+          .graphicsLayer { translationY = (padding.calculateTopPadding() - (restingTop ?: padding.calculateTopPadding())).toPx() },
       ) {
         if (failure != null) WebPageError(failure, onRetry, pageArea) else content(pageArea)
       }
