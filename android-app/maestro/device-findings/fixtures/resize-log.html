@@ -29,7 +29,7 @@
     document.title = "resizes " + n + " h " + window.innerHeight;
     document.getElementById("live").textContent = document.title + " seq " + seq.join(",");
   }
-  window.addEventListener("resize", function () { n++; seq.push(window.innerHeight); show(); });
+  window.addEventListener("resize", function () { n++; seq.push(window.innerWidth + "x" + window.innerHeight + "/" + Math.round(window.visualViewport ? window.visualViewport.height : 0)); show(); });
   show();
 </script>
 </body>

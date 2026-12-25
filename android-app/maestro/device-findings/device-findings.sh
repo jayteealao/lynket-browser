@@ -13,11 +13,11 @@
 #                   opened through the system's "Open with" dialog, Lynket picked once. PASS when
 #                   the app logs Settings as the link source. The package of the dialog is noted.
 #   resize          Web View mode, a tall page that counts its window resize events in its title:
-#                   ten slow swipes up, ten down and one to the end. PASS when the page was resized
-#                   at most RESIZE_LIMIT times (one per settle of the top bar). Then a page that
-#                   cannot scroll with a notice fixed to its bottom: whether its button can be
-#                   tapped is noted, and the after run fails when the before run could tap it and
-#                   the after run cannot.
+#                   ten slow swipes up, ten down and one to the end. PASS when the layout viewport
+#                   changed size at most RESIZE_LIMIT times (one per rest of the top bar); resize
+#                   events that only change the visual viewport are logged apart. Then the end of
+#                   the long page must be on screen and stay there after the bars rest, and a page
+#                   that cannot scroll must end inside the web view, on screen.
 #   undo            three History rows; the second swiped away, Undo, 5 s, a rotation, 3 s. PASS
 #                   when the row shows after both waits and the history store still holds it.
 #   voice           the stub recogniser of the debug build (opaque, then translucent); a Custom
@@ -458,13 +458,20 @@ mode_resize() {
   sleep 3
   # The bar with the title is hidden now: the page's own line fixed on screen holds the count.
   t="$(ui_dump | tr '>' '\n' | rg -o 'text="resizes [0-9]+ h [0-9]+[^"]*"' | head -1 | sed -E 's/text="([^"]*)"/\1/')"
-  log "window heights after each resize (css px): ${t#* seq }"
+  # Each entry: width x height of the layout viewport / height of the visual viewport, in css px.
+  local trace="${t#* seq }"
+  log "window size after each resize event (width x layout height / visual height, css px): $trace"
   t="${t%% seq *}"
   cli_shot "resize-$VARIANT-end"
   n="${t#resizes }"; n="${n%% *}"
   n=$((n - start))
+  # The page is laid out again only when the layout viewport changes size. Android's web view also
+  # fires a resize event when only the visible part changes (the visual viewport, while the bar
+  # moves over the page), which lays nothing out; those events are counted apart.
+  local relayouts
+  relayouts="$(printf '%s\n' "$trace" | tr ',' '\n' | sed 's#/.*##' | awk 'NF { if (NR > 1 && $0 != prev) c++; prev = $0 } END { print c + 0 }')"
   cond "Web View, a 6000 px page, 10 slow swipes up, 10 down, 1 up; screen $(screen_size)"
-  log "resize events during the swipes: $n (title at the end: $t)"
+  log "resize events during the swipes: $n, of which the layout viewport changed size $relayouts times (title at the end: $t)"
   # The end of a long page: scrolled to the end, its last line is on screen above the bottom bar,
   # and stays there after the bars come to rest.
   local endv1 endv2
@@ -503,10 +510,10 @@ mode_resize() {
   echo "$reach" > "$OUT/resize-$VARIANT-reach.txt"
   log "the notice fixed to the bottom of a page that cannot scroll ends inside the web view, on screen: $reach (notice $notice, web view $web; under the app's bottom bar: $covered)"
   before_reach="$(cat "$OUT/resize-before-reach.txt" 2>/dev/null || echo unknown)"
-  if [ "$n" -gt "$RESIZE_LIMIT" ]; then verdict FAIL "the page was resized $n times while the bar moved (limit $RESIZE_LIMIT)"; return; fi
+  if [ "$relayouts" -gt "$RESIZE_LIMIT" ]; then verdict FAIL "the page was laid out at a new size $relayouts times while the bar moved (limit $RESIZE_LIMIT; $n resize events)"; return; fi
   if [ "$endv1 $endv2" != "yes yes" ]; then verdict FAIL "the last line of a long page is not on screen at its end ($endv1, then $endv2)"; return; fi
   if [ "$reach" != yes ]; then verdict FAIL "the bottom of a page that cannot scroll is outside the web view or the screen"; return; fi
-  verdict PASS "the page was resized $n times while the bar moved (limit $RESIZE_LIMIT); the end of a long page stays on screen; a page that cannot scroll ends inside the web view (before: $before_reach)"
+  verdict PASS "the page was laid out at a new size $relayouts times while the bar moved (limit $RESIZE_LIMIT; $n resize events in all); the end of a long page stays on screen; a page that cannot scroll ends inside the web view (before: $before_reach)"
 }
 
 # Whether the long page's last line ("End of page") is on screen and above the app's bottom bar.
