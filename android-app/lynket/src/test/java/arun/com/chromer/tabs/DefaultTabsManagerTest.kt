@@ -394,14 +394,16 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     assertThat(service?.dataString).isEqualTo(url)
   }
 
-  /** App tasks of browsing pages, each as (task id, address, activity class). */
-  private fun appTasks(vararg tasks: Triple<Int, String, Class<*>>): List<ActivityManager.AppTask> {
+  /** App tasks of browsing pages, each as (task id, address, activity class); [incognito] names the incognito ones. */
+  private fun appTasks(vararg tasks: Triple<Int, String, Class<*>>, incognito: Set<Int> = emptySet()): List<ActivityManager.AppTask> {
     val appTasks = tasks.map { (id, address, activity) ->
       ShadowAppTask.newInstance().also { task ->
         shadowOf(task).setTaskInfo(
           ActivityManager.RecentTaskInfo().apply {
             taskId = id
-            baseIntent = Intent(application, activity).setData(Uri.parse(address))
+            baseIntent = Intent(application, activity).setData(Uri.parse(address)).apply {
+              if (id in incognito) putExtra(Constants.EXTRA_KEY_INCOGNITO, true)
+            }
           }
         )
       }
@@ -451,6 +453,66 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(open).hasMovedToFront()).isTrue()
+    assertThat(shadowApp.nextStartedActivity).isNull()
+  }
+
+  @Test
+  fun closeAllTabsClosesBothTasksOfOneAddress() {
+    val (first, second) = appTasks(
+      Triple(11, url, CustomTabActivity::class.java),
+      Triple(12, url, CustomTabActivity::class.java),
+    )
+    runBlocking { tabs.closeAllTabs() }
+    assertThat(shadowOf(first).isFinishedAndRemoved).isTrue()
+    assertThat(shadowOf(second).isFinishedAndRemoved).isTrue()
+  }
+
+  @Test
+  fun anIncognitoAmpPageDoesNotBringANormalTabForward() {
+    clearPreferences()
+    val amp = "https://www.example.com/amp/"
+    val (normal) = appTasks(Triple(21, amp, CustomTabActivity::class.java))
+    val shadowApp = shadowOf(application)
+    shadowApp.clearNextStartedActivities()
+
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = true, linkSource = LinkSource.NONE)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(shadowOf(normal).hasMovedToFront()).isFalse()
+    val started = shadowApp.nextStartedActivity
+    assertThat(started?.dataString).isEqualTo(amp)
+    assertThat(started?.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
+  }
+
+  @Test
+  fun aNormalAmpPageDoesNotBringAnIncognitoTabForward() {
+    clearPreferences()
+    val amp = "https://www.example.com/amp/"
+    val (incognitoTab) = appTasks(Triple(21, amp, CustomTabActivity::class.java), incognito = setOf(21))
+    val shadowApp = shadowOf(application)
+    shadowApp.clearNextStartedActivities()
+
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = false, linkSource = LinkSource.NONE)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(shadowOf(incognitoTab).hasMovedToFront()).isFalse()
+    val started = shadowApp.nextStartedActivity
+    assertThat(started?.dataString).isEqualTo(amp)
+    assertThat(started?.hasExtra(Constants.EXTRA_KEY_INCOGNITO)).isFalse()
+  }
+
+  @Test
+  fun anIncognitoAmpPageFoundAgainBringsItsIncognitoTabForward() {
+    clearPreferences()
+    val amp = "https://www.example.com/amp/"
+    val (incognitoTab) = appTasks(Triple(21, amp, CustomTabActivity::class.java), incognito = setOf(21))
+    val shadowApp = shadowOf(application)
+    shadowApp.clearNextStartedActivities()
+
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = true, linkSource = LinkSource.NONE)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(shadowOf(incognitoTab).hasMovedToFront()).isTrue()
     assertThat(shadowApp.nextStartedActivity).isNull()
   }
 

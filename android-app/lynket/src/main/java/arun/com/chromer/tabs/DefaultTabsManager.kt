@@ -267,12 +267,14 @@ constructor(
   /**
    * Talks to activity manager and finds all active task. Then find a task that matches the input
    * criteria which is base url and optionally and preferred activity name the url belongs to.
-   * Upon finding the task, executes {@param foundAction}
+   * Upon finding the task, executes {@param foundAction}. When [incognito] is given, only a task
+   * whose incognito mark equals it matches.
    */
   private fun findTaskAndExecuteAction(
     context: Context,
     website: Website,
     activityNames: List<String>?,
+    incognito: Boolean? = null,
     foundAction: (task: ActivityManager.AppTask) -> Unit
   ): Boolean {
     try {
@@ -293,7 +295,10 @@ constructor(
               val taskComponentMatches = activityNames?.contains(componentClassName)
                 ?: TabsManager.ALL_BROWSING_ACTIVITIES.contains(componentClassName)
 
-              if (taskComponentMatches && urlMatches) {
+              // sdlc-debt: the mark is an extra, which Android drops from a task's intent after a reboot; a durable mark replaces it.
+              val modeMatches = incognito == null || intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false) == incognito
+
+              if (taskComponentMatches && urlMatches && modeMatches) {
                 foundAction(task)
                 return true
               }
@@ -435,10 +440,14 @@ constructor(
     extras: Bundle? = null,
     fromWebHead: Boolean = false,
   ): Boolean {
-    val reordered = smart && reOrderTabByUrl(context, website, activityNames)
+    val isIncognito = preferences.fullIncognitoMode() || incognito
+    // Only a tab of the same mode is reused: an incognito link never brings a normal tab forward,
+    // nor a normal link an incognito one.
+    val reordered = smart && findTaskAndExecuteAction(context, website, activityNames, incognito = isIncognito) { task ->
+      task.moveToFront()
+    }
 
     if (!reordered) {
-      val isIncognito = preferences.fullIncognitoMode() || incognito
 
       val browsingActivity = if (shouldUseWebView(incognito, fromWebHead)) {
         Intent(context, WebViewActivity::class.java)
