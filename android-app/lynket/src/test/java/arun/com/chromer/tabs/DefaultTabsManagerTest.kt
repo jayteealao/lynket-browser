@@ -19,13 +19,16 @@
 
 package arun.com.chromer.tabs
 
+import android.app.ActivityManager
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.appdetect.LinkSource
 import arun.com.chromer.browsing.amp.AmpResolverActivity
+import arun.com.chromer.browsing.amp.openFoundAmpPage
 import arun.com.chromer.browsing.backgroundloading.BackgroundLoadingStrategy
 import arun.com.chromer.browsing.backgroundloading.BackgroundLoadingStrategyFactory
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
@@ -55,6 +58,7 @@ import org.junit.Ignore
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowAppTask
 import org.robolectric.shadows.ShadowApplication
 import org.robolectric.shadows.ShadowSettings
 import javax.inject.Inject
@@ -388,6 +392,66 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val service = shadowApp.nextStartedService
     assertThat(service?.component?.className).isEqualTo(WebHeadService::class.java.name)
     assertThat(service?.dataString).isEqualTo(url)
+  }
+
+  /** App tasks of browsing pages, each as (task id, address, activity class). */
+  private fun appTasks(vararg tasks: Triple<Int, String, Class<*>>): List<ActivityManager.AppTask> {
+    val appTasks = tasks.map { (id, address, activity) ->
+      ShadowAppTask.newInstance().also { task ->
+        shadowOf(task).setTaskInfo(
+          ActivityManager.RecentTaskInfo().apply {
+            taskId = id
+            baseIntent = Intent(application, activity).setData(Uri.parse(address))
+          }
+        )
+      }
+    }
+    shadowOf(application.getSystemService(ActivityManager::class.java)).setAppTasks(appTasks)
+    return appTasks
+  }
+
+  @Test
+  fun twoTasksOfOneAddressAreTwoTabsAndEachActsOnItsOwnTask() {
+    val (first, second) = appTasks(
+      Triple(11, url, CustomTabActivity::class.java),
+      Triple(12, url, CustomTabActivity::class.java),
+    )
+    val active = runBlocking { tabs.getActiveTabs() }
+    assertThat(active.map { it.taskId }).containsExactly(11, 12).inOrder()
+    assertThat(active.map { it.url }).containsExactly(url, url)
+
+    assertThat(tabs.reOrderTab(application, active[1])).isTrue()
+    assertThat(shadowOf(second).hasMovedToFront()).isTrue()
+    assertThat(shadowOf(first).hasMovedToFront()).isFalse()
+
+    assertThat(tabs.finishTab(application, active[1])).isTrue()
+    assertThat(shadowOf(second).isFinishedAndRemoved).isTrue()
+    assertThat(shadowOf(first).isFinishedAndRemoved).isFalse()
+  }
+
+  @Test
+  fun aTabWhoseTaskIsGoneActsOnNothing() {
+    val (only) = appTasks(Triple(11, url, CustomTabActivity::class.java))
+    val gone = TabsManager.Tab(url, CUSTOM_TAB, taskId = 99)
+    assertThat(tabs.reOrderTab(application, gone)).isFalse()
+    assertThat(tabs.finishTab(application, gone)).isFalse()
+    assertThat(shadowOf(only).hasMovedToFront()).isFalse()
+    assertThat(shadowOf(only).isFinishedAndRemoved).isFalse()
+  }
+
+  @Test
+  fun anAmpPageFoundAgainBringsItsOpenTabForwardAndStartsNoActivity() {
+    clearPreferences()
+    val amp = "https://www.example.com/amp/"
+    val (open) = appTasks(Triple(21, amp, CustomTabActivity::class.java))
+    val shadowApp = shadowOf(application)
+    shadowApp.clearNextStartedActivities()
+
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = false, linkSource = LinkSource.NONE)
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(shadowOf(open).hasMovedToFront()).isTrue()
+    assertThat(shadowApp.nextStartedActivity).isNull()
   }
 
   /** openUrl() starts the service from a background coroutine, so wait for it (bounded). */

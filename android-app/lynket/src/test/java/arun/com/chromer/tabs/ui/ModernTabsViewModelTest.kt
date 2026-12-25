@@ -94,11 +94,11 @@ class ModernTabsViewModelTest {
 
   @Test
   fun openingATabOnlyReordersIt() = runTest(dispatcher) {
-    every { tabsManager.reOrderTabByUrl(any(), any(), any()) } returns true
+    every { tabsManager.reOrderTab(any(), any()) } returns true
     val vm = viewModel()
     vm.open(context, webView)
     advanceUntilIdle()
-    verify { tabsManager.reOrderTabByUrl(context, match { it.url == webView.url }, listOf(TabsManager.WEBVIEW_ACTIVITY)) }
+    verify { tabsManager.reOrderTab(context, webView) }
     verify(exactly = 0) { tabsManager.openUrl(any(), any(), any(), any(), any(), any(), any(), any()) }
     verify(exactly = 0) { tabsManager.openBrowsingTab(any(), any(), any(), any(), any(), any(), any()) }
     coVerify(exactly = 0) { tabsManager.getActiveTabs() }
@@ -106,7 +106,7 @@ class ModernTabsViewModelTest {
 
   @Test
   fun aTabWithNoTaskReloadsTheList() = runTest(dispatcher) {
-    every { tabsManager.reOrderTabByUrl(any(), any(), any()) } returns false
+    every { tabsManager.reOrderTab(any(), any()) } returns false
     val vm = viewModel()
     vm.open(context, custom)
     advanceUntilIdle()
@@ -119,8 +119,31 @@ class ModernTabsViewModelTest {
     val vm = viewModel()
     vm.close(context, custom)
     advanceUntilIdle()
-    verify { tabsManager.finishTabByUrl(context, match { it.url == custom.url }, listOf(TabsManager.CUSTOM_TAB_ACTIVITY)) }
+    verify { tabsManager.finishTab(context, custom) }
     coVerify(exactly = 1) { tabsManager.getActiveTabs() }
+  }
+
+  @Test
+  fun twoTabsOfOneAddressReadItsSiteOnceAndActOnTheirOwnTask() = runTest(dispatcher) {
+    val first = Tab(custom.url, CUSTOM_TAB, taskId = 11)
+    val second = Tab(custom.url, CUSTOM_TAB, taskId = 12)
+    coEvery { tabsManager.getActiveTabs() } returns listOf(first, second)
+    every { tabsManager.reOrderTab(any(), any()) } returns true
+    val vm = viewModel()
+    vm.load()
+    advanceUntilIdle()
+    val state = vm.uiState.value as TabsUiState.Loaded
+    assertThat(state.tabs.map { it.taskId }).containsExactly(11, 12).inOrder()
+    assertThat(state.tabs.map { it.website?.title }).containsExactly("Example", "Example")
+    verify(exactly = 1) { websites.getWebsiteWithoutSaving(custom.url) }
+
+    vm.open(context, state.tabs[1])
+    vm.close(context, state.tabs[1])
+    advanceUntilIdle()
+    verify(exactly = 1) { tabsManager.reOrderTab(context, match { it.taskId == 12 }) }
+    verify(exactly = 1) { tabsManager.finishTab(context, match { it.taskId == 12 }) }
+    verify(exactly = 0) { tabsManager.reOrderTab(any(), match { it.taskId == 11 }) }
+    verify(exactly = 0) { tabsManager.finishTab(any(), match { it.taskId == 11 }) }
   }
 
   @Test

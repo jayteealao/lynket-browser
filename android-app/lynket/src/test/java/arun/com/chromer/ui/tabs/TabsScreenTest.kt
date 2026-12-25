@@ -13,7 +13,9 @@ package arun.com.chromer.ui.tabs
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -73,17 +75,17 @@ class TabsScreenTest {
 
   @Test
   fun aTapBringsTheTaskForwardAndOpensNothing() {
-    every { tabsManager.reOrderTabByUrl(any(), any(), any()) } returns true
+    every { tabsManager.reOrderTab(any(), any()) } returns true
     show()
     composeRule.onNodeWithText("Site a").performClick()
-    verify { tabsManager.reOrderTabByUrl(any(), match { it.url == "https://example.com/?t=a" }, listOf(TabsManager.CUSTOM_TAB_ACTIVITY)) }
+    verify { tabsManager.reOrderTab(any(), tabs[0]) }
     verify(exactly = 0) { tabsManager.openUrl(any(), any(), any(), any(), any(), any(), any(), any()) }
     verify(exactly = 0) { tabsManager.openBrowsingTab(any(), any(), any(), any(), any(), any(), any()) }
   }
 
   @Test
   fun aTabThatIsGoneOnlyReloadsTheList() {
-    every { tabsManager.reOrderTabByUrl(any(), any(), any()) } returns false
+    every { tabsManager.reOrderTab(any(), any()) } returns false
     show()
     coVerify(exactly = 1) { tabsManager.getActiveTabs() }
     composeRule.onNodeWithText("Site b").performClick()
@@ -97,10 +99,24 @@ class TabsScreenTest {
   fun theCloseIconAndASwipeFinishTheTask() {
     show()
     composeRule.onAllNodesWithTag("tab-close").onFirst().performClick()
-    verify { tabsManager.finishTabByUrl(any(), match { it.url == "https://example.com/?t=a" }, listOf(TabsManager.CUSTOM_TAB_ACTIVITY)) }
+    verify { tabsManager.finishTab(any(), match { it.url == "https://example.com/?t=a" && it.type == CUSTOM_TAB }) }
     composeRule.onAllNodesWithTag("tab-row")[1].performTouchInput { swipeRight() }
     composeRule.waitForIdle()
-    verify { tabsManager.finishTabByUrl(any(), match { it.url == "https://example.org/?t=b" }, listOf(TabsManager.ARTICLE_ACTIVITY)) }
+    verify { tabsManager.finishTab(any(), match { it.url == "https://example.org/?t=b" && it.type == ARTICLE }) }
+  }
+
+  @Test
+  fun twoTabsOfOneAddressShowAsTwoRowsAndActOnTheTappedTask() {
+    val same = "https://example.com/?t=a"
+    every { tabsManager.reOrderTab(any(), any()) } returns true
+    show(open = listOf(TabsManager.Tab(same, CUSTOM_TAB, taskId = 11), TabsManager.Tab(same, CUSTOM_TAB, taskId = 12)))
+    composeRule.onAllNodesWithTag("tab-row").assertCountEquals(2)
+    composeRule.onAllNodesWithText("Site a")[1].performClick()
+    verify(exactly = 1) { tabsManager.reOrderTab(any(), match { it.taskId == 12 }) }
+    verify(exactly = 0) { tabsManager.reOrderTab(any(), match { it.taskId == 11 }) }
+    composeRule.onAllNodesWithTag("tab-close")[1].performClick()
+    verify(exactly = 1) { tabsManager.finishTab(any(), match { it.taskId == 12 }) }
+    verify(exactly = 0) { tabsManager.finishTab(any(), match { it.taskId == 11 }) }
   }
 
   @Test
