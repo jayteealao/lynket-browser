@@ -62,7 +62,7 @@
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </activity>
-    <!-- Turns the stub recognisers on or off (`--es stub opaque|translucent|off`) for
+    <!-- Turns the stub recognisers on or off (the string extra "stub": opaque, translucent or off) for
          `adb shell am broadcast -n`. -->
     <receiver
       android:name="arun.com.chromer.debug.VoiceStubSwitchReceiver"
