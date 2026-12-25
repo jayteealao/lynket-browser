@@ -11,6 +11,10 @@
 
 package arun.com.chromer.appdetect
 
+import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.ResolveInfo
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -108,6 +112,52 @@ class AppDetectionManagerTest : LynketRobolectricSuite() {
     stopped("com.google.android.apps.messaging", now - 600)
     paused(application.packageName, now - 200)
     stopped(application.packageName, now - 100)
+
+    val source = appDetectionManager.detectLinkSource(now)
+
+    assertThat(source.nonFiltered).isEqualTo("com.google.android.apps.messaging")
+    assertThat(source.filtered).isEqualTo("com.google.android.apps.messaging")
+  }
+
+  /**
+   * A link sent through the system chooser: the source app pauses, then the chooser (its own
+   * package from Android 14 on) comes and goes before Lynket. The source app keeps its rules.
+   */
+  @Test
+  fun theSystemChooserIsNotTheLinkSource() {
+    usageAccess(AppOpsManager.MODE_ALLOWED)
+    val now = 1_000_000L
+    resumed("com.google.android.apps.messaging", now - 8_000)
+    paused("com.google.android.apps.messaging", now - 3_000)
+    resumed("com.android.intentresolver", now - 2_900)
+    paused("com.android.intentresolver", now - 400)
+    stopped("com.android.intentresolver", now - 200)
+    resumed(application.packageName, now - 300)
+
+    val source = appDetectionManager.detectLinkSource(now)
+
+    assertThat(source.nonFiltered).isEqualTo("com.google.android.apps.messaging")
+    assertThat(source.filtered).isEqualTo("com.google.android.apps.messaging")
+  }
+
+  /** The same with the chooser of this phone, found by what answers ACTION_CHOOSER. */
+  @Test
+  fun thisPhonesChooserIsNotTheLinkSource() {
+    usageAccess(AppOpsManager.MODE_ALLOWED)
+    val chooser = ResolveInfo().apply {
+      activityInfo = ActivityInfo().apply {
+        packageName = "com.example.chooser"
+        name = "com.example.chooser.ChooserActivity"
+        applicationInfo = ApplicationInfo().apply { packageName = "com.example.chooser" }
+      }
+    }
+    shadowOf(application.packageManager).addResolveInfoForIntent(Intent(Intent.ACTION_CHOOSER), chooser)
+    val now = 1_000_000L
+    resumed("com.google.android.apps.messaging", now - 8_000)
+    paused("com.google.android.apps.messaging", now - 3_000)
+    resumed("com.example.chooser", now - 2_900)
+    paused("com.example.chooser", now - 400)
+    resumed(application.packageName, now - 300)
 
     val source = appDetectionManager.detectLinkSource(now)
 

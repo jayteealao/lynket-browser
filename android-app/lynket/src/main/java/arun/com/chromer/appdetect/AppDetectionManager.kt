@@ -23,6 +23,7 @@ package arun.com.chromer.appdetect
 import android.app.Application
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.Intent
 import android.os.Build
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.util.Utils
@@ -92,15 +93,33 @@ constructor(
     return LinkSource(nonFiltered = nonFiltered, filtered = filtered)
   }
 
+  /**
+   * The packages of the system's link dialogs: "Open with" in `android`, the chooser in
+   * `com.android.intentresolver` from Android 14 on, and whatever answers ACTION_CHOOSER on this
+   * phone. A link that went through one of them came from the app before it. Read once, on the
+   * first link (which detects off the main thread).
+   */
+  private val resolverPackages: Set<String> by lazy {
+    val chooser = try {
+      application.packageManager.resolveActivity(Intent(Intent.ACTION_CHOOSER), 0)?.activityInfo?.packageName
+    } catch (e: RuntimeException) {
+      Timber.e(e, "Link source: the chooser package is not readable")
+      null
+    }
+    setOfNotNull("android", "com.android.intentresolver", chooser)
+  }
+
+  private fun isResolver(packageName: String) = resolverPackages.any { it.equals(packageName, ignoreCase = true) }
+
   private fun nonFilterPackage(appPackage: String): Boolean {
-    return if (appPackage.equals("android", ignoreCase = true)) {   // Ignore system pop ups
+    return if (isResolver(appPackage)) {   // Ignore system pop ups
       false
     } else !appPackage.equals(application.packageName, ignoreCase = true) // Ignore our app
   }
 
   private fun filterPackage(packageName: String, provider: String): Boolean {
     // Ignore system pop ups
-    if (packageName.equals("android", ignoreCase = true)) return false
+    if (isResolver(packageName)) return false
 
     // Ignore system pop ups
     if (packageName.contains("systemui")) return false
