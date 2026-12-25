@@ -73,10 +73,11 @@ class ModernTabsViewModel @Inject constructor(
         val tabs = tabsManager.getActiveTabs()
         val sites = (uiState.value as? TabsUiState.Loaded)?.tabs.orEmpty().associate { it.url to it.website }.toMutableMap()
         var shown = false
-        val reads = tabs.map { tab ->
+        // One read per address: two tabs of one page share its site.
+        val reads = tabs.map { it.url }.distinct().map { url ->
           launch {
-            val site = siteReads.withPermit { readSite(tab.url) }
-            if (site != null) sites[tab.url] = site
+            val site = siteReads.withPermit { readSite(url) }
+            if (site != null) sites[url] = site
             if (shown) show(tabs, sites)
           }
         }
@@ -111,12 +112,13 @@ class ModernTabsViewModel @Inject constructor(
 
   /** Brings the tab's task forward. When no task holds it any more, the list reloads; nothing opens. */
   fun open(context: Context, tab: Tab) {
-    val found = tabsManager.reOrderTabByUrl(context, Website(tab.url), listOf(tab.getTargetActivityName()))
+    val found = tabsManager.reOrderTab(context, tab)
     if (!found) load()
   }
 
+  /** Finishes the task of this row, not another task of the same address. */
   fun close(context: Context, tab: Tab) {
-    tabsManager.finishTabByUrl(context, Website(tab.url), listOf(tab.getTargetActivityName()))
+    tabsManager.finishTab(context, tab)
     load()
   }
 

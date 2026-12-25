@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import arun.com.chromer.R
 import arun.com.chromer.tabs.ARTICLE
 import arun.com.chromer.tabs.CUSTOM_TAB
+import arun.com.chromer.tabs.NO_TASK_ID
 import arun.com.chromer.tabs.TabsManager.Tab
 import arun.com.chromer.tabs.WEB_VIEW
 import arun.com.chromer.tabs.WEB_VIEW_EMBEDDED
@@ -192,7 +193,7 @@ fun TabsContent(state: TabsUiState, closeIcon: Boolean, actions: TabsActions) {
               )
             }
           } else {
-            itemsIndexed(tabs, key = { _, tab -> "${tab.type}-${tab.url}" }) { index, tab ->
+            itemsIndexed(tabs, key = { _, tab -> tab.listKey() }) { index, tab ->
               // Closed and reordered rows fade and slide into place (spring, no bounce).
               TabRow(tab, first = index == 0, last = index == tabs.lastIndex, actions, Modifier.animateItem())
             }
@@ -336,3 +337,6 @@ private fun TabAddressLine(label: String, address: String) {
     }
   }
 }
+
+/** A row's identity: its task, since two tasks can hold one address; its address when no task is known. */
+private fun Tab.listKey(): String = if (taskId != NO_TASK_ID) "task-$taskId" else "$type-$url"
