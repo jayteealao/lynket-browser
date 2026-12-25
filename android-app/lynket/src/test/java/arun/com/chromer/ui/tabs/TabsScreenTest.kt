@@ -78,7 +78,7 @@ class TabsScreenTest {
     every { tabsManager.reOrderTab(any(), any()) } returns true
     show()
     composeRule.onNodeWithText("Site a").performClick()
-    verify { tabsManager.reOrderTab(any(), tabs[0]) }
+    verify { tabsManager.reOrderTab(any(), match { it.url == "https://example.com/?t=a" && it.type == CUSTOM_TAB }) }
     verify(exactly = 0) { tabsManager.openUrl(any(), any(), any(), any(), any(), any(), any(), any()) }
     verify(exactly = 0) { tabsManager.openBrowsingTab(any(), any(), any(), any(), any(), any(), any()) }
   }
