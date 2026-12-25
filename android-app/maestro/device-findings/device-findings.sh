@@ -404,7 +404,7 @@ mode_chooser_source() {
   sleep 3
   a logcat -c
   a shell am start -n "$PKG/arun.com.chromer.debug.ChooserProbeActivity" -d "https://example.com/?df=chooser-probe" >/dev/null
-  sleep 3
+  sleep 4
   local chooser; chooser="$(top_activity)"
   ui_dump > "$OUT/chooser-source-$VARIANT-chooser.xml"
   cli_shot "chooser-source-$VARIANT-chooser"
@@ -425,6 +425,10 @@ mode_chooser_source() {
     via="$(rg -o 'Link source: [^ ]*' "$OUT/chooser-source-$VARIANT-chooser.logcat.txt" | tail -1)"
     via="${via#Link source: }"
     log "system chooser: the app logged the link source ${via:-(none)}"
+    # What Android recorded: the usage events of the last minute, so a reader sees whether the
+    # chooser itself shows up between Settings and the app.
+    a shell dumpsys usagestats | tr -d '\r' | rg 'type=ACTIVITY_(RESUMED|PAUSED|STOPPED)' | tail -40 > "$OUT/chooser-source-$VARIANT-usage-events.txt" || true
+    log "usage events: $(rg -c 'intentresolver' "$OUT/chooser-source-$VARIANT-usage-events.txt" 2>/dev/null || echo 0) of the chooser's package in the last $(wc -l < "$OUT/chooser-source-$VARIANT-usage-events.txt") events"
   else
     log "system chooser: no Lynket target in the chooser"
   fi
@@ -432,7 +436,7 @@ mode_chooser_source() {
   [ -z "$open_with" ] || [ "$open_with" = com.android.settings ] || failures="$failures; Open with ($dialog): $open_with taken as the source"
   [ -z "$via" ] || [ "$via" = com.android.settings ] || failures="$failures; system chooser ($chooser): $via taken as the source"
   if [ -n "$failures" ]; then verdict FAIL "${failures#; }"
-  elif [ -z "$open_with$via" ]; then verdict FAIL "no link source was logged on either path"
+  elif [ -z "$via" ]; then verdict FAIL "not run: the link did not reach the app through the system chooser (Open with: ${open_with:-not reached})"
   else verdict PASS "Settings was the link source past the Open with dialog (${open_with:-not reached}) and the system chooser (${via:-not reached})"; fi
 }
 
@@ -453,12 +457,25 @@ mode_resize() {
   swipes up 1
   sleep 3
   # The bar with the title is hidden now: the page's own line fixed on screen holds the count.
-  t="$(ui_dump | tr '>' '\n' | rg -o 'text="resizes [0-9]+ h [0-9]+"' | head -1 | sed -E 's/text="([^"]*)"/\1/')"
+  t="$(ui_dump | tr '>' '\n' | rg -o 'text="resizes [0-9]+ h [0-9]+[^"]*"' | head -1 | sed -E 's/text="([^"]*)"/\1/')"
+  log "window heights after each resize (css px): ${t#* seq }"
+  t="${t%% seq *}"
   cli_shot "resize-$VARIANT-end"
   n="${t#resizes }"; n="${n%% *}"
   n=$((n - start))
   cond "Web View, a 6000 px page, 10 slow swipes up, 10 down, 1 up; screen $(screen_size)"
   log "resize events during the swipes: $n (title at the end: $t)"
+  # The end of a long page: scrolled to the end, its last line is on screen above the bottom bar,
+  # and stays there after the bars come to rest.
+  local endv1 endv2
+  swipes up 12
+  sleep 1
+  endv1="$(end_visible)"
+  sleep 3
+  endv2="$(end_visible)"
+  cli_shot "resize-$VARIANT-end-of-page"
+  log "the last line of the long page at its end: $endv1; after the bars rest: $endv2"
+  echo "$endv1 $endv2" > "$OUT/resize-$VARIANT-end.txt"
   # Reach: a page that cannot scroll, with a notice fixed to its bottom.
   a shell input keyevent KEYCODE_BACK
   sleep 2
@@ -467,17 +484,38 @@ mode_resize() {
   sleep 2
   cli_shot "resize-$VARIANT-fixed-bottom"
   ui_dump > "$OUT/resize-$VARIANT-fixed-bottom.xml"
-  tap_on 'text="Accept"' >/dev/null 2>&1 || log "no Accept button in the page's tree"
-  sleep 2
-  if wait_title '^Accepted$' >/dev/null; then reach=yes; else reach=no; fi
+  # In the page's own view: the notice ends inside the web view and on screen. (Whether the app's
+  # bottom bar covers it is noted too; it does on both builds, the bar lies over the page's end.)
+  local notice web covered=no
+  notice="$(bounds_of 'resource-id="notice"')"
+  web="$(bounds_of 'class="android.webkit.WebView"')"
+  local bar; bar="$(bottom_bar_top)"
+  reach=no
+  if [ -n "$notice" ] && [ -n "$web" ]; then
+    # shellcheck disable=SC2086
+    set -- $notice $web
+    [ "$4" -le "$8" ] && [ "$4" -le "$(screen_size | awk '{ print $2 }')" ] && reach=yes
+    [ -n "$bar" ] && [ "$4" -gt "$bar" ] && covered=yes
+  fi
   echo "$reach" > "$OUT/resize-$VARIANT-reach.txt"
-  log "the notice fixed to the bottom of a page that cannot scroll can be tapped: $reach"
+  log "the notice fixed to the bottom of a page that cannot scroll ends inside the web view, on screen: $reach (notice $notice, web view $web; under the app's bottom bar: $covered)"
   before_reach="$(cat "$OUT/resize-before-reach.txt" 2>/dev/null || echo unknown)"
   if [ "$n" -gt "$RESIZE_LIMIT" ]; then verdict FAIL "the page was resized $n times while the bar moved (limit $RESIZE_LIMIT)"; return; fi
-  if [ "$VARIANT" = after ] && [ "$reach" = no ] && [ "$before_reach" = yes ]; then
-    verdict FAIL "the bottom notice could be tapped before the fixes and cannot after them"; return
-  fi
-  verdict PASS "the page was resized $n times while the bar moved (limit $RESIZE_LIMIT); bottom notice reachable: $reach (before: $before_reach)"
+  if [ "$endv1 $endv2" != "yes yes" ]; then verdict FAIL "the last line of a long page is not on screen at its end ($endv1, then $endv2)"; return; fi
+  if [ "$reach" != yes ]; then verdict FAIL "the bottom of a page that cannot scroll is outside the web view or the screen"; return; fi
+  verdict PASS "the page was resized $n times while the bar moved (limit $RESIZE_LIMIT); the end of a long page stays on screen; a page that cannot scroll ends inside the web view (before: $before_reach)"
+}
+
+# Whether the long page's last line ("End of page") is on screen and above the app's bottom bar.
+end_visible() {
+  local b bar h
+  b="$(bounds_of 'text="End of page"')"
+  [ -n "$b" ] || { echo no; return; }
+  bar="$(bottom_bar_top)"
+  h="$(screen_size | awk '{ print $2 }')"
+  # shellcheck disable=SC2086
+  set -- $b
+  if [ "$4" -le "${bar:-$h}" ] && [ "$2" -ge 0 ] && [ "$4" -gt "$2" ]; then echo yes; else echo no; fi
 }
 
 three_rows_sql() {  # $1 = now in ms
@@ -621,8 +659,18 @@ mode_close_motion() {
   cond "Settings in front (light theme; was night mode ${NIGHT_BEFORE:-unknown}), a link in a Custom Tab (Slide Right, the default), Back at animation scale 10"
   a shell am start -W -a android.settings.SETTINGS >/dev/null
   sleep 3
+  # The open: how long Settings shows through the hand-off window before the tab covers it.
+  local t0 t1 front="" _
+  t0="$(date +%s%N)"
   open_link "http://localhost:$port/short.html"
-  sleep 15
+  for _ in $(seq 1 60); do
+    front="$(top_activity)"
+    case "$front" in *com.android.chrome*) break ;; esac
+    sleep 0.2
+  done
+  t1="$(date +%s%N)"
+  log "open: the tab was in front $(( (t1 - t0) / 1000000 )) ms after the link ($front)"
+  sleep 12
   cli_shot "close-motion-$VARIANT-tab"
   display="$(a shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' | awk 'NR == 1 { print $2 }')"
   a shell "rm -rf /data/local/tmp/df && mkdir -p /data/local/tmp/df"

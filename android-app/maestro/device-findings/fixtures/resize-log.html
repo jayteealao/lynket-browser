@@ -15,18 +15,21 @@
 <div id="tall">
   <p>A tall page for the resize check: each window resize event adds one to the title.</p>
 </div>
+<p id="end">End of page</p>
 <p id="live">resizes 0</p>
 <!-- Fixed too, so it can be tapped wherever the page is scrolled. -->
 <a id="fail" href="http://localhost:8001/short.html">Fail</a>
 <script>
   // The title and a line fixed on screen carry the count, so a check reads it from the page's
   // accessibility tree while the bar that shows the title is hidden.
-  var n = 0;
+  // The window height after each resize, in order: a bar that shows and hides on every swipe
+  // shows as two heights taking turns.
+  var n = 0, seq = [];
   function show() {
     document.title = "resizes " + n + " h " + window.innerHeight;
-    document.getElementById("live").textContent = document.title;
+    document.getElementById("live").textContent = document.title + " seq " + seq.join(",");
   }
-  window.addEventListener("resize", function () { n++; show(); });
+  window.addEventListener("resize", function () { n++; seq.push(window.innerHeight); show(); });
   show();
 </script>
 </body>
