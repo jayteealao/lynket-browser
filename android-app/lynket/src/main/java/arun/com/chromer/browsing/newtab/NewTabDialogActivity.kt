@@ -33,9 +33,17 @@ class NewTabDialogActivity : BaseActivity() {
 
   private val viewModel: NewTabViewModel by viewModels()
 
+  /**
+   * The speech recogniser was started and its result has not come back. New tab is kept out of the
+   * back stack by finishing when it stops, but not while it waits: a recogniser that covers the
+   * screen stops it, and a finished activity never gets the result.
+   */
+  private var awaitingVoice = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    awaitingVoice = savedInstanceState?.getBoolean(STATE_AWAITING_VOICE) ?: false
     setContent {
       ChromerThemeFromSettings {
         val query by viewModel.query.collectAsStateWithLifecycle()
@@ -49,8 +57,29 @@ class NewTabDialogActivity : BaseActivity() {
             Toast.makeText(this, R.string.no_voice_rec_apps, Toast.LENGTH_SHORT).show()
           },
           onDismiss = ::finish,
+          onVoiceRequest = { awaitingVoice = true },
         )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    // The recogniser's result, if any, was delivered before this.
+    awaitingVoice = false
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (!isChangingConfigurations && !awaitingVoice && !isFinishing) finish()
+  }
+
+  override fun onSaveInstanceState(outState: Bundle) {
+    super.onSaveInstanceState(outState)
+    outState.putBoolean(STATE_AWAITING_VOICE, awaitingVoice)
+  }
+
+  private companion object {
+    const val STATE_AWAITING_VOICE = "awaiting_voice"
   }
 }

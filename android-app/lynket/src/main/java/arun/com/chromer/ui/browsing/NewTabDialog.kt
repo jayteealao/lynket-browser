@@ -88,6 +88,7 @@ fun NewTabDialog(
   onVoiceUnavailable: () -> Unit,
   onDismiss: () -> Unit,
   requestFocus: Boolean = true,
+  onVoiceRequest: () -> Unit = {},
 ) {
   BackHandler(onBack = onDismiss)
   Box(
@@ -100,7 +101,7 @@ fun NewTabDialog(
       .navigationBarsPadding(),
     contentAlignment = Alignment.BottomCenter,
   ) {
-    NewTabCard(query, suggestions, onQueryChange, onSubmit, onVoiceUnavailable, onDismiss, requestFocus)
+    NewTabCard(query, suggestions, onQueryChange, onSubmit, onVoiceUnavailable, onDismiss, requestFocus, onVoiceRequest)
   }
 }
 
@@ -114,6 +115,8 @@ fun NewTabCard(
   onVoiceUnavailable: () -> Unit,
   onDismiss: () -> Unit,
   requestFocus: Boolean = false,
+  /** Called just before the speech recogniser starts, so the host waits for its result. */
+  onVoiceRequest: () -> Unit = {},
 ) {
   val focusRequester = remember { FocusRequester() }
   val keyboard = LocalSoftwareKeyboardController.current
@@ -160,6 +163,7 @@ fun NewTabCard(
               val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
               try {
+                onVoiceRequest()
                 voice.launch(intent)
               } catch (e: ActivityNotFoundException) {
                 onVoiceUnavailable()
