@@ -13,7 +13,9 @@ package arun.com.chromer.ui.tabs
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -30,6 +32,7 @@ import arun.com.chromer.tabs.ARTICLE
 import arun.com.chromer.tabs.CUSTOM_TAB
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.ui.ModernTabsViewModel
+import arun.com.chromer.tabs.ui.TabsUiState
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
@@ -38,6 +41,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +107,35 @@ class TabsScreenTest {
     composeRule.onAllNodesWithTag("tab-row")[1].performTouchInput { swipeRight() }
     composeRule.waitForIdle()
     verify { tabsManager.finishTab(any(), match { it.url == "https://example.org/?t=b" && it.type == ARTICLE }) }
+  }
+
+  /** A row that leaves the list and comes back under the same key starts settled and closes nothing. */
+  @Test
+  fun aTabRowThatComesBackAfterASwipeStays() {
+    val closed = mutableListOf<String>()
+    val all = listOf(
+      TabsManager.Tab("https://example.com/?t=1", CUSTOM_TAB, Website("Tab 1", "https://example.com/?t=1", null, null, null, null, false, 0, 1), taskId = 1),
+      TabsManager.Tab("https://example.com/?t=2", CUSTOM_TAB, Website("Tab 2", "https://example.com/?t=2", null, null, null, null, false, 0, 1), taskId = 2),
+      TabsManager.Tab("https://example.com/?t=3", CUSTOM_TAB, Website("Tab 3", "https://example.com/?t=3", null, null, null, null, false, 0, 1), taskId = 3),
+    )
+    val state = mutableStateOf<TabsUiState>(TabsUiState.Loaded(all))
+    composeRule.setContent {
+      ChromerTheme(themeMode = ThemeMode.Light) {
+        TabsContent(state.value, closeIcon = true, actions = TabsActions(onClose = { closed += it.url }))
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onAllNodesWithTag("tab-row")[1].performTouchInput { swipeRight() }
+    composeRule.waitForIdle()
+    assertThat(closed).containsExactly("https://example.com/?t=2")
+
+    state.value = TabsUiState.Loaded(all - all[1])
+    composeRule.waitForIdle()
+    state.value = TabsUiState.Loaded(all)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("Tab 2").assertIsDisplayed()
+    assertThat(closed).containsExactly("https://example.com/?t=2")
   }
 
   @Test

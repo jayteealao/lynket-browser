@@ -60,6 +60,7 @@ import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import androidx.paging.cachedIn
 import kotlinx.coroutines.MainScope
@@ -193,6 +194,57 @@ class HistoryScreenTest {
     composeRule.onAllNodesWithTag("history-row").onFirst().performTouchInput { swipeLeft() }
     composeRule.waitForIdle()
     assertThat(log).contains("delete:https://seed.example/page-001")
+  }
+
+  private val threeSites = listOf(site(1, 1), site(2, 2), site(3, 3))
+
+  private fun showRows(data: MutableStateFlow<PagingData<HistoryListItem>>, restoration: StateRestorationTester? = null) {
+    val content: @Composable () -> Unit = {
+      ChromerTheme(themeMode = ThemeMode.Light) {
+        HistoryContent(HistoryUiState(), data.collectAsLazyPagingItems(), "Chrome", actions, now = TEST_NOW, timeZone = TEST_ZONE)
+      }
+    }
+    if (restoration != null) restoration.setContent(content) else composeRule.setContent(content)
+    composeRule.waitForIdle()
+  }
+
+  private fun deletes(n: Int) = log.count { it == "delete:https://seed.example/page-%03d".format(n) }
+
+  /** Undo puts a swiped row back under the same key: it must come back settled, not be removed again. */
+  @Test
+  fun aRowThatComesBackAfterASwipeStays() {
+    val data = MutableStateFlow(loaded(threeSites))
+    showRows(data)
+    composeRule.onAllNodesWithTag("history-row")[1].performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+    assertThat(deletes(2)).isEqualTo(1)
+
+    data.value = loaded(threeSites - threeSites[1])
+    composeRule.waitForIdle()
+    data.value = loaded(threeSites)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("Seed page 002").assertIsDisplayed()
+    assertThat(deletes(2)).isEqualTo(1)
+  }
+
+  /** The same across a rotation while the row is away (the saved state of the screen is restored). */
+  @Test
+  fun aRowThatComesBackAfterASwipeAndARotationStays() {
+    val data = MutableStateFlow(loaded(threeSites))
+    val restoration = StateRestorationTester(composeRule)
+    showRows(data, restoration)
+    composeRule.onAllNodesWithTag("history-row")[1].performTouchInput { swipeLeft() }
+    composeRule.waitForIdle()
+    data.value = loaded(threeSites - threeSites[1])
+    composeRule.waitForIdle()
+
+    restoration.emulateSavedInstanceStateRestore()
+    data.value = loaded(threeSites)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("Seed page 002").assertIsDisplayed()
+    assertThat(deletes(2)).isEqualTo(1)
   }
 
   @Test

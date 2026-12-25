@@ -65,7 +65,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -432,7 +433,10 @@ private fun HistoryRow(website: Website, first: Boolean, last: Boolean, actions:
   val bottom = if (last) 16.dp else 0.dp
   val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
   val title = rowTitle(website.title, website.url)
-  val dismissState = rememberSwipeToDismissBoxState()
+  // Not saved: a row that comes back under the same key (Undo, a list that reloads) or after a
+  // rotation starts settled, and a swipe that removed it is never replayed.
+  val threshold = SwipeToDismissBoxDefaults.positionalThreshold
+  val dismissState = remember(website.url) { SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled, threshold) }
   SwipeToDismissBox(
     state = dismissState,
     modifier = modifier.settingsColumn().testTag("history-row"),
