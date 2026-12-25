@@ -162,7 +162,7 @@
     <activity
       android:name=".browsing.customtabs.CustomTabActivity"
       android:label="@string/app_name"
-      android:theme="@style/Theme.Lynket.PassThrough" />
+      android:theme="@style/Theme.Lynket.PassThrough.Translucent" />
     <activity
       android:name=".browsing.webview.WebViewActivity"
       android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|uiMode"

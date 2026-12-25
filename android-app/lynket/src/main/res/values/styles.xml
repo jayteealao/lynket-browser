@@ -108,4 +108,13 @@
     <item name="android:colorControlHighlight">#33FFFFFF</item>
     <item name="android:colorButtonNormal">#FF5A595B</item>
   </style>
+
+  <!-- The pass-through window, but see-through: when a Custom Tab closes, its exit animation
+       reveals the app the link came from, not a dark screen. -->
+  <style name="Theme.Lynket.PassThrough.Translucent">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:windowContentOverlay">@null</item>
+    <item name="android:backgroundDimEnabled">false</item>
+  </style>
 </resources>

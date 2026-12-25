@@ -74,21 +74,23 @@ class CustomTabActivity : BrowsingActivity() {
   override fun onPause() {
     super.onPause()
     // The sheet is in front now; leave without an animation, so nothing moves behind the sheet.
-    if (sheetLaunch && !isFinishing) {
-      finish()
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
-      } else {
-        @Suppress("DEPRECATION") // sdlc-debt: the call API 34 replaced, kept for older Android; drop it with minSdk 34
-        overridePendingTransition(0, 0)
-      }
-    }
+    if (sheetLaunch && !isFinishing) finishWithoutTransition()
   }
 
   override fun onResume() {
     super.onResume()
-    if (isLoaded) {
-      finish()
+    // Back from the tab: the provider's exit animation already revealed the app behind this
+    // see-through window, so a second close animation would only move it again.
+    if (isLoaded && !isFinishing) finishWithoutTransition()
+  }
+
+  private fun finishWithoutTransition() {
+    finish()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    } else {
+      @Suppress("DEPRECATION") // sdlc-debt: the call API 34 replaced, kept for older Android; drop it with minSdk 34
+      overridePendingTransition(0, 0)
     }
   }
 
