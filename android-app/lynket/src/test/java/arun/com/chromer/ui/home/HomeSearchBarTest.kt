@@ -39,6 +39,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -96,6 +97,15 @@ internal object HomeSearchSamples {
       history("Kotlin coroutines guide", "https://kotlinlang.org/docs/coroutines-guide.html"),
     ),
   )
+
+  /** Two history pages that share the title "Sign in", as two sites' login pages do. */
+  fun twoSignIns() = Suggestions(
+    query = "sign",
+    history = listOf(
+      history("Sign in", "https://a.example/login"),
+      history("Sign in", "https://b.example/login"),
+    ),
+  )
 }
 
 /**
@@ -133,6 +143,7 @@ class HomeSearchBarTest {
   val accessibilityChecks = AccessibilityChecksRule(composeRule)
 
   private val events = mutableListOf<String>()
+  private val opened = mutableListOf<String>()
   private lateinit var drawerState: DrawerState
 
   /** The real home content around a query held here, as the home screen holds it. */
@@ -152,7 +163,10 @@ class HomeSearchBarTest {
         actions = HomeActions(
           onQueryChange = { query = it; events += "query:$it" },
           onSubmit = { events += "submit:$it" },
-          onSuggestion = { events += "suggestion:${it.title}" },
+          onSuggestion = {
+            events += "suggestion:${it.title}"
+            if (it is SuggestionItem.HistorySuggestionItem) opened += it.website.url
+          },
           onSelectEngine = { events += "engine:${it.name}" },
         ),
         drawerState = drawerState,
@@ -176,6 +190,21 @@ class HomeSearchBarTest {
   }
 
   private fun isOpen() = composeRule.onAllNodesWithTag("home-suggestions").fetchSemanticsNodes().isNotEmpty()
+
+  @Test
+  fun twoHistoryPagesWithOneTitleShowAsTwoRowsThatEachOpenTheirOwnPage() {
+    composeRule.setContent { Host(HomeSearchSamples.twoSignIns()) }
+    touchMode()
+    open()
+    val rows = composeRule.onAllNodesWithText("Sign in")
+    assertThat(rows.fetchSemanticsNodes()).hasSize(2)
+    rows[0].performClick()
+    composeRule.waitForIdle()
+    open()
+    composeRule.onAllNodesWithText("Sign in")[1].performClick()
+    composeRule.waitForIdle()
+    assertThat(opened).containsExactly("https://a.example/login", "https://b.example/login").inOrder()
+  }
 
   @Test
   fun aTapOnTheFieldOpensSearchWithTheEnginesAndSuggestions() {

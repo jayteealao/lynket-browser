@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -155,6 +156,31 @@ class BrowsingDialogsTest {
     composeRule.onNodeWithText("example domain").performClick()
     composeRule.onNodeWithText("Example").performClick()
     assertThat(submitted).containsExactly("example domain", "https://example.com/").inOrder()
+  }
+
+  @Test
+  fun newTabShowsTwoPagesWithOneTitleAndOpensEachOne() {
+    val submitted = mutableListOf<String>()
+    fun signIn(url: String) =
+      SuggestionItem.HistorySuggestionItem(Website(url).apply { title = "Sign in" }, "Sign in", url)
+    show {
+      NewTabCard(
+        query = "sign",
+        suggestions = Suggestions(
+          query = "sign",
+          history = listOf(signIn("https://a.example/login"), signIn("https://b.example/login")),
+        ),
+        onQueryChange = {},
+        onSubmit = { submitted += it },
+        onVoiceUnavailable = {},
+        onDismiss = {},
+      )
+    }
+    val rows = composeRule.onAllNodesWithText("Sign in")
+    assertThat(rows.fetchSemanticsNodes()).hasSize(2)
+    rows[0].performClick()
+    rows[1].performClick()
+    assertThat(submitted).containsExactly("https://a.example/login", "https://b.example/login").inOrder()
   }
 
   // AMP

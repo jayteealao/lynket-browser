@@ -88,6 +88,7 @@ import arun.com.chromer.R
 import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.provider.SearchProvider
 import arun.com.chromer.search.suggestion.items.SuggestionItem
+import arun.com.chromer.search.suggestion.items.listKey
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -223,7 +224,7 @@ fun HomeSearchBar(
           }
         }
         LazyColumn(modifier = Modifier.testTag("home-suggestions")) {
-          items(suggestions.all, key = { "${it.type}:${it.title}" }) { item ->
+          items(suggestions.all, key = { it.listKey }) { item ->
             ListItem(
               headlineContent = { Text(item.title, maxLines = 2) },
               supportingContent = item.subTitle?.let { { Text(it, maxLines = 1) } },

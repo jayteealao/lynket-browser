@@ -27,6 +27,7 @@ import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
 import arun.com.chromer.search.suggestion.items.SuggestionItem
 import arun.com.chromer.search.suggestion.items.SuggestionType
+import arun.com.chromer.search.suggestion.items.listKey
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.TabsManager
@@ -86,7 +87,8 @@ class ModernHomeViewModel @Inject constructor(
     val google: List<SuggestionItem> = emptyList(),
     val history: List<SuggestionItem> = emptyList(),
   ) {
-    val all: List<SuggestionItem> get() = copy + google + history
+    /** Every row once: a page or a text listed twice would repeat a list key. */
+    val all: List<SuggestionItem> get() = (copy + google + history).distinctBy { it.listKey }
   }
 
   /** Bumped by the provider card's Retry, so the installed browsers are looked up again. */

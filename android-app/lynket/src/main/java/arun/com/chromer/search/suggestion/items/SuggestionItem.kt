@@ -50,3 +50,13 @@ sealed class SuggestionItem(
     override val subTitle: String? = null
   ) : SuggestionItem(title, subTitle, HISTORY)
 }
+
+/**
+ * The identity of a row in a suggestion list. A history row is its page, since two pages can share
+ * a title; a copy or Google row is its text.
+ */
+val SuggestionItem.listKey: String
+  get() = when (this) {
+    is SuggestionItem.HistorySuggestionItem -> "$type:${website.url}"
+    else -> "$type:$title"
+  }

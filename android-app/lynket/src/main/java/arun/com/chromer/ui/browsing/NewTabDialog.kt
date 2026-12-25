@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
 import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.suggestion.items.SuggestionItem
+import arun.com.chromer.search.suggestion.items.listKey
 
 /**
  * New tab (board new-tab--default): a card at the bottom of the screen, above the keyboard where
@@ -180,7 +181,7 @@ fun NewTabCard(
       )
       if (suggestions.all.isNotEmpty()) {
         LazyColumn(Modifier.heightIn(max = 240.dp).testTag("new-tab-suggestions")) {
-          items(suggestions.all, key = { "${it.type}:${it.title}" }) { item ->
+          items(suggestions.all, key = { it.listKey }) { item ->
             ListItem(
               headlineContent = { Text(item.title, maxLines = 1) },
               supportingContent = item.subTitle?.let { { Text(it, maxLines = 1) } },
