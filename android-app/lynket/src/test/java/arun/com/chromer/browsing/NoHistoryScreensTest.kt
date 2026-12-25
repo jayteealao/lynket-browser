@@ -26,6 +26,12 @@ import java.io.File
  * A screen without history is finished as soon as it stops, so it can never get a result back: no
  * such screen may start anything for a result or ask for a permission. New tab, whose microphone
  * waits for the speech recogniser, keeps its history and finishes in onStop itself.
+ *
+ * What this does not cover: the scan reads only the file of each activity. A launcher in a
+ * composable that the activity shows from another file (as New tab's microphone was, in
+ * NewTabDialog.kt) is not seen; a new result or permission call in such a file needs its screen
+ * taken off this list by hand. The list itself is pinned, so a new screen without history fails
+ * the first test and gets looked at.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(application = Application::class)

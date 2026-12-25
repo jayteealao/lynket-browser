@@ -54,6 +54,7 @@ class NewTabDialogActivity : BaseActivity() {
           onQueryChange = viewModel::onQueryChange,
           onSubmit = { text -> viewModel.submit(this, text, onOpened = ::finish) },
           onVoiceUnavailable = {
+            awaitingVoice = false
             Toast.makeText(this, R.string.no_voice_rec_apps, Toast.LENGTH_SHORT).show()
           },
           onDismiss = ::finish,

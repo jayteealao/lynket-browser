@@ -109,6 +109,31 @@ class TabsScreenTest {
     verify { tabsManager.finishTab(any(), match { it.url == "https://example.org/?t=b" && it.type == ARTICLE }) }
   }
 
+  /** A close the tab manager refused leaves the tab listed: its row slides back and closes nothing more. */
+  @Test
+  fun aRefusedCloseBringsTheRowBack() {
+    val closed = mutableListOf<String>()
+    val all = listOf(
+      TabsManager.Tab("https://example.com/?t=1", CUSTOM_TAB, Website("Tab 1", "https://example.com/?t=1", null, null, null, null, false, 0, 1), taskId = 1),
+      TabsManager.Tab("https://example.com/?t=2", CUSTOM_TAB, Website("Tab 2", "https://example.com/?t=2", null, null, null, null, false, 0, 1), taskId = 2),
+    )
+    composeRule.setContent {
+      ChromerTheme(themeMode = ThemeMode.Light) {
+        TabsContent(TabsUiState.Loaded(all), closeIcon = true, actions = TabsActions(onClose = { closed += it.url }))
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onAllNodesWithTag("tab-row")[1].performTouchInput { swipeRight() }
+    composeRule.waitForIdle()
+    assertThat(closed).containsExactly("https://example.com/?t=2")
+
+    composeRule.mainClock.advanceTimeBy(2_000)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText("Tab 2").assertIsDisplayed()
+    assertThat(closed).containsExactly("https://example.com/?t=2")
+  }
+
   /** A row that leaves the list and comes back under the same key starts settled and closes nothing. */
   @Test
   fun aTabRowThatComesBackAfterASwipeStays() {

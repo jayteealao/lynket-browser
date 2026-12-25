@@ -85,6 +85,17 @@ class NewTabDialogActivityVoiceTest {
     assertThat(controller.get().isFinishing).isTrue()
   }
 
+  /** With no recogniser on the phone, nothing will answer: New tab does not wait and finishes when left. */
+  @Test
+  fun withNoRecogniserNewTabStillFinishesWhenItStops() {
+    shadowOf(application).checkActivities(true)
+    val controller = open()
+    composeRule.onNodeWithContentDescription("Voice search").performClick()
+    composeRule.waitForIdle()
+    controller.pause().stop()
+    assertThat(controller.get().isFinishing).isTrue()
+  }
+
   @Test
   fun withoutAVoiceRequestNewTabFinishesWhenItStops() {
     val controller = open()

@@ -166,6 +166,7 @@ fun NewTabCard(
                 onVoiceRequest()
                 voice.launch(intent)
               } catch (e: ActivityNotFoundException) {
+                // No recogniser started, so none will answer: the host stops waiting.
                 onVoiceUnavailable()
               }
             },
