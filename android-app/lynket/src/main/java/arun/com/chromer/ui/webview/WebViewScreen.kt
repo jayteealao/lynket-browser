@@ -12,6 +12,12 @@
 package arun.com.chromer.ui.webview
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -204,12 +210,39 @@ fun WebViewScreen(
       }
     },
   ) { padding ->
-    Box(Modifier.fillMaxSize().padding(padding)) {
+    // The top of the area under the bars when they last came to rest. The page is laid out to that
+    // height and only moved while the top bar moves, so the WebView is not resized (and the page
+    // not laid out again) on every scroll frame; once the bar rests, the page takes the room left.
+    var restingTop by remember { mutableStateOf<Dp?>(null) }
+    LaunchedEffect(padding) {
+      var first = true
+      snapshotFlow { padding.calculateTopPadding() }.collectLatest { top ->
+        if (!first) delay(SCROLL_REST_MS)
+        first = false
+        restingTop = top
+      }
+    }
+    Box(
+      Modifier
+        .fillMaxSize()
+        .padding(start = padding.calculateStartPadding(LocalLayoutDirection.current), end = padding.calculateEndPadding(LocalLayoutDirection.current)),
+    ) {
       val pageArea = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-      if (failure != null) {
-        WebPageError(failure, onRetry, pageArea)
-      } else {
-        content(pageArea)
+      Box(
+        Modifier
+          .fillMaxSize()
+          .layout { measurable, constraints ->
+            val height = (constraints.maxHeight - (restingTop ?: padding.calculateTopPadding()).roundToPx()).coerceAtLeast(0)
+            val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+            // Read in placement only: a moving bar moves the page and does not measure it again.
+            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, padding.calculateTopPadding().roundToPx()) }
+          },
+      ) {
+        if (failure != null) WebPageError(failure, onRetry, pageArea) else content(pageArea)
+      }
+      if (failure == null) {
+        // Over the end of the screen, not of the moving page, so it never floats or dips while the
+        // top bar moves.
         BrowsingBottomBar(
           bottomBarItems,
           containerColour = toolbarColour,

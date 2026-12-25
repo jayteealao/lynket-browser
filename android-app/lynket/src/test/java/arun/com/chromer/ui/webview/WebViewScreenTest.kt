@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -330,5 +332,60 @@ class WebViewScreenTest {
       assertThat(bars.top.collapsedFraction).isWithin(0.001f).of(0f)
       assertThat(bars.bottom.fraction).isWithin(0.001f).of(0f)
     }
+  }
+
+  /**
+   * The page keeps one size while the top bar collapses and returns: it moves with the bar and is
+   * resized at most once each time the bar comes to rest, never on every scroll frame. When the bar
+   * is back at rest, the page ends where it ended before, so its end stays in reach.
+   */
+  @Test
+  fun thePageKeepsItsSizeWhileTheBarMoves() {
+    val bars = WebViewBarsState()
+    val heights = mutableListOf<Float>()
+    val tops = mutableListOf<Float>()
+    val bottoms = mutableListOf<Float>()
+    composeRule.setContent {
+      ChromerTheme {
+        WebViewScreen(
+          page = WebViewPage("Fixture", "http://localhost:8000/a.html", 100),
+          toolbarColour = Color(0xFF3F51B5),
+          menuItems = emptyList(),
+          bottomBarItems = emptyList(),
+          bars = bars,
+          onClose = {},
+          onMenuItem = {},
+        ) { modifier ->
+          Box(
+            modifier.background(Color.White).testTag("page").onGloballyPositioned {
+              val b = it.boundsInRoot()
+              heights += b.height
+              tops += b.top
+              bottoms += b.bottom
+            },
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    val restingBottom = bottoms.last()
+    var y = 0
+    while (y < 400) {
+      val old = y
+      y += 8
+      composeRule.runOnIdle { bars.onPageScroll(y, old) }
+    }
+    while (y > 0) {
+      val old = y
+      y -= 8
+      composeRule.runOnIdle { bars.onPageScroll(y, old) }
+    }
+    composeRule.waitForIdle()
+
+    // Resized only when the bar rests (collapsed, then back), not once per frame.
+    assertThat(heights.distinct().size).isAtMost(3)
+    // The page followed the bar while it moved.
+    assertThat(tops.distinct().size).isAtLeast(5)
+    assertThat(bottoms.last()).isWithin(0.5f).of(restingBottom)
   }
 }
