@@ -20,11 +20,12 @@ import android.speech.RecognizerIntent
 
 /**
  * A speech recogniser for the device checks: an emulator cannot hear speech, so this answers
- * [RecognizerIntent.ACTION_RECOGNIZE_SPEECH] with a fixed text after a short wait, as a recogniser
- * that covers the screen would. The text is the `stub_text` extra, or `example.org`.
+ * [RecognizerIntent.ACTION_RECOGNIZE_SPEECH] with a fixed text after 3 s, about the time a person
+ * takes to say a few words, as a recogniser that covers the screen would. The text is the `stub_text` extra, or `example.org`.
  *
  * Disabled in the manifest; a check turns on the opaque activity or [VoiceStubTranslucent] with
- * `adb shell pm enable`, and off again when it ends.
+ * [VoiceStubSwitchReceiver] (Android 14 and later refuse `pm enable` from the shell), and off
+ * again when it ends.
  */
 open class VoiceStubActivity : Activity() {
   private val handler = Handler(Looper.getMainLooper())
@@ -50,7 +51,7 @@ open class VoiceStubActivity : Activity() {
   private companion object {
     const val STUB_TEXT = "stub_text"
     const val DEFAULT_TEXT = "example.org"
-    const val ANSWER_DELAY_MS = 500L
+    const val ANSWER_DELAY_MS = 3_000L
   }
 }
 

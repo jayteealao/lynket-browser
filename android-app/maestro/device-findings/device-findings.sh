@@ -66,6 +66,8 @@ AUTO_ROTATE_BEFORE=""
 SCALE_BEFORE=""
 ROLE_BEFORE=""
 ROLE_CHANGED=""
+CHROME_OFF=""
+NIGHT_BEFORE=""
 
 restore_all() {
   local pid port
@@ -87,13 +89,20 @@ restore_all() {
     a shell settings put global window_animation_scale "$SCALE_BEFORE" >/dev/null 2>&1 || true
     SCALE_BEFORE=""
   fi
+  if [ -n "$NIGHT_BEFORE" ]; then
+    a shell cmd uimode night "$NIGHT_BEFORE" >/dev/null 2>&1 || true
+    NIGHT_BEFORE=""
+  fi
+  if [ -n "$CHROME_OFF" ]; then
+    a shell pm enable com.android.chrome >/dev/null 2>&1 || true
+    CHROME_OFF=""
+  fi
   if [ -n "$ROLE_CHANGED" ]; then
     local holder
     for holder in $ROLE_BEFORE; do a shell cmd role add-role-holder android.app.role.BROWSER "$holder" >/dev/null 2>&1 || true; done
     ROLE_CHANGED=""
   fi
-  a shell pm disable "$PKG/arun.com.chromer.debug.VoiceStubActivity" >/dev/null 2>&1 || true
-  a shell pm disable "$PKG/arun.com.chromer.debug.VoiceStubTranslucent" >/dev/null 2>&1 || true
+  stub_switch off
   chrome_restore
   a shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
 }
@@ -101,6 +110,12 @@ trap restore_all EXIT
 
 # ---------------------------------------------------------------------------------------------
 # Helpers
+
+# The stub recognisers of the debug build: opaque, translucent or off. The app switches its own
+# components (Android 14 and later refuse `pm enable` from the shell).
+stub_switch() {
+  a shell am broadcast -n "$PKG/arun.com.chromer.debug.VoiceStubSwitchReceiver" --es stub "$1" >/dev/null 2>&1 || true
+}
 
 ui_dump() {
   local i
@@ -140,8 +155,21 @@ wait_for() {  # $1 = dump fragment, $2 = tries (2 s apart)
   done
   return 1
 }
+# The activity in front; Android 11 names it mResumedActivity, later releases topResumedActivity.
 top_activity() {
-  a shell dumpsys activity activities | tr -d '\r' | awk '!done && /topResumedActivity/ { for (i = 1; i <= NF; i++) if ($i ~ /\//) { print $i; done = 1; break } }'
+  a shell dumpsys activity activities | tr -d '\r' | awk '!done && /topResumedActivity|mResumedActivity/ { for (i = 1; i <= NF; i++) if ($i ~ /\//) { print $i; done = 1; break } }'
+}
+# The overlay windows of the app as lib.sh reads them, also on Android 11, whose dump writes the
+# window frame as mFrame=[l,t][r,b] (later releases: frame=[l,t][r,b]).
+overlay_windows() {
+  a shell dumpsys window windows | tr -d '\r' | awk -v pkg="$PKG" '
+    /^  Window #/ { if (keep) print t, f; keep = 0; t = 1; f = ""; inwin = ($0 ~ ("u0 " pkg "}")) ; next }
+    inwin && /ty=APPLICATION_OVERLAY/ { keep = 1 }
+    inwin && /NOT_TOUCHABLE/ { t = 0 }
+    inwin && f == "" && match($0, / (m)?[Ff]rame=\[-?[0-9]+,-?[0-9]+\]\[-?[0-9]+,-?[0-9]+\]/) {
+      s = substr($0, RSTART, RLENGTH); sub(/^ (m)?[Ff]rame=/, "", s); gsub(/[\[\]]/, " ", s); gsub(/,/, " ", s); f = s
+    }
+    END { if (keep) print t, f }'
 }
 cli_shot() { android screen capture --device="$SERIAL" --output="$OUT/$1.png" >/dev/null 2>&1 || shot "$1"; }
 cond() { CONDITIONS+=("$*"); log "condition: $*"; }
@@ -197,7 +225,27 @@ reverse_port() { a reverse "tcp:$1" "tcp:$1" >/dev/null; REVERSED+=("$1"); }
 # Web View mode for links: Slide over (a link opens in a window, not a head) and "Use Web View".
 webview_seed() {
   seed_prefs webhead_enabled_pref=false native_bubbles_preference=false use_webview_pref=true
-  local now; now="$(stored_setting use_webview_pref "$MODE-$VARIANT-settings.tsv")"
+  local now attempt w h _
+  now="$(stored_setting use_webview_pref "$MODE-$VARIANT-settings.tsv")"
+  # An older settings file does not carry the provider choice: pick "Use Web View" on the provider
+  # screen, as a person does.
+  for attempt in 1 2 3; do
+    [ "$now" = true ] && break
+    a shell am start -W -n "$PKG/$MAIN" -f 0x24000000 --es "$DESTINATION" ProviderSelection >/dev/null
+    sleep 3
+    read -r w h < <(screen_size)
+    for _ in $(seq 1 8); do
+      ui_dump | rg -qF 'resource-id="provider-webview"' && break
+      a shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 3)) 300
+      sleep 1
+    done
+    tap_on 'resource-id="provider-webview"' || true
+    wait_for 'text="Are you sure?"' 3 || true
+    tap_on 'text="OK"' || tap_on 'text="Yes"' || true
+    sleep 2
+    a shell input keyevent KEYCODE_HOME
+    now="$(stored_setting use_webview_pref "$MODE-$VARIANT-settings.tsv")"
+  done
   cond "Web View mode (use_webview_pref=$now), Slide over"
   [ "$now" = true ]
 }
@@ -238,13 +286,13 @@ bottom_bar_top() {
 # Modes
 
 mode_back_swipe() {
-  local cat before_n after_n top_before top_after xy x y w h edge failures=""
+  local before_n after_n top_before top_after xy x y w h edge failures="" l_before l_after back_fired=0
   seed_prefs webhead_enabled_pref=true native_bubbles_preference=false
   a shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
   NAV_GESTURE_BEFORE="$(a shell cmd overlay list | tr -d '\r' | awk '/\[x\] com.android.internal.systemui.navbar/ { print $2 }' | head -1)"
   a shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural >/dev/null
   sleep 3
-  cond "gesture navigation (was ${NAV_GESTURE_BEFORE:-unknown}); web heads mode; one link"
+  cond "gesture navigation (was ${NAV_GESTURE_BEFORE:-unknown}); web heads mode; one link; a Settings page in front, so a back gesture that fires shows by closing it"
   a logcat -c
   open_link "https://example.com/?df=back-swipe"
   sleep 6
@@ -255,18 +303,21 @@ mode_back_swipe() {
     xy="$(head_centre)"
     [ -n "$xy" ] || { failures="$failures; no head on screen before the $edge swipe"; continue; }
     read -r x y <<< "$xy"
+    # Drag the head to the other wall, slowly, so it rests there. The drag starts on the head's
+    # inner side, outside the back gesture zone at the screen edge.
     if [ "$edge" = left ] && [ "$x" -gt $((w / 2)) ]; then
-      # Drag the head to the left wall, slowly, so it rests there.
-      a shell input swipe "$x" "$y" 20 "$y" 1200
+      a shell input swipe $((w - 80)) "$y" 20 "$y" 1500
       sleep 3
-      xy="$(head_centre)"; read -r x y <<< "$xy"
     elif [ "$edge" = right ] && [ "$x" -lt $((w / 2)) ]; then
-      a shell input swipe "$x" "$y" $((w - 20)) "$y" 1200
+      a shell input swipe 80 "$y" $((w - 20)) "$y" 1500
       sleep 3
-      xy="$(head_centre)"; read -r x y <<< "$xy"
     fi
+    a shell am start -W -a android.settings.DISPLAY_SETTINGS >/dev/null
+    sleep 3
+    xy="$(head_centre)"; read -r x y <<< "$xy"
     overlay_windows > "$OUT/back-swipe-$VARIANT-$edge-windows-before.txt"
     before_n="$(awk '$1 == 1' "$OUT/back-swipe-$VARIANT-$edge-windows-before.txt" | wc -l)"
+    l_before="$(awk '$1 == 1 { print $2; exit }' "$OUT/back-swipe-$VARIANT-$edge-windows-before.txt")"
     top_before="$(top_activity)"
     cli_shot "back-swipe-$VARIANT-$edge-before"
     # A back swipe from the very edge, through the head's centre, a third of the width inwards.
@@ -275,16 +326,27 @@ mode_back_swipe() {
     sleep 4
     overlay_windows > "$OUT/back-swipe-$VARIANT-$edge-windows-after.txt"
     after_n="$(awk '$1 == 1' "$OUT/back-swipe-$VARIANT-$edge-windows-after.txt" | wc -l)"
+    l_after="$(awk '$1 == 1 { print $2; exit }' "$OUT/back-swipe-$VARIANT-$edge-windows-after.txt")"
     top_after="$(top_activity)"
     cli_shot "back-swipe-$VARIANT-$edge-after"
-    log "$edge edge: head at $x,$y; touchable overlay windows $before_n -> $after_n; front $top_before -> $top_after"
+    log "$edge edge: head at $x,$y (left side $l_before -> ${l_after:-none}); touchable overlay windows $before_n -> $after_n; front $top_before -> $top_after"
+    case "$top_after" in
+      *"$PKG"*|*com.android.chrome*) failures="$failures; $edge: $top_after came to the front (a page opened)" ;;
+    esac
+    if [ "$top_after" != "$top_before" ]; then back_fired=$((back_fired + 1)); log "$edge: the back gesture fired (the Settings page closed)"
+    else log "$edge: the back gesture did not fire"; fi
     [ "$after_n" -ge 1 ] || failures="$failures; $edge: the head is gone"
-    [ "$top_after" = "$top_before" ] || failures="$failures; $edge: $top_after came to the front (a page opened)"
+    if [ -n "$l_after" ] && [ -n "$l_before" ] && [ $(( l_after - l_before )) -gt 100 -o $(( l_before - l_after )) -gt 100 ]; then
+      failures="$failures; $edge: the head moved from x $l_before to $l_after (flung or dragged by the back swipe)"
+    fi
     [ "$(wc -l < "$OUT/back-swipe-$VARIANT-$edge-windows-after.txt")" -le "$(wc -l < "$OUT/back-swipe-$VARIANT-$edge-windows-before.txt")" ] \
       || failures="$failures; $edge: more overlay windows after the swipe (the trash shows)"
   done
   close_all_heads
-  if [ -z "$failures" ]; then verdict PASS "the head stayed on both edges, nothing opened, no trash"; else verdict FAIL "${failures#; }"; fi
+  cond "the back gesture fired on $back_fired of 2 edges"
+  if [ -n "$failures" ]; then verdict FAIL "${failures#; }"
+  elif [ "$back_fired" -lt 2 ]; then verdict FAIL "the back gesture fired on only $back_fired of 2 edges, so the run shows nothing about it"
+  else verdict PASS "the back gesture fired on both edges; the head stayed where it rested, nothing opened, no trash"; fi
 }
 
 mode_chooser_source() {
@@ -293,31 +355,80 @@ mode_chooser_source() {
   a shell appops set "$PKG" GET_USAGE_STATS allow
   ROLE_BEFORE="$(a shell cmd role get-role-holders android.app.role.BROWSER | tr -d '\r')"
   ROLE_CHANGED=1
+  # The browser role falls back to Chrome while Chrome is enabled, and then a link never shows the
+  # system's dialog; Chrome is turned off for the run (on again on exit, with the role).
+  CHROME_OFF=1
+  a shell pm disable-user --user 0 com.android.chrome >/dev/null 2>&1 || true
   a shell cmd role clear-role-holders android.app.role.BROWSER >/dev/null 2>&1 || true
-  cond "no default browser (was: ${ROLE_BEFORE:-none}); usage access; app colour based on the app; Settings in front"
-  chrome_without_first_run
+  sleep 2
+  cond "no default browser (was: ${ROLE_BEFORE:-none}; Chrome turned off for the run); usage access; app colour based on the app; Settings in front"
   a shell am start -W -a android.settings.SETTINGS >/dev/null
   sleep 3
   a logcat -c
+  # The app reads the usage events of the last 10 s when the link arrives, so the dialog is
+  # answered at the pace of a person: one look at the dialog, then the two taps.
   a shell "am start -a android.intent.action.VIEW -d 'https://example.com/?df=chooser'" >/dev/null
-  sleep 3
-  dialog="$(top_activity)"
-  cli_shot "chooser-source-$VARIANT-dialog"
-  ui_dump > "$OUT/chooser-source-$VARIANT-dialog.xml"
-  cond "the link dialog: $dialog"
-  # Pick the app (its label carries "Lynket"), then "Just once" when the dialog asks.
-  tap_on 'text="Lynket' || tap_on 'Lynket' || { verdict FAIL "no Lynket choice in the dialog ($dialog)"; return; }
   sleep 2
-  tap_on 'text="Just once"' >/dev/null 2>&1 || tap_on 'text="JUST ONCE"' >/dev/null 2>&1 || true
+  ui_dump > "$OUT/chooser-source-$VARIANT-dialog.xml"
+  local pick once
+  pick="$(tr '>' '\n' < "$OUT/chooser-source-$VARIANT-dialog.xml" | rg -F 'text="Lynket' | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }')"
+  once="$(tr '>' '\n' < "$OUT/chooser-source-$VARIANT-dialog.xml" | rg -i 'text="Just once"' | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }')"
+  dialog="$(top_activity)"
+  cond "the link dialog: $dialog"
+  if [ -n "$pick" ]; then
+    # shellcheck disable=SC2086
+    a shell input tap $pick
+    sleep 0.5
+  elif ! rg -qF 'text="Open with Lynket' "$OUT/chooser-source-$VARIANT-dialog.xml"; then
+    # With one suggested app, the dialog names it in its title ("Open with Lynket Dev") and
+    # "Just once" opens it. No dialog at all (Lynket the only browser): the link went straight in.
+    cli_shot "chooser-source-$VARIANT-dialog"
+    log "Open with: no dialog with Lynket ($dialog)"
+    once=""
+  fi
+  # shellcheck disable=SC2086
+  [ -n "$once" ] && a shell input tap $once
   sleep 6
   a logcat -d | tr -d '\r' > "$OUT/chooser-source-$VARIANT.logcat.txt"
   seen="$(rg -o 'Link source: [^ ]*' "$OUT/chooser-source-$VARIANT.logcat.txt" | tail -1)"
-  log "the app logged: ${seen:-no link source line}"
-  case "$seen" in
-    "Link source: com.android.settings") verdict PASS "the link source is Settings, past the dialog $dialog" ;;
-    "") verdict FAIL "no link source logged (the link did not reach the app; dialog $dialog)" ;;
-    *) verdict FAIL "${seen#Link source: } was taken as the link source, not Settings (dialog $dialog)" ;;
-  esac
+  seen="${seen#Link source: }"
+  log "Open with: the app logged the link source ${seen:-(none)}"
+  local open_with="$seen"
+  # The system chooser, as an app opens it with Intent.createChooser: the debug build's probe
+  # sends the link (its own package is never a link source), with Settings in front before it.
+  a shell am force-stop "$PKG"
+  a shell input keyevent KEYCODE_HOME
+  a shell am start -W -a android.settings.SETTINGS >/dev/null
+  sleep 3
+  a logcat -c
+  a shell am start -n "$PKG/arun.com.chromer.debug.ChooserProbeActivity" -d "https://example.com/?df=chooser-probe" >/dev/null
+  sleep 3
+  local chooser; chooser="$(top_activity)"
+  ui_dump > "$OUT/chooser-source-$VARIANT-chooser.xml"
+  cli_shot "chooser-source-$VARIANT-chooser"
+  cond "the system chooser: $chooser"
+  pick="$(tr '>' '\n' < "$OUT/chooser-source-$VARIANT-chooser.xml" | rg -F 'text="Lynket' | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }')"
+  local via=""
+  if [ -n "$pick" ]; then
+    # shellcheck disable=SC2086
+    a shell input tap $pick
+    sleep 6
+    a logcat -d | tr -d '\r' > "$OUT/chooser-source-$VARIANT-chooser.logcat.txt"
+    via="$(rg -o 'Link source: [^ ]*' "$OUT/chooser-source-$VARIANT-chooser.logcat.txt" | tail -1)"
+    via="${via#Link source: }"
+    log "system chooser: the app logged the link source ${via:-(none)}"
+  else
+    log "system chooser: no Lynket target in the chooser"
+  fi
+  local failures=""
+  [ -z "$open_with" ] || [ "$open_with" = com.android.settings ] || failures="$failures; Open with ($dialog): $open_with taken as the source"
+  [ -z "$via" ] || [ "$via" = com.android.settings ] || failures="$failures; system chooser ($chooser): $via taken as the source"
+  if [ -n "$failures" ]; then verdict FAIL "${failures#; }"
+  elif [ -z "$open_with$via" ]; then verdict FAIL "no link source was logged on either path"
+  else verdict PASS "Settings was the link source past the Open with dialog (${open_with:-not reached}) and the system chooser (${via:-not reached})"; fi
 }
 
 mode_resize() {
@@ -336,7 +447,8 @@ mode_resize() {
   swipes down 10
   swipes up 1
   sleep 3
-  t="$(page_title)"
+  # The bar with the title is hidden now: the page's own line fixed on screen holds the count.
+  t="$(ui_dump | tr '>' '\n' | rg -o 'text="resizes [0-9]+ h [0-9]+"' | head -1 | sed -E 's/text="([^"]*)"/\1/')"
   cli_shot "resize-$VARIANT-end"
   n="${t#resizes }"; n="${n%% *}"
   n=$((n - start))
@@ -416,12 +528,34 @@ mode_undo() {
   a shell am start -W -n "$PKG/$HISTORY" >/dev/null
   wait_for 'text="Device row 2"' 20 || { verdict FAIL "History did not show the seeded rows"; return; }
   sleep 2
+  # Control: the third row removed from its menu (no swipe), then Undo, must come back; it tells a
+  # row deleted again on its return apart from an Undo that does nothing.
+  local control=no
+  xy="$(centre_of 'text="Device row 3"')"; read -r x y <<< "$xy"
   read -r w h < <(screen_size)
+  a shell input tap $((w - 60)) "$y"
+  sleep 1
+  tap_on 'text="Remove from history"' >/dev/null 2>&1 || log "control: no Remove from history in the row menu"
+  sleep 1
+  tap_on 'text="Undo"' >/dev/null 2>&1 || log "control: no Undo after the menu removal"
+  wait_for 'text="Device row 3"' 4 && control=yes
+  cond "control: the third row removed from its menu, then Undo; it came back: $control"
+  sleep 4
   xy="$(centre_of 'text="Device row 2"')"; read -r x y <<< "$xy"
   a shell input swipe $((w * 4 / 5)) "$y" $((w / 10)) "$y" 300
   sleep 1
   tap_on 'text="Undo"' || tap_on 'text="UNDO"' || { verdict FAIL "no Undo after the swipe"; return; }
-  sleep 5
+  # Whether the row came back at all, and whether a second "Removed" message shows: a row deleted
+  # again on its return shows both.
+  local back=no removed=0 _
+  for _ in 1 2 3 4 5 6; do
+    ui_dump > "$OUT/undo-$VARIANT-poll.xml"
+    rg -qF 'text="Device row 2"' "$OUT/undo-$VARIANT-poll.xml" && back=yes
+    rg -qi 'removed' "$OUT/undo-$VARIANT-poll.xml" && removed=$((removed + 1))
+    sleep 0.5
+  done
+  log "the row showed again after Undo: $back; dumps with a Removed message after Undo: $removed of 6"
+  sleep 2
   cli_shot "undo-$VARIANT-after-undo"
   ui_dump | rg -qF 'text="Device row 2"' || failures="$failures; the row is gone 5 s after Undo"
   a shell settings put system user_rotation 1
@@ -437,10 +571,10 @@ mode_voice() {
   seed_prefs webhead_enabled_pref=false native_bubbles_preference=false
   chrome_without_first_run
   for stub in VoiceStubActivity VoiceStubTranslucent; do
-    a shell pm disable "$PKG/arun.com.chromer.debug.VoiceStubActivity" >/dev/null 2>&1 || true
-    a shell pm disable "$PKG/arun.com.chromer.debug.VoiceStubTranslucent" >/dev/null 2>&1 || true
-    a shell pm enable "$PKG/arun.com.chromer.debug.$stub" >/dev/null
-    cond "the stub recogniser $stub answers example.org"
+    if [ "$stub" = VoiceStubActivity ]; then stub_switch opaque; else stub_switch translucent; fi
+    sleep 1
+    a shell pm resolve-activity -a android.speech.action.RECOGNIZE_SPEECH 2>/dev/null | tr -d '\r' > "$OUT/voice-$VARIANT-$stub-resolve.txt" || true
+    cond "the stub recogniser $stub answers example.org after 3 s"
     a shell am force-stop com.android.chrome
     open_link "https://example.com/?df=voice-$stub"
     sleep 8
@@ -461,6 +595,11 @@ mode_voice() {
 mode_close_motion() {
   local port display frames
   seed_prefs webhead_enabled_pref=false native_bubbles_preference=false
+  # The app's own screens leave the task the link opens in; the system's light theme, so the app
+  # behind (Settings) is light and a dark frame can only be a window of the hand-off.
+  a shell am force-stop "$PKG"
+  NIGHT_BEFORE="$(a shell cmd uimode night | tr -d '\r' | awk '{ print $NF }')"
+  a shell cmd uimode night no >/dev/null
   chrome_without_first_run
   port="$(serve)"
   SCALE_BEFORE="$(a shell settings get global transition_animation_scale | tr -d '\r')"
@@ -474,7 +613,7 @@ mode_close_motion() {
   sleep 3
   a shell settings put global transition_animation_scale 10
   a shell settings put global window_animation_scale 10
-  cond "Settings in front, a link in a Custom Tab (Slide Right, the default), Back at animation scale 10"
+  cond "Settings in front (light theme; was night mode ${NIGHT_BEFORE:-unknown}), a link in a Custom Tab (Slide Right, the default), Back at animation scale 10"
   a shell am start -W -a android.settings.SETTINGS >/dev/null
   sleep 3
   open_link "http://localhost:$port/short.html"
@@ -482,7 +621,10 @@ mode_close_motion() {
   cli_shot "close-motion-$VARIANT-tab"
   display="$(a shell dumpsys SurfaceFlinger --display-id 2>/dev/null | tr -d '\r' | awk 'NR == 1 { print $2 }')"
   a shell "rm -rf /data/local/tmp/df && mkdir -p /data/local/tmp/df"
-  a shell "end=\$((\$(date +%s) + 9)); while [ \$(date +%s) -lt \$end ]; do screencap ${display:+-d $display} -j /data/local/tmp/df/\$(date +%s%N | cut -c1-13).jpg; done" &
+  # JPEG frames are quicker; screencap takes -j from Android 15 on, PNG before.
+  local fmt="-j" ext=jpg
+  [ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35 ] || { fmt="-p"; ext=png; }
+  a shell "end=\$((\$(date +%s) + 9)); while [ \$(date +%s) -lt \$end ]; do screencap ${display:+-d $display} $fmt /data/local/tmp/df/\$(date +%s%N | cut -c1-13).$ext; done" &
   local cap=$!
   sleep 1
   a shell input keyevent KEYCODE_BACK
