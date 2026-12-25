@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.amp
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -75,7 +76,7 @@ class AmpResolverActivity : BrowsingActivity() {
         viewModel.state.collect { state ->
           when (state) {
             is AmpState.Found -> {
-              tabsManager.openBrowsingTab(this@AmpResolverActivity, Website.Ampify(state.website), fromNewTab = false, incognito = incognito, linkSource = linkSource)
+              openFoundAmpPage(this@AmpResolverActivity, tabsManager, state.website, incognito, linkSource)
               finish()
             }
             is AmpState.NotFound -> {
@@ -103,4 +104,25 @@ class AmpResolverActivity : BrowsingActivity() {
   private companion object {
     const val NOT_FOUND_DELAY_MS = 200L
   }
+}
+
+/**
+ * Opens the AMP page found for [website]. A tab that already shows that AMP page comes to the
+ * front, so a link opened twice keeps one tab.
+ */
+internal fun openFoundAmpPage(
+  context: Context,
+  tabsManager: TabsManager,
+  website: Website,
+  incognito: Boolean,
+  linkSource: LinkSource,
+) {
+  tabsManager.openBrowsingTab(
+    context,
+    Website.Ampify(website),
+    smart = true,
+    fromNewTab = false,
+    incognito = incognito,
+    linkSource = linkSource,
+  )
 }
