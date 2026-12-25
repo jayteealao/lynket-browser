@@ -57,6 +57,10 @@ import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.flow.flowOf
+import androidx.paging.cachedIn
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,6 +86,11 @@ class DuplicateRowsGoldenTest {
 
   @get:Rule(order = 99)
   val accessibilityChecks = AccessibilityChecksRule(composeRule)
+
+  private val pagingScope = MainScope()
+
+  @After
+  fun stopPaging() = pagingScope.cancel()
 
   @Test
   fun home_search_two_equal_titles() {
@@ -130,7 +139,8 @@ class DuplicateRowsGoldenTest {
 
   @Test
   fun history_search_open_restored() {
-    val data = flowOf(loaded((1..40).map { site(it, it.toLong()) }))
+    // Pages cached as the view model caches them, so the screen built again gets its rows at once.
+    val data = flowOf(loaded((1..40).map { site(it, it.toLong()) })).cachedIn(pagingScope)
     val restoration = StateRestorationTester(composeRule)
     restoration.setContent {
       ChromerTheme(themeMode = ThemeMode.Light) {

@@ -61,6 +61,10 @@ import io.mockk.runs
 import io.mockk.verify
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import androidx.paging.cachedIn
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -217,7 +221,12 @@ class HistoryScreenTest {
     composeRule.onNodeWithText("No history matches \"zebra\"").assertExists()
   }
 
-  private val longHistory = flowOf(loaded((1..40).map { site(it, it.toLong()) }))
+  /** Pages cached as the view model caches them, so a screen built again gets its rows at once. */
+  private val pagingScope = MainScope()
+  private val longHistory = flowOf(loaded((1..40).map { site(it, it.toLong()) })).cachedIn(pagingScope)
+
+  @After
+  fun stopPaging() = pagingScope.cancel()
 
   @Composable
   private fun LongHistory(state: HistoryUiState) {
