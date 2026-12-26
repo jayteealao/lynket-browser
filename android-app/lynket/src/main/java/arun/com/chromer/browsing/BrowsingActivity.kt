@@ -21,7 +21,9 @@
 package arun.com.chromer.browsing
 
 import android.annotation.SuppressLint
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import android.widget.Toast.LENGTH_SHORT
 import androidx.activity.viewModels
@@ -97,6 +99,7 @@ abstract class BrowsingActivity : BaseActivity() {
       // Its task has no mark: the task search learns that it is incognito.
       incognitoTasks.add(taskId)
     }
+    if (incognito) hideFromRecents()
     observeViewModel(savedInstanceState)
     setupMinimize()
   }
@@ -123,6 +126,18 @@ abstract class BrowsingActivity : BaseActivity() {
    * one open records one visit: the tab's.
    */
   protected open val loadsPageDetails: Boolean = true
+
+  /**
+   * Recents shows no picture of an incognito page: from Android 13 its screenshot is off; before,
+   * the window is secure, which also blocks screenshots and screen recording of the page.
+   */
+  private fun hideFromRecents() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      setRecentsScreenshotEnabled(false)
+    } else {
+      window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+  }
 
   /** Whether this screen may open [url]; checked in [onCreate] before anything loads. */
   protected open fun acceptsLink(url: String): Boolean = true

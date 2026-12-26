@@ -105,11 +105,12 @@ constructor(
     viewModelScope.launch {
       taskDescriptionQueue
         .onEach { website ->
-          // First update with basic info
-          setTaskDescription(
-            TaskDescriptionCompat(website.safeLabel(), null, currentToolbarColor)
-          )
+          // First update with basic info. An incognito page is only "Incognito mode" in Recents:
+          // no title, no icon.
+          val label = if (isIncognito) application.getString(R.string.incognito_mode) else website.safeLabel()
+          setTaskDescription(TaskDescriptionCompat(label, null, currentToolbarColor))
         }
+        .filter { !isIncognito }
         .map { website ->
           val iconColor = websiteRepository.getWebsiteIconWithPlaceholderAndColor(website)
           val selectedToolbarColor = when {

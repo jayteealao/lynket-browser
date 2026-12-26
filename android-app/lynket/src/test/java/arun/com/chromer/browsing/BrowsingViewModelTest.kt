@@ -127,4 +127,21 @@ class BrowsingViewModelTest {
     verify(exactly = 0) { repo.getWebsite(any()) }
     verify(exactly = 0) { repo.getWebsiteWithoutHistory(any()) }
   }
+
+  @Test
+  fun anIncognitoPageIsOnlyIncognitoModeInRecentsWithNoIcon() = runTest {
+    val repo = repository()
+    val vm = vm(repo)
+    vm.isIncognito = true
+    vm.activityDescription.test {
+      vm.loadWebSiteDetails(url)
+      val task = awaitItem()
+      assertThat(task.label).isEqualTo(application.getString(R.string.incognito_mode))
+      @Suppress("DEPRECATION") // sdlc-debt: the icon getter is the only read of the bitmap on every API level
+      assertThat(task.icon).isNull()
+      expectNoEvents()
+      cancelAndIgnoreRemainingEvents()
+    }
+    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any()) }
+  }
 }
