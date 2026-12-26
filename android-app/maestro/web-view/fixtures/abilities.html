@@ -7,28 +7,36 @@
 <style>a, button, label { display: block; font-size: 24px; padding: 20px 16px; } input { font-size: 20px; margin: 8px 16px; }</style>
 </head>
 <body>
+<h1 id="state">Abilities</h1>
 <a id="file" href="/file">File link</a>
 <a id="blob" href="#">Blob link</a>
-<label>Any file <input id="pick" type="file"></label>
-<label>PDF only <input id="pick-pdf" type="file" accept=".pdf"></label>
-<label>Several files <input id="pick-many" type="file" multiple></label>
+<input id="pick" type="file" hidden>
+<input id="pick-pdf" type="file" accept=".pdf" hidden>
+<input id="pick-many" type="file" multiple hidden>
+<button id="pick-button">Any file</button>
+<button id="pick-pdf-button">PDF only</button>
+<button id="pick-many-button">Several files</button>
 <button id="full">Fullscreen</button>
 <script>
+// The state goes into the title and into the page, which the device check reads.
+function say(text) { document.title = text; document.getElementById("state").textContent = text; }
 var blob = new Blob(["Lynket blob check"], { type: "text/plain" });
 var blobLink = document.getElementById("blob");
 blobLink.href = URL.createObjectURL(blob);
 blobLink.download = "lynket-blob.txt";
 ["pick", "pick-pdf", "pick-many"].forEach(function (id) {
+  // A button opens each field, so a tap finds it by its text.
+  document.getElementById(id + "-button").addEventListener("click", function () { document.getElementById(id).click(); });
   document.getElementById(id).addEventListener("change", function (e) {
     var files = e.target.files;
-    document.title = files.length ? "picked " + Array.prototype.map.call(files, function (f) { return f.name; }).join(",") : "picked none";
+    say(files.length ? "picked " + Array.prototype.map.call(files, function (f) { return f.name; }).join(",") : "picked none");
   });
 });
 document.getElementById("full").addEventListener("click", function () {
-  document.documentElement.requestFullscreen().catch(function () { document.title = "fullscreen refused"; });
+  document.documentElement.requestFullscreen().catch(function () { say("fullscreen refused"); });
 });
 document.addEventListener("fullscreenchange", function () {
-  document.title = document.fullscreenElement ? "fullscreen on" : "fullscreen off";
+  say(document.fullscreenElement ? "fullscreen on" : "fullscreen off");
 });
 </script>
 </body>

@@ -96,12 +96,19 @@ id_text() {
   ui | tr '>' '\n' | grep -F "resource-id=\"$1\"" | head -1 | sed -nE 's/.* text="([^"]*)".*/\1/p'
 }
 title() { id_text webview-title; }
-# Waits up to $2 s (20) for the bar's title to start with $1; prints the last title.
+# The fixture pages write their state into the page as well as the title: the bar may show the
+# title of the page's details instead. Prints the first text on screen that starts with $1.
+page_text() {
+  ui | tr '>' '\n' | sed -nE 's/.* text="([^"]*)".*/\1/p' | awk -v p="$1" 'index($0, p) == 1 { print; exit }'
+}
+# Waits up to $2 s (20) for a page state that starts with $1; prints the last state seen ($3, the
+# state's first word, picks what counts as a state: "storage " by default).
 wait_title() {
-  local t=""
+  local t="" word="${3:-${1%% *} }"
   for _ in $(seq 1 "${2:-20}"); do
-    t="$(title)"
-    case "$t" in "$1"*) echo "$t"; return 0 ;; esac
+    t="$(page_text "$word")"
+    case "$t" in "$1"*) [ "$word" != "storage " ] || case "$t" in *" cookie "*) echo "$t"; return 0 ;; esac ;; esac
+    case "$t" in "$1"*) [ "$word" = "storage " ] || { echo "$t"; return 0; } ;; esac
     sleep 1
   done
   echo "$t"
@@ -114,11 +121,101 @@ top_activity() {
   a shell dumpsys activity activities | tr -d '\r' |
     awk '!done && /topResumedActivity|mResumedActivity/ { for (i = 1; i <= NF; i++) if ($i ~ /\//) { print $i; done = 1; break } }'
 }
+# The stored value of the setting $1. The log is kept: the dump's end is the next "done" line.
 stored() {
-  a logcat -c
+  local before
+  before="$(a logcat -d -s StoreDump:I | grep -c done || true)"
   a shell am broadcast -n "$PKG/arun.com.chromer.debug.StoreDumpReceiver" >/dev/null
-  for _ in $(seq 1 40); do a logcat -d -s StoreDump:I | grep -q done && break; sleep 0.5; done
-  a exec-out run-as "$PKG" cat files/debug-dump/settings.tsv | tr -d '\r' | awk -F'\t' -v k="$1" '$1 == k { print $3 }'
+  for _ in $(seq 1 40); do [ "$(a logcat -d -s StoreDump:I | grep -c done || true)" -gt "$before" ] && break; sleep 0.5; done
+  a exec-out run-as "$PKG" cat files/debug-dump/settings.tsv | tr -d '\r' | awk -F'\t' -v k="$1" '$1 == k { print ($3 == "null" ? $4 : $3) }'
+}
+
+# UI helpers and the Web View mode switch, as in maestro/browsing/link-open-timing.sh: the
+# setting is chosen on the provider screen (a seeded value is not taken over by the store).
+ui_dump() {
+  local i
+  for i in 1 2 3 4 5; do
+    a shell rm -f /sdcard/web-view-ui2.xml
+    timeout 30 adb -s "$SERIAL" shell uiautomator dump /sdcard/web-view-ui2.xml >/dev/null 2>&1 || true
+    a shell ls /sdcard/web-view-ui2.xml >/dev/null 2>&1 && { a exec-out cat /sdcard/web-view-ui2.xml | tr -d '\r'; return 0; }
+    sleep 1
+  done
+}
+centre_of() {
+  { ui_dump | tr '>' '\n' | grep -F -- "$1" || true; } | head -1 |
+    sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' |
+    awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }'
+}
+tap_on() {
+  local xy _
+  for _ in $(seq 1 15); do
+    xy="$(centre_of "$1")"
+    if [ -n "$xy" ]; then
+      # shellcheck disable=SC2086
+      a shell input tap $xy
+      return 0
+    fi
+    dismiss_anr
+    sleep 2
+  done
+  log "nothing matching $1 on screen"
+  return 1
+}
+wait_for() {
+  local _
+  for _ in $(seq 1 20); do
+    ui_dump | grep -qF -- "$1" && return 0
+    dismiss_anr
+    sleep 2
+  done
+  return 1
+}
+scroll_to() {
+  local _ w h
+  read -r w h < <(screen_size)
+  for _ in $(seq 1 8); do
+    ui_dump | grep -qF -- "$1" && return 0
+    a shell input swipe $((w / 2)) $((h * 3 / 4)) $((w / 2)) $((h / 3)) 300
+    sleep 1
+  done
+  ui_dump | grep -qF -- "$1"
+}
+destination() {
+  a shell am force-stop com.android.chrome
+  dismiss_anr
+  a shell am start -W -n "$PKG/$MAIN" -f 0x24000000 --es "$DESTINATION" "$1" >/dev/null
+  sleep 3
+}
+
+# Web View mode on (Use Web View on the provider screen) or off (Chrome chosen again).
+webview_mode() {
+  destination ProviderSelection
+  if [ "$1" = on ]; then
+    [ "$(stored use_webview_pref)" = true ] && { a shell input keyevent KEYCODE_HOME; return 0; }
+    local attempt
+    for attempt in 1 2 3; do
+      [ "$attempt" = 1 ] || destination ProviderSelection
+      scroll_to 'resource-id="provider-webview"' || fail "no Use Web View row"
+      tap_on 'resource-id="provider-webview"'
+      wait_for 'text="Are you sure?"' || true
+      sleep 1
+      tap_on 'text="OK"' || tap_on 'text="Yes"' || true
+      sleep 2
+      [ "$(stored use_webview_pref)" = true ] && break
+    done
+  else
+    [ "$(stored use_webview_pref)" = true ] || { a shell input keyevent KEYCODE_HOME; return 0; }
+    tap_on 'resource-id="provider-com.android.chrome"'
+    wait_for 'text="Use"' || true
+    tap_on 'resource-id="provider-confirm"' || tap_on 'text="Use"' || true
+  fi
+  sleep 1
+  a shell input keyevent KEYCODE_HOME
+  local now; now="$(stored use_webview_pref)"
+  log "web view mode $1 -> use_webview_pref $now"
+  if [ "$1" = on ]; then [ "$now" = true ] || fail "Web View mode did not turn on"
+  else [ "$now" = true ] && fail "Web View mode did not turn off"; fi
+  return 0
 }
 
 # Incognito on or off for the next links: the incognito tile's setting, through the tile itself.
@@ -127,26 +224,65 @@ incognito() {
   [ "$1" = on ] && want=true
   [ "$(stored full_incognito_mode)" = "$want" ] && return 0
   a shell cmd statusbar add-tile "$TILE" >/dev/null 2>&1 || true
-  a shell cmd statusbar click-tile "$TILE" >/dev/null 2>&1 || true
-  sleep 2
-  a shell cmd statusbar collapse >/dev/null 2>&1 || true
-  [ "$(stored full_incognito_mode)" = "$want" ] || fail "incognito did not turn $1"
+  # A tile click registers only while Quick Settings is open and the tile's service listens, which
+  # can take many seconds on an emulator.
+  local attempt
+  for attempt in 1 2 3 4; do
+    a shell cmd statusbar expand-settings >/dev/null 2>&1 || true
+    sleep 8
+    a shell cmd statusbar click-tile "$TILE" >/dev/null 2>&1 || true
+    sleep 3
+    a shell cmd statusbar collapse >/dev/null 2>&1 || true
+    [ "$(stored full_incognito_mode)" = "$want" ] && return 0
+  done
+  fail "incognito did not turn $1"
 }
 
-# Opens $1 in the web view and waits for its page to load.
+# Opens $1 in the web view and waits for its page to load. The page before is closed first, so
+# each page ends while it is in front.
 open_page() {
+  close_pages >/dev/null
   open_link "$1"
   sleep "${2:-4}"
   dismiss_anr
 }
+# Closes every web view page with its Close button, which ends the page (Back only puts its task
+# behind), then counts the pages Android still holds.
 close_pages() {
-  for _ in 1 2 3; do
-    case "$(top_activity)" in *WebViewActivity*) a shell input keyevent KEYCODE_BACK; sleep 1 ;; *) break ;; esac
+  local xy
+  for _ in 1 2 3 4 5 6 7 8; do
+    case "$(top_activity)" in
+      *WebViewActivity*)
+        xy="$(ui | tr '>' '\n' | grep -F 'resource-id="webview-close"' | head -1 |
+          sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' |
+          awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }')"
+        # shellcheck disable=SC2086
+        if [ -n "$xy" ]; then a shell input tap $xy; else a shell input keyevent KEYCODE_BACK; fi
+        sleep 2 ;;
+      *) break ;;
+    esac
   done
   a shell input keyevent KEYCODE_HOME
   sleep 2
+  log "web view pages still held: $(a shell dumpsys activity activities | tr -d '\r' | grep -c "Hist.*WebViewActivity" || true)"
 }
-last_cookie() { tac "$COOKIES" | grep -m1 -P "^$1\t" | cut -f2 || true; }
+# Cookie log checks: mark the log, open a page, then read the lines of a path since the mark. The
+# app's own read of the page's details (no cookie) can log the same path; the page's own request
+# is the one with the cookies.
+mark() { MARK="$(wc -l < "$COOKIES")"; }
+since() { tail -n +"$((MARK + 1))" "$COOKIES" | awk -F'\t' -v p="$1" '$1 == p { print $2 }'; }
+# PASS when a request of $1 since the mark sent $2 and none sent $3.
+cookie_sent() {
+  local lines; lines="$(since "$1")"
+  log "cookies of $1 since the mark: $(echo "$lines" | tr '\n' '|')"
+  echo "$lines" | grep -qF -- "$2" && ! echo "$lines" | grep -qF -- "$3"
+}
+# PASS when no request of $1 since the mark sent the cookie $2.
+cookie_absent() {
+  local lines; lines="$(since "$1")"
+  log "cookies of $1 since the mark: $(echo "$lines" | tr '\n' '|')"
+  [ -n "$lines" ] && ! echo "$lines" | grep -qF -- "$2"
+}
 
 setup_run() {
   local apk="$1"
@@ -157,18 +293,17 @@ setup_run() {
   cat > "$seed" <<'SEED'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
-    <boolean name="use_webview_pref" value="true" />
     <boolean name="firstrun_3" value="false" />
 </map>
 SEED
   seed_settings "$seed"
   if [ "${NO_PROFILES_SWITCH:-}" = 1 ]; then
-    a shell run-as "$PKG" sh -c 'mkdir -p files/debug-faults && touch files/debug-faults/no-web-profiles'
+    a shell "run-as $PKG sh -c 'mkdir -p files/debug-faults && touch files/debug-faults/no-web-profiles'"
   fi
   a shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
   sleep 4
   a shell input keyevent KEYCODE_HOME
-  [ "$(stored use_webview_pref)" = true ] || fail "Web View mode is not on"
+  webview_mode on
   a logcat -c
 }
 
@@ -183,9 +318,10 @@ header() {
 mode_probe() {
   incognito on
   open_page "$(url /read)"
-  log "$(profile_line)"
+  local line; line="$(profile_line)"
+  log "$line"
   shot "probe-$RUN"
-  case "$(profile_line)" in *multi=*) pass "profile line logged" ;; *) nope "no profile line (a build without it)" ;; esac
+  case "$line" in *multi=*) pass "profile line logged" ;; *) nope "no profile line (a build without it)" ;; esac
 }
 
 mode_profiles() {
@@ -204,23 +340,27 @@ mode_profiles() {
   incognito off
   open_page "$(url '/storage.html?mode=read')"
   check "$(wait_title 'storage')" "storage n cookie n" "normal page still reads n only"
-  open_page "$(url /read)"
-  check "$(last_cookie /read)" "lynket_probe=n" "normal cookie unchanged"
+  mark; open_page "$(url /read)"
+  cookie_sent /read "lynket_probe=n" "lynket_probe=i" && pass "normal cookie unchanged" || nope "normal cookie changed or missing"
   close_pages
   incognito on
   open_page "$(url '/storage.html?mode=read')"
   check "$(wait_title 'storage')" "storage none cookie none" "a new incognito page reads nothing"
-  open_page "$(url /read)"
-  check "$(last_cookie /read)" "-" "a new incognito page sends no cookie"
+  mark; open_page "$(url /read)"
+  cookie_absent /read "lynket_" && pass "a new incognito page sends no cookie" || nope "a new incognito page sent a cookie"
   shot "profiles-$RUN"
 }
 
 # The app's web data, one "<size> <path>" line per file and folder, sorted.
 web_data() {
-  a shell "run-as $PKG find app_webview -exec stat -c '%s %n' {} +" 2>/dev/null | tr -d '\r' | sort -k2 || true
+  a shell "run-as $PKG find app_webview -exec stat -c '%s %n' {} +" 2>/dev/null | tr -d '\r' | sort -t' ' -k2 || true
 }
 
 mode_killed() {
+  # The WebView's own folders come with its first page: a normal page makes them before the list.
+  incognito off
+  open_page "$(url /read)"
+  close_pages
   web_data > "$OUT/killed-$RUN-1-before.txt"
   incognito on
   open_page "$(url '/storage.html?mode=write&tag=k')"
@@ -228,8 +368,8 @@ mode_killed() {
   open_page "$(url '/set?v=k')"
   web_data > "$OUT/killed-$RUN-2-open.txt"
   # What the incognito page added: paths in the second listing that the first did not have.
-  awk '{ print $2 }' "$OUT/killed-$RUN-1-before.txt" | sort > "$OUT/killed-$RUN-paths-1.txt"
-  awk '{ print $2 }' "$OUT/killed-$RUN-2-open.txt" | sort > "$OUT/killed-$RUN-paths-2.txt"
+  cut -d' ' -f2- "$OUT/killed-$RUN-1-before.txt" | sort > "$OUT/killed-$RUN-paths-1.txt"
+  cut -d' ' -f2- "$OUT/killed-$RUN-2-open.txt" | sort > "$OUT/killed-$RUN-paths-2.txt"
   comm -13 "$OUT/killed-$RUN-paths-1.txt" "$OUT/killed-$RUN-paths-2.txt" > "$OUT/killed-$RUN-new.txt"
   if [ -s "$OUT/killed-$RUN-new.txt" ]; then
     pass "the incognito page added $(wc -l < "$OUT/killed-$RUN-new.txt") paths"
@@ -244,7 +384,7 @@ mode_killed() {
     sleep 5
     waited=$((waited + 5))
     web_data > "$OUT/killed-$RUN-3-after.txt"
-    awk '{ print $2 }' "$OUT/killed-$RUN-3-after.txt" | sort > "$OUT/killed-$RUN-paths-3.txt"
+    cut -d' ' -f2- "$OUT/killed-$RUN-3-after.txt" | sort > "$OUT/killed-$RUN-paths-3.txt"
     left="$(comm -12 "$OUT/killed-$RUN-new.txt" "$OUT/killed-$RUN-paths-3.txt" | grep -c . || true)"
     [ "$left" -eq 0 ] && break
   done
@@ -258,8 +398,8 @@ mode_killed() {
   if [ -z "$hits" ]; then pass "no file names the page's cookie or address"; else nope "files still name the page: $(echo "$hits" | head -3 | tr '\n' ' ')"; fi
   open_page "$(url '/storage.html?mode=read')"
   check "$(wait_title 'storage')" "storage none cookie none" "a new incognito page reads nothing"
-  open_page "$(url /read)"
-  check "$(last_cookie /read)" "-" "a new incognito page sends no cookie"
+  mark; open_page "$(url /read)"
+  cookie_absent /read "lynket_" && pass "a new incognito page sends no cookie" || nope "a new incognito page sent a cookie"
 }
 
 mode_no_profiles() {
@@ -281,8 +421,8 @@ mode_no_profiles() {
   ui | grep -qF "text=\"$NOTICE\"" && nope "the notice stays after Dismiss" || pass "Dismiss removes the notice"
   close_pages
   incognito off
-  open_page "$(url /read)"
-  check "$(last_cookie /read)" "lynket_probe=n" "normal cookie kept"
+  mark; open_page "$(url /read)"
+  cookie_sent /read "lynket_probe=n" "lynket_probe=i" && pass "normal cookie kept" || nope "normal cookie lost"
 }
 
 mode_storage() {
@@ -317,9 +457,10 @@ mode_links() {
   open_page "$(url '/set?v=n')"
   close_pages
   incognito on
+  mark
   tap_link "Web app link" && {
     check "$(top_package)" "$PKG" "the web app link stays in Lynket"
-    check "$(last_cookie /read)" "-" "the web app link loads in the incognito page, with no normal cookie"
+    cookie_absent /read "lynket_probe=n" && pass "the web app link loads in the incognito page, with no normal cookie" || nope "the web app link sent the normal cookie or did not load"
     shot "links-web-app-link-$RUN"
   }
   close_pages
@@ -384,9 +525,13 @@ mode_abilities() {
   sleep 3
   shot "abilities-fullscreen-$RUN"
   if [ -z "$(title)" ]; then pass "fullscreen covers the bars"; else nope "the bars still show in fullscreen"; fi
+  # Android explains full screen the first time, over the app; its "Got it" would take the Back.
+  tap_text "Got it" && { log "dismissed Android's full screen hint"; sleep 1; } || true
   a shell input keyevent KEYCODE_BACK
   sleep 2
-  check "$(wait_title 'fullscreen off' 5)" "fullscreen off" "Back leaves fullscreen"
+  shot "abilities-after-fullscreen-$RUN"
+  ui > "$OUT/abilities-after-fullscreen-$RUN.xml"
+  check "$(wait_title 'fullscreen off' 15)" "fullscreen off" "Back leaves fullscreen"
   check "$(top_package)" "$PKG" "Back keeps the page"
 }
 
