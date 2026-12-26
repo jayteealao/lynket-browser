@@ -36,6 +36,7 @@ import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.IncognitoTasks
 import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.EventBus
@@ -49,6 +50,9 @@ import javax.inject.Inject
 
 const val EXTRA_CURRENT_LOADING_URL = "EXTRA_CURRENT_LOADING_URL"
 
+/** The saved mode of a page, so a rebuilt page keeps it whatever the setting says by then. */
+private const val STATE_INCOGNITO = "arun.com.chromer.state.INCOGNITO"
+
 /**
  * Class definition for activity that shows a webpage.
  */
@@ -59,6 +63,9 @@ abstract class BrowsingActivity : BaseActivity() {
 
   @Inject
   lateinit var preferences: Preferences
+
+  @Inject
+  lateinit var incognitoTasks: IncognitoTasks
 
   protected val browsingViewModel: BrowsingViewModel by viewModels()
 
@@ -82,7 +89,14 @@ abstract class BrowsingActivity : BaseActivity() {
       finish()
       return
     }
-    incognito = intent.isMarkedIncognito()
+    // A page keeps the mode it opened in, also when it is rebuilt after the setting changed. A
+    // request made without the mark opens incognito while full incognito is on.
+    incognito = savedInstanceState?.takeIf { it.containsKey(STATE_INCOGNITO) }?.getBoolean(STATE_INCOGNITO)
+      ?: (intent.isMarkedIncognito() || preferences.fullIncognitoMode())
+    if (incognito && !intent.isMarkedIncognito()) {
+      // Its task has no mark: the task search learns that it is incognito.
+      incognitoTasks.add(taskId)
+    }
     observeViewModel(savedInstanceState)
     setupMinimize()
   }
@@ -179,6 +193,7 @@ abstract class BrowsingActivity : BaseActivity() {
   override fun onSaveInstanceState(outState: Bundle) {
     super.onSaveInstanceState(outState)
     outState.putString(EXTRA_CURRENT_LOADING_URL, currentLoadingUrl)
+    outState.putBoolean(STATE_INCOGNITO, incognito)
   }
 
   /**

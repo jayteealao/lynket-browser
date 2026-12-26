@@ -22,6 +22,8 @@ package arun.com.chromer.tabs
 
 import android.content.Intent
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
  * The category that marks the intent of an incognito page. Android keeps the categories of a task's
@@ -43,3 +45,24 @@ fun Intent.markIncognito(): Intent = apply {
  */
 fun Intent.isMarkedIncognito(): Boolean =
   hasCategory(CATEGORY_INCOGNITO) || getBooleanExtra(EXTRA_KEY_INCOGNITO, false)
+
+/**
+ * The tasks of pages that are incognito although their intent has no mark: full incognito was on
+ * when the page opened from a request made without it (a shortcut or a bubble made earlier). The
+ * task search reads them as incognito, so turning the setting off does not make such a page a
+ * normal tab that a normal link could bring back.
+ *
+ * sdlc-debt: kept in memory, so it is empty after the process dies or the phone restarts; until the page is rebuilt (which adds its task again) the task search reads that task as normal. A durable fix starts such a page again with the mark.
+ */
+@Singleton
+class IncognitoTasks @Inject constructor() {
+  private val taskIds = mutableSetOf<Int>()
+
+  @Synchronized
+  fun add(taskId: Int) {
+    taskIds += taskId
+  }
+
+  @Synchronized
+  operator fun contains(taskId: Int): Boolean = taskId in taskIds
+}

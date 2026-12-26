@@ -100,6 +100,7 @@ constructor(
   private val webHeadsFloatingBubble: Provider<WebHeadsFloatingBubble>,
   private val bubbleGate: BubbleGate,
   private val webViewWarmUp: WebViewWarmUp,
+  private val incognitoTasks: IncognitoTasks,
 ) : TabsManager {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -296,8 +297,10 @@ constructor(
               val taskComponentMatches = activityNames?.contains(componentClassName)
                 ?: TabsManager.ALL_BROWSING_ACTIVITIES.contains(componentClassName)
 
-              // The mark is read from the category too, which a task restored after a reboot keeps.
-              val modeMatches = incognito == null || intent.isMarkedIncognito() == incognito
+              // The mark is read from the category too, which a task restored after a reboot keeps,
+              // and a page made incognito by the setting from an unmarked intent counts as marked.
+              val taskIncognito = intent.isMarkedIncognito() || DocumentUtils.taskIdOf(info) in incognitoTasks
+              val modeMatches = incognito == null || taskIncognito == incognito
 
               if (taskComponentMatches && urlMatches && modeMatches) {
                 foundAction(task)
