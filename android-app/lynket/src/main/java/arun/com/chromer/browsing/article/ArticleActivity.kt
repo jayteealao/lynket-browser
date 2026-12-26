@@ -33,6 +33,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.AndroidUriHandler
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.graphics.ColorUtils
@@ -75,6 +79,11 @@ class ArticleActivity : BrowsingActivity() {
   @Inject
   lateinit var menuDelegate: MenuDelegate
 
+  /** Where a link in the article text goes: a web link opens in the reader's mode, a mail link in the mail app. */
+  internal val readerLinks: UriHandler by lazy {
+    ReaderLinkHandler(AndroidUriHandler(this)) { tabsManager.openUrl(this, Website(it), incognito = incognito) }
+  }
+
   /** The website colour BrowsingActivity reports; it becomes the accent under the legacy rule. */
   private var websiteColour by mutableStateOf<Int?>(null)
 
@@ -104,31 +113,33 @@ class ArticleActivity : BrowsingActivity() {
         var saved by remember { mutableIntStateOf(preferences.articleTextSizeIncrement()) }
         val surface = MaterialTheme.colorScheme.surface
         val accent = websiteColour?.takeIf { canUseAsAccentColour(it, surface) }?.let(::Color) ?: MaterialTheme.colorScheme.primary
-        ReaderScreen(
-          state = state,
-          menuItems = menuItems,
-          bottomBarItems = bottomBarItems,
-          textSizeIncrement = increment ?: saved,
-          savedTextSizeIncrement = saved,
-          accent = accent,
-          onClose = ::finish,
-          onMenuItem = { menuDelegate.handleItemSelected(it.id) },
-          onRetry = viewModel::retry,
-          onOpenInBrowser = { openInBrowser(url) },
-          onImage = ::openImage,
-          onKeyword = ::searchKeyword,
-          onTextSizeChange = viewModel::setTextSize,
-          onSaveTextSize = { increment ->
-            saved = increment
-            // Saved off the main thread so the dialog closes without waiting for the disk.
-            val repository = Preferences.entryPoint(this).userPreferencesRepository()
-            lifecycleScope.launch {
-              runCatching { repository.setValue(Preferences.ARTICLE_TEXT_SIZE, increment) }
-                .onFailure { Timber.e(it, "Text size could not be saved") }
-            }
-          },
-          modifier = Modifier.semantics { testTagsAsResourceId = true },
-        )
+        CompositionLocalProvider(LocalUriHandler provides readerLinks) {
+          ReaderScreen(
+            state = state,
+            menuItems = menuItems,
+            bottomBarItems = bottomBarItems,
+            textSizeIncrement = increment ?: saved,
+            savedTextSizeIncrement = saved,
+            accent = accent,
+            onClose = ::finish,
+            onMenuItem = { menuDelegate.handleItemSelected(it.id) },
+            onRetry = viewModel::retry,
+            onOpenInBrowser = { openInBrowser(url) },
+            onImage = ::openImage,
+            onKeyword = ::searchKeyword,
+            onTextSizeChange = viewModel::setTextSize,
+            onSaveTextSize = { increment ->
+              saved = increment
+              // Saved off the main thread so the dialog closes without waiting for the disk.
+              val repository = Preferences.entryPoint(this).userPreferencesRepository()
+              lifecycleScope.launch {
+                runCatching { repository.setValue(Preferences.ARTICLE_TEXT_SIZE, increment) }
+                  .onFailure { Timber.e(it, "Text size could not be saved") }
+              }
+            },
+            modifier = Modifier.semantics { testTagsAsResourceId = true },
+          )
+        }
       }
     }
   }

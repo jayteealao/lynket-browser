@@ -47,6 +47,9 @@ class ArticleActivityIncognitoTest : LynketRobolectricSuite() {
     return activity
   }
 
+  /** Every activity start the test has read so far, in order. */
+  private val seen = mutableListOf<Intent>()
+
   /** The next tab the reader started: a link may open from a background coroutine (bounded wait). */
   private fun nextTab(timeoutMs: Long = 5_000): Intent {
     val shadowApp = shadowOf(application)
@@ -54,6 +57,7 @@ class ArticleActivityIncognitoTest : LynketRobolectricSuite() {
     while (System.currentTimeMillis() < deadline) {
       shadowOf(Looper.getMainLooper()).idle()
       generateSequence { shadowApp.nextStartedActivity }
+        .onEach { seen += it }
         .firstOrNull { it.component?.className == WebViewActivity::class.java.name }
         ?.let { return it }
       Thread.sleep(10)
@@ -73,6 +77,31 @@ class ArticleActivityIncognitoTest : LynketRobolectricSuite() {
     reader(incognito = true).searchKeyword("kotlin")
 
     assertThat(nextTab().isMarkedIncognito()).isTrue()
+  }
+
+  @Test
+  fun aWebLinkInTheTextOfAnIncognitoReaderOpensAnIncognitoTab() {
+    reader(incognito = true).readerLinks.openUri("https://example.org/a")
+
+    val tab = nextTab()
+    assertThat(tab.dataString).isEqualTo("https://example.org/a")
+    assertThat(tab.isMarkedIncognito()).isTrue()
+    assertThat(viewsStarted()).isEmpty()
+  }
+
+  @Test
+  fun aMailLinkInTheTextOfAnIncognitoReaderStillOpensTheMailApp() {
+    reader(incognito = true).readerLinks.openUri("mailto:a@example.org")
+
+    assertThat(viewsStarted().map { it.dataString }).containsExactly("mailto:a@example.org")
+  }
+
+  /** The plain views of an address that were started, as a link handed to another app is. */
+  private fun viewsStarted(): List<Intent> {
+    shadowOf(Looper.getMainLooper()).idle()
+    val shadowApp = shadowOf(application)
+    seen += generateSequence { shadowApp.nextStartedActivity }
+    return seen.filter { it.action == Intent.ACTION_VIEW && it.component == null }
   }
 
   @Test
