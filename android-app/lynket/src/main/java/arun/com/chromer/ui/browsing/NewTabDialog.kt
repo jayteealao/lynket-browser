@@ -185,7 +185,10 @@ fun NewTabCard(
           .testTag("new-tab-field"),
       )
       if (suggestions.all.isNotEmpty()) {
-        LazyColumn(Modifier.heightIn(max = 240.dp).testTag("new-tab-suggestions")) {
+        // Weighted, so it is measured after the buttons and takes only the height they leave: in a
+        // short window (the keyboard up) Cancel and Open stay on screen. It keeps its own height
+        // when there is room.
+        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 240.dp).testTag("new-tab-suggestions")) {
           items(suggestions.all, key = { it.listKey }) { item ->
             ListItem(
               headlineContent = { Text(item.title, maxLines = 1) },

@@ -130,6 +130,25 @@ class BrowsingDialogsGoldenTest {
     }
   }
 
+  /** A short window, as with the keyboard up: twelve suggestions, and Cancel and Open still show. */
+  @Test
+  @Config(qualifiers = "w411dp-h320dp-xxhdpi")
+  fun newTab_shortWindow() = capture {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+      NewTabCard(
+        query = "navigation 3",
+        suggestions = Suggestions(
+          query = "navigation 3",
+          google = (1..12).map { SuggestionItem.GoogleSuggestionItem("navigation 3 compose $it") },
+        ),
+        onQueryChange = {},
+        onSubmit = {},
+        onVoiceUnavailable = {},
+        onDismiss = {},
+      )
+    }
+  }
+
   @Test
   fun amp_loading() = capture(dialog = true) {
     AmpResolverDialog(AmpState.Loading("https://www.theverge.com/2026/10/android-17"), {}, {}, {}, {})

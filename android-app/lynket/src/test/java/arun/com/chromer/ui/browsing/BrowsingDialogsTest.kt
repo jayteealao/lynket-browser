@@ -18,7 +18,13 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -133,6 +139,32 @@ class BrowsingDialogsTest {
     composeRule.onNodeWithTag("new-tab-cancel").performClick()
     assertThat(submitted).containsExactly("example.org")
     assertThat(dismissed).isTrue()
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h320dp")
+  fun newTabInAShortWindowKeepsCancelAndOpenWithManySuggestions() {
+    val submitted = mutableListOf<String>()
+    show {
+      Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        NewTabCard(
+          query = "navigation 3",
+          suggestions = Suggestions(
+            query = "navigation 3",
+            google = (1..12).map { SuggestionItem.GoogleSuggestionItem("navigation 3 compose $it") },
+          ),
+          onQueryChange = {},
+          onSubmit = { submitted += it },
+          onVoiceUnavailable = {},
+          onDismiss = {},
+        )
+      }
+    }
+    for (tag in listOf("new-tab-cancel", "new-tab-open")) {
+      composeRule.onNodeWithTag(tag).assertIsDisplayed().assertHeightIsAtLeast(40.dp)
+    }
+    composeRule.onNodeWithTag("new-tab-open").performClick()
+    assertThat(submitted).containsExactly("navigation 3")
   }
 
   @Test
