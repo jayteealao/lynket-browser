@@ -498,7 +498,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   private fun finishFromTheNetwork(head: WebHeadState, isIncognito: Boolean) {
     serviceScope.launch {
       val fetched = try {
-        websiteRepository.fetchWebsite(head.url, isIncognito).flowOn(Dispatchers.IO).first()
+        websiteRepository.fetchWebsite(head.url, Privacy.of(isIncognito)).flowOn(Dispatchers.IO).first()
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
@@ -511,7 +511,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   private fun doExtraction(head: WebHeadState, isIncognito: Boolean) {
     val webHeadUrl = head.url
-    val lookups = websiteRepository.lookUpWebsite(webHeadUrl, isIncognito)
+    val lookups = websiteRepository.lookUpWebsite(webHeadUrl, Privacy.of(isIncognito))
     serviceScope.launch {
       try {
         lookups

@@ -34,6 +34,7 @@ import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.compat.TaskDescriptionCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -65,10 +66,14 @@ constructor(
   private val websiteRepository: WebsiteRepository
 ) : ViewModel() {
 
-  var isIncognito: Boolean = false
+  /** A page to read, with the privacy of the page that asks. */
+  private data class PageRequest(val url: String, val privacy: Privacy)
 
-  private val websiteQueue = MutableSharedFlow<String>(extraBufferCapacity = Int.MAX_VALUE)
-  private val taskDescriptionQueue = MutableSharedFlow<Website>(extraBufferCapacity = Int.MAX_VALUE)
+  /** A page read, with its privacy, for the task description. */
+  private data class PageRead(val website: Website, val privacy: Privacy)
+
+  private val websiteQueue = MutableSharedFlow<PageRequest>(extraBufferCapacity = Int.MAX_VALUE)
+  private val taskDescriptionQueue = MutableSharedFlow<PageRead>(extraBufferCapacity = Int.MAX_VALUE)
 
   // Each stream keeps its latest value for a new collector and delivers every value, equal or
   // not, as the earlier LiveData fields did.
@@ -85,18 +90,19 @@ constructor(
     // Monitor website requests
     viewModelScope.launch {
       websiteQueue
-        .filter { it.isNotEmpty() }
-        .flatMapMerge { url ->
-          websiteFlow(url)
+        .filter { it.url.isNotEmpty() }
+        .flatMapMerge { request ->
+          websiteFlow(request)
             .map { Result.Success(it) as Result<Website> }
             .catch { e -> emit(Result.Failure(e)) }
+            .map { it to request.privacy }
             .flowOn(Dispatchers.IO)
         }
         .catch { e -> Timber.e(e) }
-        .collect { result ->
+        .collect { (result, privacy) ->
           website.tryEmit(result)
           if (result is Result.Success) {
-            taskDescriptionQueue.tryEmit(result.data!!)
+            taskDescriptionQueue.tryEmit(PageRead(result.data!!, privacy))
           }
         }
     }
@@ -104,14 +110,14 @@ constructor(
     // Set task descriptions
     viewModelScope.launch {
       taskDescriptionQueue
-        .onEach { website ->
+        .onEach { (website, privacy) ->
           // First update with basic info. An incognito page is only "Incognito mode" in Recents:
           // no title, no icon.
-          val label = if (isIncognito) application.getString(R.string.incognito_mode) else website.safeLabel()
+          val label = if (privacy.isIncognito) application.getString(R.string.incognito_mode) else website.safeLabel()
           setTaskDescription(TaskDescriptionCompat(label, null, currentToolbarColor))
         }
-        .filter { !isIncognito }
-        .map { website ->
+        .filter { !it.privacy.isIncognito }
+        .map { (website) ->
           val iconColor = websiteRepository.getWebsiteIconWithPlaceholderAndColor(website)
           val selectedToolbarColor = when {
             !preferences.dynamiceToolbarEnabledAndWebEnabled() -> currentToolbarColor
@@ -130,13 +136,6 @@ constructor(
     }
   }
 
-  private fun websiteFlow(url: String): Flow<Website> = if (!isIncognito) {
-    websiteRepository.getWebsite(url)
-  } else {
-    // An incognito page must leave no history row and no cache entry.
-    websiteRepository.getWebsiteWithoutSaving(url)
-  }
-
   private fun setTaskDescription(task: TaskDescriptionCompat?) {
     task?.let {
       toolbarColor.tryEmit(task.color)
@@ -146,7 +145,15 @@ constructor(
     }
   }
 
-  fun loadWebSiteDetails(url: String) {
-    websiteQueue.tryEmit(url)
+  private fun websiteFlow(request: PageRequest): Flow<Website> = if (request.privacy.isIncognito) {
+    // An incognito page must leave no history row and no cache entry.
+    websiteRepository.getWebsiteWithoutSaving(request.url)
+  } else {
+    websiteRepository.getWebsite(request.url, request.privacy)
+  }
+
+  /** Reads the details of [url]; an incognito page leaves no history row and no cache entry. */
+  fun loadWebSiteDetails(url: String, privacy: Privacy) {
+    websiteQueue.tryEmit(PageRequest(url, privacy))
   }
 }

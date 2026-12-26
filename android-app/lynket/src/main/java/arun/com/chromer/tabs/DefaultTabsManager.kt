@@ -762,7 +762,7 @@ constructor(
     return if (website.themeColor() != NO_COLOR) {
       website.themeColor()
     } else {
-      websiteRepository.getWebsiteColorSync(website.url)
+      websiteRepository.getWebsiteColorSync(website.url, privacy)
     }
   }
 

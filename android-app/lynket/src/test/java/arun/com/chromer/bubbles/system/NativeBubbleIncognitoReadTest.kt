@@ -41,7 +41,7 @@ class NativeBubbleIncognitoReadTest {
   private val url = "https://example.com/bubble"
 
   private val repo = mockk<WebsiteRepository> {
-    every { getWebsite(url) } returns flowOf(Website(url))
+    every { getWebsite(url, privacy = any()) } returns flowOf(Website(url))
     every { getWebsiteWithoutSaving(url) } returns flowOf(Website(url))
   }
 
@@ -88,7 +88,7 @@ class NativeBubbleIncognitoReadTest {
 
     assertThat(opened).isTrue()
     verify(exactly = 0) { repo.getWebsiteWithoutSaving(any()) }
-    verify(exactly = 0) { repo.getWebsite(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
   }
 
   @Test
@@ -97,7 +97,7 @@ class NativeBubbleIncognitoReadTest {
     dispatcher.scheduler.advanceUntilIdle()
 
     assertThat(opened).isTrue()
-    verify { repo.getWebsite(url) }
+    verify { repo.getWebsite(url, privacy = Privacy.Normal) }
     verify(exactly = 0) { repo.getWebsiteWithoutSaving(any()) }
   }
 

@@ -60,7 +60,7 @@ class AmpResolverActivity : BrowsingActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     val url = intent?.dataString ?: return // BrowsingActivity already showed "unsupported link" and finished.
-    viewModel.start(url, incognito)
+    viewModel.start(url, privacy)
     setContent {
       ChromerThemeFromSettings {
         val state by viewModel.state.collectAsStateWithLifecycle()

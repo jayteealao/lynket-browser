@@ -118,7 +118,7 @@ class NativeBubblePostingTest {
   private fun isBack(id: Int) = backAt[id]?.let { clock.currentTime >= it } == true
 
   private val repo = mockk<WebsiteRepository> {
-    every { getWebsite(any()) } answers { flowOf(Website(firstArg<String>())) }
+    every { getWebsite(any(), privacy = any()) } answers { flowOf(Website(firstArg<String>())) }
     every { getWebsiteWithoutSaving(any()) } answers { flowOf(Website(firstArg<String>())) }
   }
 
@@ -298,7 +298,7 @@ class NativeBubblePostingTest {
     assertThat(posts.single().at).isEqualTo(0L)
     assertThat(posts.single().withIcon).isFalse()
     verify(exactly = 0) { repo.getWebsiteWithoutSaving(any()) }
-    verify(exactly = 0) { repo.getWebsite(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
     coVerify(exactly = 0) { icons.getBubbleIconAndColor(any()) }
   }
 
@@ -1036,7 +1036,7 @@ class NativeBubblePostingTest {
 
     assertThat(posts.map { it.url }).containsExactly(ONE)
     assertThat(postedData.single().incognito).isTrue()
-    verify(exactly = 0) { repo.getWebsite(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
     coVerify(exactly = 0) { icons.getBubbleIconAndColor(any()) }
   }
 
@@ -1190,7 +1190,7 @@ class NativeBubblePostingTest {
     opened(bubble, ONE, TWO)
     inOverflow(ONE)
     val posted = stored(ONE)!!.website
-    every { repo.getWebsite(any()) } answers {
+    every { repo.getWebsite(any(), privacy = any()) } answers {
       flowOf(Website("A new title", firstArg(), null, null, null, null, false, 0, 0))
     }
 

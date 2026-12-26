@@ -21,6 +21,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.home.MainDispatcherRule
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
@@ -59,8 +60,8 @@ class BrowsingViewModelTest {
 
   private fun repository(website: Website = Website(url).apply { title = "Example" }) =
     mockk<WebsiteRepository> {
-      every { getWebsite(url) } returns flowOf(website)
-      every { getWebsiteWithoutHistory(url) } returns flowOf(website)
+      every { getWebsite(url, privacy = any()) } returns flowOf(website)
+      every { getWebsiteWithoutHistory(url, privacy = any()) } returns flowOf(website)
       every { getWebsiteWithoutSaving(url) } returns flowOf(website)
       every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(null, Constants.NO_COLOR)
     }
@@ -78,7 +79,7 @@ class BrowsingViewModelTest {
   @Test
   fun aLoadedWebsiteReachesALateCollector() = runTest {
     val vm = vm()
-    vm.loadWebSiteDetails(url)
+    vm.loadWebSiteDetails(url, privacy = Privacy.Normal)
 
     vm.website.test {
       val result = awaitItem()
@@ -105,7 +106,7 @@ class BrowsingViewModelTest {
   fun aLoadedWebsiteSetsTheTaskDescription() = runTest {
     val vm = vm()
     vm.activityDescription.test {
-      vm.loadWebSiteDetails(url)
+      vm.loadWebSiteDetails(url, privacy = Privacy.Normal)
       assertThat(awaitItem().label).isEqualTo("Example")
       cancelAndIgnoreRemainingEvents()
     }
@@ -115,8 +116,7 @@ class BrowsingViewModelTest {
   fun anIncognitoPageReadsWithoutSaving() = runTest {
     val repo = repository()
     val vm = vm(repo)
-    vm.isIncognito = true
-    vm.loadWebSiteDetails(url)
+    vm.loadWebSiteDetails(url, Privacy.Incognito)
 
     vm.website.test {
       val result = awaitItem()
@@ -124,17 +124,16 @@ class BrowsingViewModelTest {
       cancelAndIgnoreRemainingEvents()
     }
     verify(exactly = 1) { repo.getWebsiteWithoutSaving(url) }
-    verify(exactly = 0) { repo.getWebsite(any()) }
-    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
+    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any(), privacy = any()) }
   }
 
   @Test
   fun anIncognitoPageIsOnlyIncognitoModeInRecentsWithNoIcon() = runTest {
     val repo = repository()
     val vm = vm(repo)
-    vm.isIncognito = true
     vm.activityDescription.test {
-      vm.loadWebSiteDetails(url)
+      vm.loadWebSiteDetails(url, Privacy.Incognito)
       val task = awaitItem()
       assertThat(task.label).isEqualTo(application.getString(R.string.incognito_mode))
       @Suppress("DEPRECATION") // sdlc-debt: TaskDescription.getIcon is deprecated and is the only public read of the bitmap; check the TaskDescriptionCompat the view model builds instead, then drop this suppression

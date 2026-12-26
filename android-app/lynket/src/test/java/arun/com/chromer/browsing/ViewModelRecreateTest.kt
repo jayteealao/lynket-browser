@@ -27,6 +27,7 @@ import arun.com.chromer.home.MainDispatcherRule
 import arun.com.chromer.search.provider.SearchProvider
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shortcuts.ShortcutCreatorViewModel
 import arun.com.chromer.shortcuts.ShortcutState
 import arun.com.chromer.tabs.TabsManager
@@ -84,7 +85,7 @@ class ViewModelRecreateTest {
   @Test
   fun theTypedShortcutNameSurvivesRecreationAndTheSiteLoadsAgainWithoutReplacingIt() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> {
-      every { getWebsite(url) } returns flowOf(Website("The Verge", url, null, null, null, null, false, 0, 1))
+      every { getWebsite(url, privacy = any()) } returns flowOf(Website("The Verge", url, null, null, null, null, false, 0, 1))
       every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
     }
     viewModelScenario {

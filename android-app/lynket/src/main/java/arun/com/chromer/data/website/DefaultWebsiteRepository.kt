@@ -33,6 +33,7 @@ import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.blockingWait
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,19 +70,19 @@ internal constructor(
   /** Counts the clears of the stored pages; a read that started before a clear stores nothing after it. */
   private val generation = AtomicInteger()
 
-  override fun getWebsite(url: String): Flow<Website> = lookUpWebsite(url, incognito = false).map { it.website }
+  override fun getWebsite(url: String, privacy: Privacy): Flow<Website> = lookUpWebsite(url, privacy).map { it.website }
 
-  override fun lookUpWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup> =
-    lookup(url, if (incognito) Saves.NOTHING else Saves.ALL)
+  override fun lookUpWebsite(url: String, privacy: Privacy): Flow<WebsiteLookup> =
+    lookup(url, if (privacy.isIncognito) Saves.NOTHING else Saves.ALL)
 
-  override fun fetchWebsite(url: String, incognito: Boolean): Flow<WebsiteLookup> =
-    lookup(url, if (incognito) Saves.NOTHING else Saves.CACHE_ONLY, readsStores = false)
+  override fun fetchWebsite(url: String, privacy: Privacy): Flow<WebsiteLookup> =
+    lookup(url, if (privacy.isIncognito) Saves.NOTHING else Saves.CACHE_ONLY, readsStores = false)
 
-  override fun getWebsiteWithoutHistory(url: String): Flow<Website> =
-    lookup(url, Saves.CACHE_ONLY).map { it.website }
+  override fun getWebsiteWithoutHistory(url: String, privacy: Privacy): Flow<Website> =
+    lookup(url, if (privacy.isIncognito) Saves.NOTHING else Saves.CACHE_ONLY).map { it.website }
 
   override fun getWebsiteWithoutSaving(url: String): Flow<Website> =
-    lookUpWebsite(url, incognito = true).map { it.website }
+    lookUpWebsite(url, Privacy.Incognito).map { it.website }
 
   /** What one read of a website may store. */
   private enum class Saves {
@@ -153,22 +154,23 @@ internal constructor(
   private fun Website.hasDetails(): Boolean =
     listOf(title, faviconUrl, canonicalUrl, themeColor).any { !it.isNullOrEmpty() }
 
-  override fun getWebsiteColorSync(url: String): Int {
+  override fun getWebsiteColorSync(url: String, privacy: Privacy): Int {
+    if (privacy.isIncognito) return NO_COLOR
     return blockingWait("WebsiteRepository.getWebsiteColorSync") {
       val webColor = cacheStore.getWebsiteColor(url)
       if (webColor.color == NO_COLOR) {
         scope.launch {
-          saveWebColor(url)
+          saveWebColor(url, privacy)
         }
       }
       webColor.color
     }
   }
 
-  override suspend fun saveWebColor(url: String): WebColor {
-    if (fullIncognitoOn()) return WebColor("", NO_COLOR)
+  override suspend fun saveWebColor(url: String, privacy: Privacy): WebColor {
+    if (privacy.isIncognito || fullIncognitoOn()) return WebColor("", NO_COLOR)
     val startedIn = generation.get()
-    val webSite = getWebsiteWithoutHistory(url).first()
+    val webSite = getWebsiteWithoutHistory(url, privacy).first()
     val host = Uri.parse(webSite.url).host ?: ""
 
     val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite).second

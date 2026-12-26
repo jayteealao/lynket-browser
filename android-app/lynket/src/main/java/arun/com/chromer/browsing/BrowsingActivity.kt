@@ -170,7 +170,6 @@ abstract class BrowsingActivity : BaseActivity() {
   private fun observeViewModel(savedInstanceState: Bundle?) {
     if (!loadsPageDetails) return
     browsingViewModel.apply {
-      isIncognito = incognito
       // Collected from create to destroy, also while the activity is in the background.
       lifecycleScope.launch {
         website.collect { result ->
@@ -214,7 +213,7 @@ abstract class BrowsingActivity : BaseActivity() {
   }
 
   protected fun loadWebsiteDetails(url: String) {
-    browsingViewModel.loadWebSiteDetails(url)
+    browsingViewModel.loadWebSiteDetails(url, privacy)
     currentLoadingUrl = url
   }
 

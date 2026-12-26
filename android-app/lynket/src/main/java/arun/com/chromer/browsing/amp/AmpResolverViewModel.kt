@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.amp
 
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -58,12 +59,13 @@ class AmpResolverViewModel @Inject constructor(
     field = MutableStateFlow<AmpState?>(null)
 
   private var lookup: Job? = null
-  private var incognito = false
+  /** The privacy of the link, which [start] sets before the first lookup. */
+  private lateinit var privacy: Privacy
 
   /** Starts the lookup for [url] unless one already ran or runs (for example after recreation). */
-  fun start(url: String, incognito: Boolean) {
+  fun start(url: String, privacy: Privacy) {
     if (state.value != null) return
-    this.incognito = incognito
+    this.privacy = privacy
     resolve(url)
   }
 
@@ -79,7 +81,11 @@ class AmpResolverViewModel @Inject constructor(
     lookup = viewModelScope.launch {
       val website = runCatching {
         // Neither read records a visit: the tab that opens next records the one visit of the link.
-        if (incognito) websiteRepository.getWebsiteWithoutSaving(url).first() else websiteRepository.getWebsiteWithoutHistory(url).first()
+        if (privacy.isIncognito) {
+          websiteRepository.getWebsiteWithoutSaving(url).first()
+        } else {
+          websiteRepository.getWebsiteWithoutHistory(url, privacy).first()
+        }
       }.onFailure { Timber.e(it, "AMP lookup failed for %s", WebUrl.hostForLog(url)) }.getOrNull()
       state.value = when {
         website != null && website.hasAmp() -> AmpState.Found(website)

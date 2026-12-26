@@ -76,9 +76,9 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aPageWithAnAmpVersionIsFound() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site(amp = "$url/amp")) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url, privacy = any()) } returns flowOf(site(amp = "$url/amp")) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     assertThat(vm.state.value).isEqualTo(AmpState.Loading(url))
     advanceUntilIdle()
     assertThat((vm.state.value as AmpState.Found).website.ampUrl).isEqualTo("$url/amp")
@@ -86,9 +86,9 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aPageWithoutAmpOnlineIsNotFound() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url, privacy = any()) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     advanceUntilIdle()
     assertThat(vm.state.value).isInstanceOf(AmpState.NotFound::class.java)
   }
@@ -98,10 +98,10 @@ class BrowsingDialogViewModelsTest {
     val network = FakeNetwork(online = false)
     var calls = 0
     val repo = mockk<WebsiteRepository> {
-      every { getWebsiteWithoutHistory(url) } answers { calls++; if (network.online) flowOf(site(amp = "$url/amp")) else flowOf(site()) }
+      every { getWebsiteWithoutHistory(url, privacy = any()) } answers { calls++; if (network.online) flowOf(site(amp = "$url/amp")) else flowOf(site()) }
     }
     val vm = AmpResolverViewModel(repo, network)
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     advanceUntilIdle()
     assertThat(vm.state.value).isEqualTo(AmpState.Error(url))
 
@@ -118,9 +118,9 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aFailingLookupOnlineOpensTheNormalPage() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flow { throw IllegalStateException("parse") } }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url, privacy = any()) } returns flow { throw IllegalStateException("parse") } }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     advanceUntilIdle()
     assertThat((vm.state.value as AmpState.NotFound).website.url).isEqualTo(url)
   }
@@ -129,33 +129,33 @@ class BrowsingDialogViewModelsTest {
   fun anIncognitoLookupStoresNothing() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutSaving(url) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = true)
+    vm.start(url, privacy = Privacy.Incognito)
     advanceUntilIdle()
     verify(exactly = 1) { repo.getWebsiteWithoutSaving(url) }
-    verify(exactly = 0) { repo.getWebsite(any()) }
-    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
+    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any(), privacy = any()) }
     assertThat(vm.state.value).isInstanceOf(AmpState.NotFound::class.java)
   }
 
   @Test
   fun aNormalLookupReadsTheCacheOnlyAndRecordsNoVisit() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url, privacy = any()) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     advanceUntilIdle()
-    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url) }
-    verify(exactly = 0) { repo.getWebsite(any()) }
+    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url, privacy = Privacy.Normal) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
     assertThat(vm.state.value).isInstanceOf(AmpState.NotFound::class.java)
   }
 
   @Test
   fun aSecondStartAfterRecreationKeepsTheResult() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url, privacy = any()) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
-    vm.start(url, incognito = false)
+    vm.start(url, privacy = Privacy.Normal)
     advanceUntilIdle()
-    vm.start(url, incognito = false)
-    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url) }
+    vm.start(url, privacy = Privacy.Normal)
+    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url, privacy = Privacy.Normal) }
   }
 
   // New tab
@@ -263,8 +263,8 @@ class BrowsingDialogViewModelsTest {
   @Test
   fun addingAShortcutRecordsNoVisitAndStoresNothing() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> {
-      every { getWebsite(any()) } returns flowOf(site())
-      every { getWebsiteWithoutHistory(any()) } returns flowOf(site())
+      every { getWebsite(any(), privacy = any()) } returns flowOf(site())
+      every { getWebsiteWithoutHistory(any(), privacy = any()) } returns flowOf(site())
       every { getWebsiteWithoutSaving(url) } returns flowOf(site())
       every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
     }
@@ -273,8 +273,8 @@ class BrowsingDialogViewModelsTest {
     advanceUntilIdle()
 
     assertThat(vm.state.value).isInstanceOf(ShortcutState.Ready::class.java)
-    verify(exactly = 0) { repo.getWebsite(any()) }
-    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any()) }
+    verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
+    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any(), privacy = any()) }
     verify(exactly = 1) { repo.getWebsiteIconWithPlaceholderAndColor(any(), true) }
     verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), false) }
   }

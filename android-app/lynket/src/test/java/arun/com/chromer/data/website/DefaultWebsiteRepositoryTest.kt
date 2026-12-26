@@ -8,6 +8,7 @@ import arun.com.chromer.data.history.HistoryRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.shared.Privacy
 import io.mockk.every
 import io.mockk.mockk
 import arun.com.chromer.data.website.model.WebColor
@@ -53,7 +54,7 @@ class DefaultWebsiteRepositoryTest {
     settings.value = UserPreferences(fullIncognitoMode = true)
     network.website = site
 
-    val read = repository.getWebsite(url).first()
+    val read = repository.getWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(read.title).isEqualTo("Example page")
     delay(SETTLE_MS)
@@ -66,7 +67,7 @@ class DefaultWebsiteRepositoryTest {
     settings.value = UserPreferences(fullIncognitoMode = true)
     network.website = site
 
-    repository.getWebsiteWithoutHistory(url).first()
+    repository.getWebsiteWithoutHistory(url, privacy = Privacy.Normal).first()
 
     delay(SETTLE_MS)
     assertThat(cache.saves).isEmpty()
@@ -76,7 +77,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_normal_colour_is_stored_for_its_host() = runBlocking<Unit> {
     network.website = Website(url).apply { themeColor = "#FF0000" }
 
-    repository.saveWebColor(url)
+    repository.saveWebColor(url, privacy = Privacy.Normal)
 
     assertThat(cache.colourSaves).containsExactly("example.com")
   }
@@ -86,7 +87,7 @@ class DefaultWebsiteRepositoryTest {
     network.website = Website(url).apply { themeColor = "#FF0000" }
     network.onRead = { settings.value = UserPreferences(fullIncognitoMode = true) }
 
-    val colour = repository.saveWebColor(url)
+    val colour = repository.saveWebColor(url, privacy = Privacy.Normal)
 
     assertThat(colour.color).isEqualTo(NO_COLOR)
     assertThat(cache.colourSaves).isEmpty()
@@ -97,7 +98,7 @@ class DefaultWebsiteRepositoryTest {
     network.website = site
     network.onRead = { runBlocking { repository.clearCache() } }
 
-    repository.getWebsite(url).first()
+    repository.getWebsite(url, privacy = Privacy.Normal).first()
 
     delay(SETTLE_MS)
     assertThat(cache.saves).isEmpty()
@@ -108,7 +109,7 @@ class DefaultWebsiteRepositoryTest {
     network.website = Website(url).apply { themeColor = "#FF0000" }
     network.onRead = { runBlocking { repository.clearCache() } }
 
-    repository.saveWebColor(url)
+    repository.saveWebColor(url, privacy = Privacy.Normal)
 
     assertThat(cache.colourSaves).isEmpty()
   }
@@ -118,7 +119,7 @@ class DefaultWebsiteRepositoryTest {
     settings.value = UserPreferences(fullIncognitoMode = true)
     network.website = site
 
-    val colour = repository.saveWebColor(url)
+    val colour = repository.saveWebColor(url, privacy = Privacy.Normal)
 
     assertThat(colour.color).isEqualTo(NO_COLOR)
     assertThat(network.reads).isEqualTo(0)
@@ -165,7 +166,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_normal_read_from_the_network_writes_history_and_the_cache() = runBlocking<Unit> {
     network.website = site
 
-    val read = repository.getWebsite(url).first()
+    val read = repository.getWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(read.title).isEqualTo("Example page")
     withTimeout(5_000) {
@@ -180,7 +181,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_normal_read_from_the_cache_writes_history() = runBlocking<Unit> {
     cache.website = site
 
-    val read = repository.getWebsite(url).first()
+    val read = repository.getWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(read.title).isEqualTo("Example page")
     withTimeout(5_000) { history.firstInsert.await() }
@@ -192,7 +193,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_read_without_history_from_the_network_writes_only_the_cache() = runBlocking<Unit> {
     network.website = site
 
-    val read = repository.getWebsiteWithoutHistory(url).first()
+    val read = repository.getWebsiteWithoutHistory(url, privacy = Privacy.Normal).first()
 
     assertThat(read.title).isEqualTo("Example page")
     withTimeout(5_000) { cache.firstSave.await() }
@@ -205,7 +206,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_lookup_from_the_network_is_fetched() = runBlocking<Unit> {
     network.website = site
 
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fetchFailed).isFalse()
     assertThat(lookup.website.title).isEqualTo("Example page")
@@ -213,7 +214,7 @@ class DefaultWebsiteRepositoryTest {
 
   @Test
   fun a_lookup_that_nothing_answers_is_failed_with_the_bare_address() = runBlocking<Unit> {
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fetchFailed).isTrue()
     assertThat(lookup.website.url).isEqualTo(url)
@@ -222,7 +223,7 @@ class DefaultWebsiteRepositoryTest {
 
   @Test
   fun a_failed_normal_lookup_keeps_the_visit_in_history_but_caches_nothing() = runBlocking<Unit> {
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fetchFailed).isTrue()
     withTimeout(5_000) { history.firstInsert.await() }
@@ -232,7 +233,7 @@ class DefaultWebsiteRepositoryTest {
 
   @Test
   fun a_failed_incognito_lookup_writes_no_history() = runBlocking<Unit> {
-    val lookup = repository.lookUpWebsite(url, incognito = true).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Incognito).first()
 
     assertThat(lookup.fetchFailed).isTrue()
     delay(SETTLE_MS)
@@ -244,14 +245,14 @@ class DefaultWebsiteRepositoryTest {
   fun a_lookup_from_the_cache_says_it_did_not_read_the_network() = runBlocking<Unit> {
     cache.website = site
 
-    assertThat(repository.lookUpWebsite(url, incognito = true).first().fromNetwork).isFalse()
+    assertThat(repository.lookUpWebsite(url, privacy = Privacy.Incognito).first().fromNetwork).isFalse()
   }
 
   @Test
   fun a_fetch_skips_the_cache_and_reads_the_network() = runBlocking<Unit> {
     cache.website = site
 
-    val fetch = repository.fetchWebsite(url, incognito = true).first()
+    val fetch = repository.fetchWebsite(url, privacy = Privacy.Incognito).first()
 
     assertThat(fetch.fromNetwork).isTrue()
     assertThat(fetch.fetchFailed).isTrue()
@@ -261,7 +262,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_lookup_whose_network_store_throws_is_failed() = runBlocking<Unit> {
     network.failure = IllegalStateException("offline")
 
-    val lookup = repository.lookUpWebsite(url, incognito = true).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Incognito).first()
 
     assertThat(lookup.fetchFailed).isTrue()
     assertThat(lookup.website.url).isEqualTo(url)
@@ -270,18 +271,18 @@ class DefaultWebsiteRepositoryTest {
   @Test
   fun a_lookup_from_the_cache_or_history_is_fetched() = runBlocking<Unit> {
     cache.website = site
-    assertThat(repository.lookUpWebsite(url, incognito = false).first().fetchFailed).isFalse()
+    assertThat(repository.lookUpWebsite(url, privacy = Privacy.Normal).first().fetchFailed).isFalse()
 
     cache.website = null
     history.stored = site
-    assertThat(repository.lookUpWebsite(url, incognito = false).first().fetchFailed).isFalse()
+    assertThat(repository.lookUpWebsite(url, privacy = Privacy.Normal).first().fetchFailed).isFalse()
   }
 
   @Test
   fun an_incognito_lookup_from_the_network_writes_no_history_and_no_cache() = runBlocking<Unit> {
     network.website = site
 
-    val lookup = repository.lookUpWebsite(url, incognito = true).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Incognito).first()
 
     assertThat(lookup.fetchFailed).isFalse()
     delay(SETTLE_MS)
@@ -293,7 +294,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_normal_lookup_from_the_network_writes_history_and_the_cache() = runBlocking<Unit> {
     network.website = site
 
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fetchFailed).isFalse()
     withTimeout(5_000) {
@@ -309,7 +310,7 @@ class DefaultWebsiteRepositoryTest {
     history.stored = Website(url)
     network.website = site
 
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fromNetwork).isTrue()
     assertThat(lookup.fetchFailed).isFalse()
@@ -326,7 +327,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_page_that_fails_again_is_still_failed_and_counts_one_visit() = runBlocking<Unit> {
     history.stored = Website(url)
 
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fetchFailed).isTrue()
     delay(SETTLE_MS)
@@ -338,7 +339,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_fetched_page_without_a_title_is_known_from_history() = runBlocking<Unit> {
     history.stored = Website(url).apply { canonicalUrl = url }
 
-    val lookup = repository.lookUpWebsite(url, incognito = false).first()
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(lookup.fromNetwork).isFalse()
     assertThat(lookup.fetchFailed).isFalse()
@@ -349,8 +350,8 @@ class DefaultWebsiteRepositoryTest {
     history.stored = site
     network.website = site
 
-    repository.lookUpWebsite(url, incognito = false).first()
-    repository.fetchWebsite(url, incognito = false).first()
+    repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+    repository.fetchWebsite(url, privacy = Privacy.Normal).first()
 
     withTimeout(5_000) { cache.firstSave.await() }
     delay(SETTLE_MS)
@@ -362,8 +363,8 @@ class DefaultWebsiteRepositoryTest {
   fun a_fetch_that_fails_after_the_lookup_adds_no_second_visit() = runBlocking<Unit> {
     history.stored = site
 
-    repository.lookUpWebsite(url, incognito = false).first()
-    val fetch = repository.fetchWebsite(url, incognito = false).first()
+    repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+    val fetch = repository.fetchWebsite(url, privacy = Privacy.Normal).first()
 
     assertThat(fetch.fetchFailed).isTrue()
     delay(SETTLE_MS)
