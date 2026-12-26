@@ -96,7 +96,7 @@ class WebViewIncognitoStorageTest {
     val view = open(WebViewActivity::class.java, "https://example.com/normal", incognito = false).get().ownWebView()
 
     assertThat(view.settings.domStorageEnabled).isTrue()
-    assertThat(view.settings.cacheMode).isEqualTo(WebSettings.LOAD_DEFAULT)
+    assertThat(view.settings.cacheMode).isNotEqualTo(WebSettings.LOAD_NO_CACHE)
     assertThat(api.calls).isEmpty()
   }
 

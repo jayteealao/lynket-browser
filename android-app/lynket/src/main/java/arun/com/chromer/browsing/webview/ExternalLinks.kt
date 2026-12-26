@@ -79,6 +79,8 @@ private fun appLink(url: String, scheme: String, ownPackage: String): PageLink {
   }
   val dataScheme = intent.data?.scheme?.lowercase()
   if (dataScheme in LOCAL_SCHEMES) return PageLink.Refused
+  // A link that names neither an address with a scheme nor an app has nothing to open.
+  if (dataScheme.isNullOrEmpty() && intent.`package` == null) return PageLink.Refused
   val fallback = intent.getStringExtra(FALLBACK_URL)?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
   intent.apply {
     component = null

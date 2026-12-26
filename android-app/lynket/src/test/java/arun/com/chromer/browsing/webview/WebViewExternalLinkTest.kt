@@ -99,8 +99,8 @@ class WebViewExternalLinkTest {
   @Test
   fun anAppLinkLosesItsComponentSelectorGrantsAndLynketExtras() {
     val activity = open()
+    // A selector and a package cannot both be set on one intent: this one has the selector.
     val evil = Intent("android.intent.action.VIEW", Uri.parse("zxing://scan/")).apply {
-      `package` = "com.example"
       component = android.content.ComponentName("com.example", "com.example.Evil")
       selector = Intent(Intent.ACTION_MAIN).setPackage("com.example")
       addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -119,7 +119,6 @@ class WebViewExternalLinkTest {
     assertThat(started.categories).doesNotContain(CATEGORY_INCOGNITO)
     assertThat(started.hasExtra("arun.com.chromer.extra.SECRET")).isFalse()
     assertThat(started.hasExtra("EXTRA_KEY_INCOGNITO")).isFalse()
-    assertThat(started.`package`).isEqualTo("com.example")
   }
 
   @Test

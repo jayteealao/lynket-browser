@@ -401,7 +401,8 @@ class WebViewScreenTest {
     composeRule.runOnIdle { bars.onPageScroll(40, 0) }
     composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isNotIn(listOf(0f, 1f)) }
     composeRule.mainClock.advanceTimeBy(1_000)
-    composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isAnyOf(0f, 1f) }
+    // + 0f turns the -0.0 of a shown bar (0 / a negative limit) into 0.0.
+    composeRule.runOnIdle { assertThat(bars.top.collapsedFraction + 0f).isAnyOf(0f, 1f) }
   }
 
   @Test
@@ -441,7 +442,7 @@ class WebViewScreenTest {
     }
     composeRule.mainClock.advanceTimeBy(1_000)
     var fraction = -1f
-    composeRule.runOnIdle { fraction = bars.top.collapsedFraction }
+    composeRule.runOnIdle { fraction = bars.top.collapsedFraction + 0f }
     return fraction
   }
 
