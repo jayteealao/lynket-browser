@@ -35,6 +35,7 @@ import arun.com.chromer.di.hilt.ApplicationScope
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import android.webkit.ValueCallback
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -184,6 +185,11 @@ open class WebViewActivity : BrowsingActivity() {
 
   private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
     answerFileChooser(pickedFiles(result.resultCode, result.data, packageName))
+  }
+
+  /** Starts the first picker an app takes; an ActivityNotFoundException is left to the caller. */
+  private fun launchFirst(pickers: List<Intent>) {
+    fileChooserLauncher.launch(pickers.firstOrNull { it.resolveActivity(packageManager) != null } ?: pickers.last())
   }
 
   private fun answerFileChooser(files: Array<Uri>?) {
@@ -393,9 +399,11 @@ open class WebViewActivity : BrowsingActivity() {
         answerFileChooser(null)
         callback ?: return false
         pendingFileCallback = callback
-        val picker = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+        // Older WebViews put a field's extensions (accept=".pdf") into the picker's type, which no
+        // app takes: the picker for any file, with the types it names, is the second try.
+        val pickers = listOfNotNull(runCatching { params?.createIntent() }.getOrNull(), genericPicker(params))
         try {
-          fileChooserLauncher.launch(picker)
+          launchFirst(pickers)
         } catch (e: RuntimeException) {
           // No picker (ActivityNotFoundException), or one Lynket may not start (SecurityException).
           answerFileChooser(null)
@@ -607,4 +615,20 @@ internal fun pickedFiles(resultCode: Int, data: Intent?, ownPackage: String): Ar
     return authority != ownPackage && !authority.startsWith("$ownPackage.") && !authority.startsWith("arun.com.chromer")
   }
   return picked.filter(::allowed).filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
+}
+
+/**
+ * A picker for any openable file, with the MIME types the field accepts (its extensions turned into
+ * types), and several files when the field takes several.
+ */
+internal fun genericPicker(params: WebChromeClient.FileChooserParams?): Intent {
+  val types = params?.acceptTypes.orEmpty()
+    .map { it.trim().lowercase() }
+    .filter { it.isNotEmpty() }
+    .mapNotNull { type -> if (type.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(type.drop(1)) else type }
+    .distinct()
+  return Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").apply {
+    if (types.isNotEmpty() && "*/*" !in types) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+    if (params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+  }
 }

@@ -159,4 +159,28 @@ class WebViewFileChooserTest {
     }
     assertThat(answer(mixed)).containsExactly(other)
   }
+
+  /** Older WebViews give a field's extension as the picker's type, which no app takes. */
+  @Test
+  fun theSecondPickerTakesAnyFileWithTheFieldsTypesAndSeveralWhenAsked() {
+    fun params(types: Array<String>, mode: Int) = object : WebChromeClient.FileChooserParams() {
+      override fun getMode() = mode
+      override fun getAcceptTypes() = types
+      override fun isCaptureEnabled() = false
+      override fun getTitle(): CharSequence? = null
+      override fun getFilenameHint(): String? = null
+      override fun createIntent() = Intent(Intent.ACTION_GET_CONTENT).setType(types.firstOrNull())
+    }
+    android.webkit.MimeTypeMap.getSingleton().let { org.robolectric.Shadows.shadowOf(it).addExtensionMimeTypeMapping("pdf", "application/pdf") }
+
+    val pdf = genericPicker(params(arrayOf(".pdf"), WebChromeClient.FileChooserParams.MODE_OPEN))
+    assertThat(pdf.type).isEqualTo("*/*")
+    assertThat(pdf.categories).contains(Intent.CATEGORY_OPENABLE)
+    assertThat(pdf.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).asList().containsExactly("application/pdf")
+    assertThat(pdf.hasExtra(Intent.EXTRA_ALLOW_MULTIPLE)).isFalse()
+
+    val many = genericPicker(params(arrayOf(""), WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE))
+    assertThat(many.hasExtra(Intent.EXTRA_MIME_TYPES)).isFalse()
+    assertThat(many.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)).isTrue()
+  }
 }
