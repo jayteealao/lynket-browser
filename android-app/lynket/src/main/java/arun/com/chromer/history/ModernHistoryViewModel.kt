@@ -20,6 +20,7 @@ import arun.com.chromer.data.history.ModernHistoryRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.history.HistoryListItem
 import arun.com.chromer.history.withDayHeaders
@@ -150,9 +151,9 @@ class ModernHistoryViewModel @Inject constructor(
   }
 
   /** Opens the row the way a link opens: the browsing mode, AMP and article settings apply. */
-  fun open(context: Context, website: Website) = tabsManager.openUrl(context, website)
+  fun open(context: Context, website: Website) = tabsManager.openUrl(context, website, privacy = Privacy.Normal)
 
-  fun openAmp(context: Context, website: Website) = tabsManager.openUrl(context, Website.Ampify(website))
+  fun openAmp(context: Context, website: Website) = tabsManager.openUrl(context, Website.Ampify(website), privacy = Privacy.Normal)
 
   fun delete(website: Website) {
     viewModelScope.launch {

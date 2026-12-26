@@ -36,6 +36,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.IncognitoTasks
@@ -73,6 +74,10 @@ abstract class BrowsingActivity : BaseActivity() {
 
   var website: Website? = null
   var incognito: Boolean = false
+
+  /** The privacy of this page, for the links it opens and the reads it makes. */
+  protected val privacy: Privacy
+    get() = Privacy.of(incognito)
 
   protected var currentLoadingUrl: String? = null
 

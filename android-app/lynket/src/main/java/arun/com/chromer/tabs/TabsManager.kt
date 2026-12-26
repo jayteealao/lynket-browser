@@ -31,6 +31,7 @@ import arun.com.chromer.browsing.webview.EmbeddableWebViewActivity
 import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.bubbles.system.BubbleRefusal
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 
 /** The task id of a tab whose Android task is not known. */
 const val NO_TASK_ID = -1
@@ -105,7 +106,7 @@ interface TabsManager {
     fromWebHeads: Boolean = false,
     fromNewTab: Boolean = false,
     fromAmp: Boolean = false,
-    incognito: Boolean = false,
+    privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   )
 
@@ -119,7 +120,7 @@ interface TabsManager {
     smart: Boolean = false,
     fromNewTab: Boolean,
     activityNames: List<String>? = null,
-    incognito: Boolean = false,
+    privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   )
 
@@ -216,10 +217,10 @@ interface TabsManager {
   )
 
   /**
-   * Opens new tab activity. With [incognito] (or full incognito on), what is typed there opens
-   * incognito and asks no web suggestions.
+   * Opens new tab activity. With [Privacy.Incognito] (or full incognito on), what is typed there
+   * opens incognito and asks no web suggestions.
    */
-  fun openNewTab(context: Context, url: String, incognito: Boolean = false)
+  fun openNewTab(context: Context, url: String, privacy: Privacy)
 
   /**
    * Clear non browsing activities so that pressing back returns user to the app that launched
@@ -242,7 +243,7 @@ interface TabsManager {
     context: Context,
     website: Website,
     newTab: Boolean = false,
-    incognito: Boolean = false
+    privacy: Privacy,
   )
 
   /**

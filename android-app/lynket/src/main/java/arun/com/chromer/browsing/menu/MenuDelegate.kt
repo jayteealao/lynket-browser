@@ -42,6 +42,7 @@ import arun.com.chromer.browsing.webview.EmbeddableWebViewActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.history.HistoryActivity
 import arun.com.chromer.settings.Preferences
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shortcuts.HomeScreenShortcutCreatorActivity
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.markIncognito
@@ -241,11 +242,11 @@ class MenuDelegate @Inject constructor(
         smart = true,
         fromNewTab = false,
         activityNames = listOf(CustomTabActivity::class.java.name),
-        incognito = incognito
+        privacy = Privacy.of(incognito),
       )
       R.id.menu_open_in_full_window -> (activity as? EmbeddableWebViewActivity)?.openInFullWindow()
       android.R.id.home -> activity.finish()
-      R.id.bottom_bar_open_in_new_tab -> tabsManager.openNewTab(activity, currentUrl, incognito)
+      R.id.bottom_bar_open_in_new_tab -> tabsManager.openNewTab(activity, currentUrl, Privacy.of(incognito))
       R.id.bottom_bar_share -> shareUrl()
       R.id.bottom_bar_tabs, R.id.tabs -> tabsManager.showTabsActivity()
       R.id.bottom_bar_minimize_tab -> tabsManager.minimizeTabByUrl(
@@ -257,7 +258,7 @@ class MenuDelegate @Inject constructor(
         activity,
         website,
         false,
-        incognito = incognito
+        privacy = Privacy.of(incognito),
       )
       R.id.menu_action_button -> when (preferences.preferredAction()) {
         Preferences.PREFERRED_ACTION_BROWSER -> activity.sendBroadcast(

@@ -20,6 +20,7 @@ import arun.com.chromer.browsing.article.ArticleActivity
 import arun.com.chromer.browsing.webview.fullWindowIntent
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.CATEGORY_INCOGNITO
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.isMarkedIncognito
@@ -120,13 +121,13 @@ class BrowsingActivityIncognitoTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    tabs.openArticle(application, Website(page))
+    tabs.openArticle(application, Website(page), privacy = Privacy.Normal)
     val normal = shadowApp.nextStartedActivity
     assertThat(normal?.component?.className).isEqualTo(ArticleActivity::class.java.name)
     assertThat(normal?.isMarkedIncognito()).isFalse()
     assertThat(shadowOf(task).hasMovedToFront()).isFalse()
 
-    tabs.openArticle(application, Website(page), incognito = true)
+    tabs.openArticle(application, Website(page), privacy = Privacy.Incognito)
     assertThat(shadowApp.nextStartedActivity).isNull()
     assertThat(shadowOf(task).hasMovedToFront()).isTrue()
   }

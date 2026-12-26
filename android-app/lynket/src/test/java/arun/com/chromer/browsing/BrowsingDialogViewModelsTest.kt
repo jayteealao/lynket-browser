@@ -23,6 +23,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.home.MainDispatcherRule
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shortcuts.ShortcutCreatorViewModel
 import arun.com.chromer.shortcuts.ShortcutState
 import arun.com.chromer.tabs.TabsManager
@@ -173,7 +174,7 @@ class BrowsingDialogViewModelsTest {
     val tabs = mockk<TabsManager>(relaxed = true)
     newTab(tabs, SavedStateHandle(mapOf(EXTRA_KEY_INCOGNITO to true))).submit(mockk<Context>(), "https://example.org/") {}
     advanceUntilIdle()
-    verify { tabs.openUrl(any(), any(), fromApp = true, fromWebHeads = false, fromNewTab = true, fromAmp = false, incognito = true) }
+    verify { tabs.openUrl(any(), any(), fromApp = true, fromWebHeads = false, fromNewTab = true, fromAmp = false, privacy = Privacy.Incognito) }
   }
 
   @Test
@@ -196,7 +197,7 @@ class BrowsingDialogViewModelsTest {
     var closed = false
     newTab(tabs).submit(mockk<Context>(), "  https://example.org/  ") { closed = true }
     advanceUntilIdle()
-    verify { tabs.openUrl(any(), capture(opened), fromApp = true, fromWebHeads = false, fromNewTab = true, fromAmp = false, incognito = false) }
+    verify { tabs.openUrl(any(), capture(opened), fromApp = true, fromWebHeads = false, fromNewTab = true, fromAmp = false, privacy = Privacy.Normal) }
     assertThat(opened.captured.url).isEqualTo("https://example.org/")
     assertThat(closed).isTrue()
   }

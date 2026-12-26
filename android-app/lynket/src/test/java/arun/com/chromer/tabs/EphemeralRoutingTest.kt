@@ -18,6 +18,7 @@ import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertWithMessage
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -106,7 +107,7 @@ class EphemeralRoutingTest : LynketRobolectricSuite() {
   fun anIncognitoLinkOpensAnIncognitoCustomTabWithAnEphemeralProvider() {
     ephemeral = true
 
-    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, incognito = true)
+    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, privacy = Privacy.Incognito)
 
     val tab = shadowOf(application).nextStartedActivity
     assertThat(tab.component?.className).isEqualTo(CustomTabActivity::class.java.name)
@@ -118,7 +119,7 @@ class EphemeralRoutingTest : LynketRobolectricSuite() {
   fun anIncognitoLinkOpensTheIncognitoWebViewWithAProviderWithoutEphemeralTabs() {
     ephemeral = false
 
-    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, incognito = true)
+    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, privacy = Privacy.Incognito)
 
     val tab = shadowOf(application).nextStartedActivity
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
@@ -127,7 +128,7 @@ class EphemeralRoutingTest : LynketRobolectricSuite() {
 
   @Test
   fun aNormalLinkNeverAsksTheProviderAboutEphemeralTabs() {
-    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, incognito = false)
+    tabs.openBrowsingTab(application, Website(url), fromNewTab = false, privacy = Privacy.Normal)
 
     val tab = shadowOf(application).nextStartedActivity
     assertThat(tab.component?.className).isEqualTo(CustomTabActivity::class.java.name)

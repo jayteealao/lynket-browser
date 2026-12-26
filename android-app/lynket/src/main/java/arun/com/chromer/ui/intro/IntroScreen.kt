@@ -67,6 +67,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import arun.com.chromer.R
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.components.StateBlobShape
 import arun.com.chromer.ui.navigation.LynketKey
@@ -115,12 +116,12 @@ val IntroPages: List<IntroPage> = listOf(
 @HiltViewModel
 class IntroViewModel @Inject constructor(private val tabsManager: TabsManager) : ViewModel() {
   fun trySlideOver(context: Context) {
-    tabsManager.openBrowsingTab(context, Website("https://goo.gl/search/lynket"), smart = false, fromNewTab = false)
+    tabsManager.openBrowsingTab(context, Website("https://goo.gl/search/lynket"), smart = false, fromNewTab = false, privacy = Privacy.Normal)
     Toast.makeText(context, R.string.slide_over_fragment_close_prompt, Toast.LENGTH_SHORT).show()
   }
 
   fun tryArticle(context: Context) {
-    tabsManager.openArticle(context, Website("https://en.wikipedia.org/wiki/Web_browser"))
+    tabsManager.openArticle(context, Website("https://en.wikipedia.org/wiki/Web_browser"), privacy = Privacy.Normal)
   }
 }
 

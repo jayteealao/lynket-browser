@@ -36,10 +36,10 @@ import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.util.debug.DebugHooks
+import timber.log.Timber
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
-import timber.log.Timber
 
 
 @Singleton

@@ -30,6 +30,7 @@ import arun.com.chromer.search.suggestion.items.SuggestionType
 import arun.com.chromer.search.suggestion.items.listKey
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.util.appicon.ApplicationIcon
 import arun.com.chromer.util.network.NetworkMonitor
@@ -194,11 +195,11 @@ class ModernHomeViewModel @Inject constructor(
   }
 
   fun openUrl(context: Context, url: String) {
-    tabsManager.openUrl(context, Website(url))
+    tabsManager.openUrl(context, Website(url), privacy = Privacy.Normal)
   }
 
   fun openWebsite(context: Context, website: Website) {
-    tabsManager.openUrl(context, website)
+    tabsManager.openUrl(context, website, privacy = Privacy.Normal)
   }
 
   fun showTabs() {

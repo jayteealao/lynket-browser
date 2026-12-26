@@ -26,6 +26,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -162,13 +163,13 @@ class BubbleSiteColourLinkTest : LynketRobolectricSuite() {
     colourSettings()
     cacheColour()
 
-    tabs.openBrowsingTab(application, Website(URL), fromNewTab = false)
+    tabs.openBrowsingTab(application, Website(URL), fromNewTab = false, privacy = Privacy.Normal)
     val coloured = shadowOf(application).nextStartedActivity
     assertThat(coloured.component?.className).isEqualTo(WebViewActivity::class.java.name)
     assertThat(coloured.toolbarColour()).isEqualTo(SITE_COLOUR)
 
     colourSettings(dynamic = false)
-    tabs.openBrowsingTab(application, Website(URL), fromNewTab = false)
+    tabs.openBrowsingTab(application, Website(URL), fromNewTab = false, privacy = Privacy.Normal)
     val plain = shadowOf(application).nextStartedActivity
     assertThat(plain.toolbarColour()).isEqualTo(settings.toolbarColor())
   }

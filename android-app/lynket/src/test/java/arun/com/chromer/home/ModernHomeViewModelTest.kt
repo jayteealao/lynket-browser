@@ -22,6 +22,7 @@ import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferenc
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.util.network.NetworkMonitor
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -548,7 +549,7 @@ class ModernHomeViewModelTest {
 
         viewModel.openWebsite(application, website)
 
-        verify { tabsManager.openUrl(application, website) }
+        verify { tabsManager.openUrl(application, website, privacy = Privacy.Normal) }
     }
 }
 

@@ -36,6 +36,7 @@ import androidx.lifecycle.lifecycleScope
 import arun.com.chromer.R
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.search.provider.SearchProviders
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.util.SafeIntent
@@ -115,7 +116,7 @@ class ShareInterceptActivity : BaseActivity() {
         Timber.w("Refused a shared link with scheme %s", runCatching { url.toUri().scheme }.getOrNull())
         invalidLink()
       }
-      else -> tabsManager.openUrl(this, website = Website(url))
+      else -> tabsManager.openUrl(this, website = Website(url), privacy = Privacy.Normal)
     }
     finish()
   }

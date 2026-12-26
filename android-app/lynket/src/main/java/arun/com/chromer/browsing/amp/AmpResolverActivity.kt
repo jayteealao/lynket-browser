@@ -25,6 +25,7 @@ import arun.com.chromer.appdetect.LinkSource
 import arun.com.chromer.browsing.BrowsingActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_LINK_SOURCE_APP
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.browsing.AmpResolverDialog
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
@@ -79,7 +80,7 @@ class AmpResolverActivity : BrowsingActivity() {
         viewModel.state.collect { state ->
           when (state) {
             is AmpState.Found -> {
-              openFoundAmpPage(this@AmpResolverActivity, tabsManager, state.website, incognito, linkSource)
+              openFoundAmpPage(this@AmpResolverActivity, tabsManager, state.website, privacy, linkSource)
               finish()
             }
             is AmpState.NotFound -> {
@@ -96,7 +97,7 @@ class AmpResolverActivity : BrowsingActivity() {
 
   /** Opens the page itself, past the AMP step (the browsing mode still applies). */
   private fun openNormal(website: Website) {
-    tabsManager.openUrl(this, Website.Ampify(website), fromAmp = true, incognito = incognito, linkSource = linkSource)
+    tabsManager.openUrl(this, Website.Ampify(website), fromAmp = true, privacy = privacy, linkSource = linkSource)
     finish()
   }
 
@@ -117,7 +118,7 @@ internal fun openFoundAmpPage(
   context: Context,
   tabsManager: TabsManager,
   website: Website,
-  incognito: Boolean,
+  privacy: Privacy,
   linkSource: LinkSource,
 ) {
   tabsManager.openBrowsingTab(
@@ -125,7 +126,7 @@ internal fun openFoundAmpPage(
     Website.Ampify(website),
     smart = true,
     fromNewTab = false,
-    incognito = incognito,
+    privacy = privacy,
     linkSource = linkSource,
   )
 }

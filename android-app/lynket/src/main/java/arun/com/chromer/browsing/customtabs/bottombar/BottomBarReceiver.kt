@@ -29,12 +29,13 @@ import arun.com.chromer.browsing.customtabs.CustomTabActivity
 import arun.com.chromer.browsing.customtabs.browsingUrl
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.privacy
 import arun.com.chromer.util.Utils
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import timber.log.Timber
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class BottomBarReceiver : BroadcastReceiver() {
@@ -90,7 +91,7 @@ class BottomBarReceiver : BroadcastReceiver() {
       if (!performCalled) {
         throw IllegalStateException("Should call perform() instead of onPerform()")
       }
-      tabsManager.openArticle(context!!, Website(url), true, incognito)
+      tabsManager.openArticle(context!!, Website(url), true, Privacy.of(incognito))
     }
   }
 
@@ -101,7 +102,7 @@ class BottomBarReceiver : BroadcastReceiver() {
       if (!performCalled) {
         throw IllegalStateException("Should call perform() instead of onPerform()")
       }
-      tabsManager.openNewTab(context!!, url, incognito)
+      tabsManager.openNewTab(context!!, url, Privacy.of(incognito))
     }
 
   }

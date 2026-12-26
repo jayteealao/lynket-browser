@@ -23,6 +23,7 @@ import arun.com.chromer.browsing.browserintercept.BrowserInterceptActivity
 import arun.com.chromer.data.apps.AppRepository
 import arun.com.chromer.data.history.HistoryRepository
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.browsing.isShowingSecondaryBrowserError
 import arun.com.chromer.data.preferences.BrowsingMode
 import com.google.common.truth.Truth.assertThat
@@ -149,7 +150,7 @@ class IncomingLinkSchemeTest : LynketRobolectricSuite() {
       val fromIntercept = awaitNextStart()
       assertWithMessage("$mode $link intercept start").that(fromIntercept).isNotNull()
 
-      tabs.openUrl(application, Website(link), fromApp = false)
+      tabs.openUrl(application, Website(link), fromApp = false, privacy = Privacy.Normal)
       val fromOpenPath = awaitNextStart()
       assertWithMessage("$mode $link open-path start").that(fromOpenPath).isNotNull()
 

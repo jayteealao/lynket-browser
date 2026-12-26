@@ -38,6 +38,7 @@ import arun.com.chromer.bubbles.webheads.WebHeadRows
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.TEXT_SHARE_INTENT
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
@@ -104,7 +105,7 @@ class WebHeadContextActivity : BaseActivity(), WebHeadContextActions {
       fromWebHeads = true,
       fromNewTab = false,
       fromAmp = row?.fromAmp ?: false,
-      incognito = row?.incognito ?: false,
+      privacy = Privacy.of(row?.incognito ?: false),
     )
     if (Preferences.get(this).webHeadsCloseOnOpen()) {
       requestClose(website)

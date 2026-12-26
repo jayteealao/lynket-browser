@@ -22,6 +22,7 @@ import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.Event
@@ -142,7 +143,7 @@ class SettingsViewModel @Inject constructor(
 
   /** Opens the native bubbles guide in a tab. */
   fun openBubblesGuide(activityContext: Context) {
-    tabsManager.openUrl(activityContext, Website(BUBBLES_GUIDE_URL), true, false, false, false, false)
+    tabsManager.openUrl(activityContext, Website(BUBBLES_GUIDE_URL), true, false, false, false, Privacy.Normal)
   }
 
   /** Reads the names of the provider, the secondary browser and the favourite share app. */

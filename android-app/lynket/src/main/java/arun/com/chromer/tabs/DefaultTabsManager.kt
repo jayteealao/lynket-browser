@@ -67,6 +67,7 @@ import arun.com.chromer.shared.Constants.EXTRA_KEY_LINK_SOURCE_APP
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.ui.TabsActivity
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.ui.browsing.showSecondaryBrowserError
@@ -112,7 +113,7 @@ constructor(
     fromWebHeads: Boolean,
     fromNewTab: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
     scope.launch(Dispatchers.IO) {
@@ -123,11 +124,15 @@ constructor(
         fromWebHeads,
         fromNewTab,
         fromAmp,
-        incognito,
+        privacy,
         linkSource,
       )
     }
   }
+
+  /** App-wide incognito (the tile) makes every link incognito, whatever the caller asked. */
+  private fun resolve(requested: Privacy): Privacy =
+    if (preferences.fullIncognitoMode()) Privacy.Incognito else requested
 
   private suspend fun openUrlInternal(
     context: Context,
@@ -136,7 +141,7 @@ constructor(
     fromWebHeads: Boolean = false,
     fromNewTab: Boolean = false,
     fromAmp: Boolean = false,
-    incognito: Boolean = false,
+    privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   ) {
     // Clear non browsing activities if it was external intent.
@@ -144,7 +149,8 @@ constructor(
       clearNonBrowsingActivities()
     }
     // App-wide incognito (the tile) makes every link incognito, on every path below.
-    val isIncognito = preferences.fullIncognitoMode() || incognito
+    val resolved = resolve(privacy)
+    val isIncognito = resolved.isIncognito
     // In web heads or native bubble mode the link opens in a bubble, unless a web head sent it.
     val mode = preferences.browsingMode()
     Timber.d("Open %s: mode=%s", website.url, mode)
@@ -155,7 +161,7 @@ constructor(
 
     // An open tab of this page in the same mode comes to the front; a tab of the other mode is
     // never reused for it.
-    if (findTaskAndExecuteAction(context, website, activityNames = null, incognito = isIncognito) { it.moveToFront() }) {
+    if (findTaskAndExecuteAction(context, website, activityNames = null, privacy = resolved) { it.moveToFront() }) {
       return
     }
 
@@ -169,7 +175,7 @@ constructor(
           smart = true,
           fromNewTab = fromNewTab,
           activityNames = null,
-          incognito = isIncognito,
+          privacy = resolved,
           linkSource = linkSource,
           fromWebHead = fromWebHeads,
         )
@@ -182,9 +188,7 @@ constructor(
           // task, which it removes when it finishes (finishAndRemoveTask), and the resolver would
           // go with it before it can open the page.
           addFlags(FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-          if (isIncognito) {
-            markIncognito()
-          }
+          putPrivacy(resolved)
           // The resolver opens the page later; it passes the app colour source on.
           if (linkSource.filtered.isNotEmpty()) {
             putExtra(EXTRA_KEY_LINK_SOURCE_APP, linkSource.filtered)
@@ -197,7 +201,7 @@ constructor(
 
     if (preferences.articleMode()) {
       // Launch article mode
-      openArticle(context, website, newTab = false, incognito = isIncognito, linkSource = linkSource)
+      openArticle(context, website, newTab = false, privacy = resolved, linkSource = linkSource)
       return
     }
     // If everything failed then launch normally in browsing activity.
@@ -207,7 +211,7 @@ constructor(
       smart = true,
       fromNewTab = fromNewTab,
       activityNames = null,
-      incognito = isIncognito,
+      privacy = resolved,
       linkSource = linkSource,
       fromWebHead = fromWebHeads,
     )
@@ -269,14 +273,14 @@ constructor(
   /**
    * Talks to activity manager and finds all active task. Then find a task that matches the input
    * criteria which is base url and optionally and preferred activity name the url belongs to.
-   * Upon finding the task, executes {@param foundAction}. When [incognito] is given, only a task
+   * Upon finding the task, executes {@param foundAction}. When [privacy] is given, only a task
    * whose incognito mark equals it matches.
    */
   private fun findTaskAndExecuteAction(
     context: Context,
     website: Website,
     activityNames: List<String>?,
-    incognito: Boolean? = null,
+    privacy: Privacy? = null,
     foundAction: (task: ActivityManager.AppTask) -> Unit
   ): Boolean {
     try {
@@ -300,7 +304,7 @@ constructor(
               // The mark is read from the category too, which a task restored after a reboot keeps,
               // and a page made incognito by the setting from an unmarked intent counts as marked.
               val taskIncognito = intent.isMarkedIncognito() || DocumentUtils.taskIdOf(info) in incognitoTasks
-              val modeMatches = incognito == null || taskIncognito == incognito
+              val modeMatches = privacy == null || taskIncognito == privacy.isIncognito
 
               if (taskComponentMatches && urlMatches && modeMatches) {
                 foundAction(task)
@@ -370,7 +374,7 @@ constructor(
         }
 
         if (proceed) {
-          openUrlInternal(activity, Website(url), fromApp = false, linkSource = linkSource)
+          openUrlInternal(activity, Website(url), fromApp = false, privacy = Privacy.Normal, linkSource = linkSource)
         }
         // The page engine starts after the link has opened, so its start does not compete with the
         // open of the bubble or the window. It starts once per process, so the check of the mode,
@@ -387,19 +391,19 @@ constructor(
     context: Context,
     website: Website,
     newTab: Boolean,
-    incognito: Boolean
-  ) = openArticle(context, website, newTab, incognito, LinkSource.NONE)
+    privacy: Privacy,
+  ) = openArticle(context, website, newTab, privacy, LinkSource.NONE)
 
   private fun openArticle(
     context: Context,
     website: Website,
     newTab: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
     // App-wide incognito makes an article incognito too, whoever opened it.
-    val isIncognito = preferences.fullIncognitoMode() || incognito
-    val reordered = findTaskAndExecuteAction(context, website, listOf(ArticleActivity::class.java.name), incognito = isIncognito) {
+    val resolved = resolve(privacy)
+    val reordered = findTaskAndExecuteAction(context, website, listOf(ArticleActivity::class.java.name), privacy = resolved) {
       it.moveToFront()
     }
     if (!reordered) {
@@ -412,10 +416,8 @@ constructor(
           addFlags(FLAG_ACTIVITY_NEW_DOCUMENT)
           addFlags(FLAG_ACTIVITY_MULTIPLE_TASK)
         }
-        if (isIncognito) {
-          markIncognito()
-        }
-        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, isIncognito))
+        putPrivacy(resolved)
+        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, resolved))
       }
       context.startActivity(intent)
     }
@@ -428,10 +430,10 @@ constructor(
     smart: Boolean,
     fromNewTab: Boolean,
     activityNames: List<String>?,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
-    openBrowsingTab(context, website, smart, fromNewTab, activityNames, incognito, linkSource, extras = null)
+    openBrowsingTab(context, website, smart, fromNewTab, activityNames, privacy, linkSource, extras = null)
   }
 
   /**
@@ -444,31 +446,29 @@ constructor(
     smart: Boolean,
     fromNewTab: Boolean,
     activityNames: List<String>?,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
     extras: Bundle? = null,
     fromWebHead: Boolean = false,
   ): Boolean {
-    val isIncognito = preferences.fullIncognitoMode() || incognito
+    val resolved = resolve(privacy)
     // Only a tab of the same mode is reused: an incognito link never brings a normal tab forward,
     // nor a normal link an incognito one.
-    val reordered = smart && findTaskAndExecuteAction(context, website, activityNames, incognito = isIncognito) { task ->
+    val reordered = smart && findTaskAndExecuteAction(context, website, activityNames, privacy = resolved) { task ->
       task.moveToFront()
     }
 
     if (!reordered) {
 
-      val browsingActivity = if (shouldUseWebView(incognito, fromWebHead)) {
+      val browsingActivity = if (shouldUseWebView(privacy.isIncognito, fromWebHead)) {
         Intent(context, WebViewActivity::class.java)
       } else {
         Intent(context, CustomTabActivity::class.java)
       }.apply {
         data = website.preferredUri()
         putExtra(EXTRA_KEY_WEBSITE, website)
-        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, isIncognito))
-        if (isIncognito) {
-          markIncognito()
-        }
+        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, resolved))
+        putPrivacy(resolved)
         extras?.let(::putExtras)
       }
 
@@ -513,7 +513,7 @@ constructor(
       smart = true,
       fromNewTab = false,
       activityNames = null,
-      incognito = incognito,
+      privacy = Privacy.of(incognito),
       linkSource = linkSource,
       extras = extras,
     )
@@ -609,7 +609,7 @@ constructor(
     }
 
     // One read of the site colour serves the bubble's colour and its page's bars.
-    val site = siteColour(website, isIncognito)
+    val site = siteColour(website, Privacy.of(isIncognito))
     val opened = openBubble(
       mode,
       website,
@@ -617,12 +617,12 @@ constructor(
       fromAmp,
       isIncognito,
       context,
-      color = customizedWebsiteColor(website, linkSource, isIncognito, site),
+      color = customizedWebsiteColor(website, linkSource, Privacy.of(isIncognito), site),
       siteColor = if (isIncognito) NO_COLOR else site,
     )
     if (!opened) {
       // The bubble could not show; the page opens in a tab instead of being lost.
-      openBrowsingTab(context, website, smart = true, fromNewTab = false, activityNames = null, incognito = isIncognito, linkSource = linkSource)
+      openBrowsingTab(context, website, smart = true, fromNewTab = false, activityNames = null, privacy = Privacy.of(isIncognito), linkSource = linkSource)
       return
     }
 
@@ -646,7 +646,7 @@ constructor(
             smart = true,
             fromNewTab = false,
             activityNames = null,
-            incognito = isIncognito,
+            privacy = Privacy.of(isIncognito),
             linkSource = linkSource,
             fromWebHead = true,
           )
@@ -656,14 +656,14 @@ constructor(
   }
 
   @TargetApi(Build.VERSION_CODES.LOLLIPOP)
-  override fun openNewTab(context: Context, url: String, incognito: Boolean) {
+  override fun openNewTab(context: Context, url: String, privacy: Privacy) {
     val newTabIntent = Intent(context, NewTabDialogActivity::class.java).apply {
       data = Uri.parse(url)
       addFlags(FLAG_ACTIVITY_NEW_TASK)
       addFlags(FLAG_ACTIVITY_NEW_DOCUMENT)
       addFlags(FLAG_ACTIVITY_MULTIPLE_TASK)
       // From an incognito page, or with full incognito on, what is typed there opens incognito.
-      if (preferences.fullIncognitoMode() || incognito) markIncognito()
+      putPrivacy(resolve(privacy))
     }
     context.startActivity(newTabIntent)
   }
@@ -720,14 +720,14 @@ constructor(
   /**
    * The toolbar colour from the person's settings; the app colour comes from [linkSource], the app
    * this link came from, so a link opened inside Lynket never takes an earlier link's app colour.
-   * An [incognito] link takes no site colour.
+   * An incognito link takes no site colour.
    */
   @ColorInt
   private fun customizedWebsiteColor(
     website: Website,
     linkSource: LinkSource,
-    incognito: Boolean,
-    @ColorInt siteColour: Int = siteColour(website, incognito),
+    privacy: Privacy,
+    @ColorInt siteColour: Int = siteColour(website, privacy),
   ): Int {
     if (preferences.isColoredToolbar()) {
       if (preferences.dynamicToolbar()) {
@@ -753,11 +753,11 @@ constructor(
 
   /**
    * The site's own colour when the person's toolbar colour follows the site, else none. An
-   * [incognito] link has none: its colour is neither looked up nor stored.
+   * incognito link has none: its colour is neither looked up nor stored.
    */
   @ColorInt
-  private fun siteColour(website: Website, incognito: Boolean): Int {
-    if (incognito) return NO_COLOR
+  private fun siteColour(website: Website, privacy: Privacy): Int {
+    if (privacy.isIncognito) return NO_COLOR
     if (!preferences.isColoredToolbar() || !preferences.dynamicToolbar() || !preferences.dynamicToolbarOnWeb()) return NO_COLOR
     return if (website.themeColor() != NO_COLOR) {
       website.themeColor()
@@ -767,7 +767,7 @@ constructor(
   }
 
   private suspend fun doIncognitoAction(activity: Activity, url: String, linkSource: LinkSource) {
-    openUrlInternal(activity, Website(url), fromApp = false, incognito = true, linkSource = linkSource)
+    openUrlInternal(activity, Website(url), fromApp = false, privacy = Privacy.Incognito, linkSource = linkSource)
     if (BuildConfig.DEBUG) {
       Handler(Looper.getMainLooper()).post {
         Toast.makeText(activity, "Incognito", Toast.LENGTH_SHORT).show()

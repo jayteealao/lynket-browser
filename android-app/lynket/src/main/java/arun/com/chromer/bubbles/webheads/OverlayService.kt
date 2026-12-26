@@ -39,8 +39,8 @@ import arun.com.chromer.shared.base.service.BaseService
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.privacy
 import arun.com.chromer.util.Utils
-import javax.inject.Inject
 import timber.log.Timber
+import javax.inject.Inject
 
 /**
  * A foreground service that draws over other apps. It owns the lifecycle, saved state and view

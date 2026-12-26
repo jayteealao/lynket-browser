@@ -78,13 +78,13 @@ import arun.com.chromer.shared.Constants.ACTION_STOP_WEBHEAD_SERVICE
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_AMP
 import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.privacy
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -101,6 +101,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import javax.inject.Inject
 
 /**
  * Floating web heads. Each head and the trash is a small overlay window with Compose content;
@@ -338,7 +339,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
       Website(url),
       smart = true,
       fromNewTab = false,
-      incognito = intent.privacy().isIncognito,
+      privacy = intent.privacy(),
     )
   }
 
@@ -455,7 +456,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   override fun onHeadClick(head: WebHeadState) {
     lastOpenedHeadUrl = head.url
-    tabsManager.openUrl(this, head.website, true, true, false, head.fromAmp, head.incognito)
+    tabsManager.openUrl(this, head.website, true, true, false, head.fromAmp, Privacy.of(head.incognito))
     if (Preferences.get(this).webHeadsCloseOnOpen()) {
       controller?.destroy(head, receiveCallback = true)
     }

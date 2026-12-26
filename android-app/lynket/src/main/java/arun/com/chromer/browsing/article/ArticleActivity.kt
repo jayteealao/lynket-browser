@@ -83,7 +83,7 @@ class ArticleActivity : BrowsingActivity() {
 
   /** Where a link in the article text goes: a web link opens in the reader's mode, a mail link in the mail app. */
   internal val readerLinks: UriHandler by lazy {
-    ReaderLinkHandler(AndroidUriHandler(this)) { tabsManager.openUrl(this, Website(it), incognito = incognito) }
+    ReaderLinkHandler(AndroidUriHandler(this)) { tabsManager.openUrl(this, Website(it), privacy = privacy) }
   }
 
   /** The website colour BrowsingActivity reports; it becomes the accent under the legacy rule. */
@@ -186,7 +186,7 @@ class ArticleActivity : BrowsingActivity() {
       smart = true,
       fromNewTab = false,
       activityNames = TabsManager.FULL_BROWSING_ACTIVITIES,
-      incognito = incognito,
+      privacy = privacy,
     )
     finish()
   }
@@ -205,7 +205,7 @@ class ArticleActivity : BrowsingActivity() {
   /** A keyword chip searches the keyword with the selected search provider (release 2.1.3), in the reader's mode. */
   internal fun searchKeyword(keyword: String) {
     lifecycleScope.launch {
-      tabsManager.openUrl(this@ArticleActivity, Website(viewModel.searchUrl(keyword)), incognito = incognito)
+      tabsManager.openUrl(this@ArticleActivity, Website(viewModel.searchUrl(keyword)), privacy = privacy)
     }
   }
 

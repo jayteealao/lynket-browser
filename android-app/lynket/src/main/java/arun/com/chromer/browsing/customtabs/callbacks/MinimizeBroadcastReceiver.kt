@@ -28,8 +28,8 @@ import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.privacy
 import dagger.hilt.android.AndroidEntryPoint
-import javax.inject.Inject
 import timber.log.Timber
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MinimizeBroadcastReceiver : BroadcastReceiver() {

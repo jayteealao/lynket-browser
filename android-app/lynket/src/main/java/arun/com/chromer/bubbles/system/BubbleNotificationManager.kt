@@ -20,6 +20,8 @@
 
 package arun.com.chromer.bubbles.system
 
+import arun.com.chromer.shared.Privacy
+import arun.com.chromer.tabs.markIncognito
 import android.app.*
 import android.app.NotificationManager.IMPORTANCE_HIGH
 import android.content.Context
@@ -48,17 +50,15 @@ import arun.com.chromer.bubbles.bubbleConversationId
 import arun.com.chromer.bubbles.bubbleNotificationId
 import arun.com.chromer.bubbles.conversationIdOfNotification
 import arun.com.chromer.shared.Constants
-import arun.com.chromer.shared.Privacy
-import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.image.WebsiteIconLoader
 import dev.arunkumar.android.common.dpToPx
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import javax.inject.Inject
+import javax.inject.Singleton
 
 internal const val BUBBLE_NOTIFICATION_CHANNEL_ID = "BUBBLE_NOTIFICATION_CHANNEL_ID"
 internal const val BUBBLE_NOTIFICATION_GROUP = "bubbles"

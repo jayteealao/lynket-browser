@@ -20,10 +20,10 @@ import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
 import arun.com.chromer.search.suggestion.items.SuggestionType
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.privacy
 import dagger.hilt.android.lifecycle.HiltViewModel
-import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import javax.inject.Inject
 
 /**
  * The New tab dialog: the typed text (kept across recreation), suggestions for it as the home
@@ -56,7 +57,7 @@ class NewTabViewModel @Inject constructor(
     field = savedState.getMutableStateFlow(QUERY, "")
 
   /** Whether this New tab came from an incognito page (the mark of its launch intent). */
-  private val incognito: Boolean = savedState.privacy().isIncognito
+  private val privacy: Privacy = savedState.privacy()
 
   val suggestions: StateFlow<Suggestions> = query
     .debounce(SUGGESTIONS_DEBOUNCE_MS)
@@ -67,7 +68,7 @@ class NewTabViewModel @Inject constructor(
         with(suggestionsEngine) {
           flowOf(text)
             // Typed text from an incognito page never goes to the web for suggestions.
-            .suggestionsTransformer(webSuggestions = !incognito)
+            .suggestionsTransformer(webSuggestions = !privacy.isIncognito)
             .distinctSuggestionsPublish()
             .runningFold(Suggestions(query = text)) { acc, (type, items) ->
               when (type) {
@@ -99,7 +100,7 @@ class NewTabViewModel @Inject constructor(
       val url = runCatching { searchProviders.selectedProvider.first() }
         .getOrDefault(SearchProviders.GOOGLE_SEARCH_PROVIDER)
         .getSearchUrl(text.trim())
-      tabsManager.openUrl(context, Website(url), fromApp = true, fromWebHeads = false, fromNewTab = true, incognito = incognito)
+      tabsManager.openUrl(context, Website(url), fromApp = true, fromWebHeads = false, fromNewTab = true, privacy = privacy)
       onOpened()
     }
   }

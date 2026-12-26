@@ -47,6 +47,7 @@ import arun.com.chromer.MainActivity
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.data.preferences.BrowsingMode
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.events.Event
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
@@ -121,7 +122,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
 
     val homeActivity = Robolectric.buildActivity(MainActivity::class.java).create().get()
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
     assert(homeActivity.isFinishing)
   }
 
@@ -134,7 +135,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
 
     assertWebHeadServiceLaunched(shadowApp)
 
-    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = true)
+    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = true, privacy = Privacy.Normal)
     assert(shadowApp.nextStartedService == null)
   }
 
@@ -144,7 +145,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.ampMode(true)
 
     val shadowApp = shadowOf(application)
-    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = false)
+    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = false, privacy = Privacy.Normal)
     assert(
       awaitNextStartedActivity(shadowApp).component == Intent(
         application,
@@ -207,7 +208,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
 
   @Test
   fun aNormalTabOnAColourMissFetchesThePageAndStoresItsColour() = siteColourMiss {
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
     awaitNextStartedActivity(shadowOf(application))
 
     val deadline = System.currentTimeMillis() + 5_000
@@ -221,10 +222,10 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
 
   @Test
   fun anIncognitoTabOnAColourMissFetchesNothingAndStoresNothing() = siteColourMiss {
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
     awaitNextStartedActivity(shadowOf(application))
     preferences.fullIncognitoMode(true)
-    tabs.openUrl(application, Website("https://other.example/"), fromApp = false)
+    tabs.openUrl(application, Website("https://other.example/"), fromApp = false, privacy = Privacy.Normal)
     awaitNextStartedActivity(shadowOf(application))
     Thread.sleep(500)
 
@@ -237,7 +238,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   fun aNormalTabTakesTheStoredSiteColour() {
     siteColourStored()
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(STORED_SITE_COLOUR)
   }
@@ -246,7 +247,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   fun anIncognitoTabLooksUpNoSiteColour() {
     siteColourStored()
 
-    tabs.openUrl(application, Website(url).apply { themeColor = "#0B6E4F" }, fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url).apply { themeColor = "#0B6E4F" }, fromApp = false, privacy = Privacy.Incognito)
 
     assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(preferences.toolbarColor())
   }
@@ -256,7 +257,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     siteColourStored()
     preferences.articleMode(true)
 
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
 
     val started = awaitNextStartedActivity(shadowOf(application))
     assertThat(started.component?.className).isEqualTo(ArticleActivity::class.java.name)
@@ -268,7 +269,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     siteColourStored()
     preferences.fullIncognitoMode(true)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(preferences.toolbarColor())
   }
@@ -284,6 +285,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
       Website(url),
       fromApp = false,
       linkSource = LinkSource(nonFiltered = "com.example.chat", filtered = "com.example.chat"),
+      privacy = Privacy.Normal,
     )
     val started = awaitNextStartedActivity(shadowApp)
     assert(started.component == Intent(application, AmpResolverActivity::class.java).component)
@@ -304,7 +306,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     webHeadsWithAggressiveLoading(webView = true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     val service = awaitNextStartedService(shadowApp)
     assertThat(service.component?.className).isEqualTo(WebHeadService::class.java.name)
@@ -323,7 +325,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.articleMode(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     awaitNextStartedService(shadowApp)
     verify(exactly = 1) { articleLoading.prepare(url) }
@@ -335,10 +337,10 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.articleMode(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
     awaitNextStartedService(shadowApp)
     preferences.fullIncognitoMode(true)
-    tabs.openUrl(application, Website("https://other.example/"), fromApp = false)
+    tabs.openUrl(application, Website("https://other.example/"), fromApp = false, privacy = Privacy.Normal)
     awaitNextStartedService(shadowApp)
 
     verify(exactly = 0) { articleLoading.prepare(any()) }
@@ -352,7 +354,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     try {
       val shadowApp = shadowOf(application)
 
-      tabs.openUrl(application, Website(url), fromApp = false)
+      tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
       assertThat(awaitNextStartedService(shadowApp).component?.className).isEqualTo(WebHeadService::class.java.name)
       val tab = awaitNextStartedActivity(shadowApp)
@@ -385,7 +387,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.browsingMode(BrowsingMode.WebHeads)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = true, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = true, privacy = Privacy.Incognito)
 
     val tab = awaitNextStartedActivity(shadowApp)
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
@@ -398,7 +400,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.fullIncognitoMode(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     assertThat(awaitNextStartedService(shadowApp).component?.className).isEqualTo(WebHeadService::class.java.name)
     val tab = awaitNextStartedActivity(shadowApp)
@@ -415,7 +417,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     ShadowSettings.setCanDrawOverlays(false)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
 
     val tab = awaitNextStartedActivity(shadowApp)
     assertThat(tab.component?.className).isEqualTo(CustomTabActivity::class.java.name)
@@ -444,7 +446,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.aggressiveLoading(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     awaitBubbleNotification()
     assertThat(shadowApp.nextStartedService).isNull()
@@ -528,7 +530,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.useWebView(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     val tab = awaitNextStartedActivity(shadowApp)
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
@@ -631,7 +633,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = false, linkSource = LinkSource.NONE)
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, privacy = Privacy.Normal, linkSource = LinkSource.NONE)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(open).hasMovedToFront()).isTrue()
@@ -657,7 +659,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = true, linkSource = LinkSource.NONE)
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, privacy = Privacy.Incognito, linkSource = LinkSource.NONE)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(normal).hasMovedToFront()).isFalse()
@@ -674,7 +676,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = false, linkSource = LinkSource.NONE)
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, privacy = Privacy.Normal, linkSource = LinkSource.NONE)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(incognitoTab).hasMovedToFront()).isFalse()
@@ -691,7 +693,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, incognito = true, linkSource = LinkSource.NONE)
+    openFoundAmpPage(application, tabs, Website(url).apply { ampUrl = amp }, privacy = Privacy.Incognito, linkSource = LinkSource.NONE)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(incognitoTab).hasMovedToFront()).isTrue()
@@ -711,7 +713,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.articleMode(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     val started = awaitNextStartedActivity(shadowApp)
     assertThat(started.component?.className).isEqualTo(ArticleActivity::class.java.name)
@@ -724,7 +726,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.ampMode(true)
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     val started = awaitNextStartedActivity(shadowApp)
     assertThat(started.component?.className).isEqualTo(AmpResolverActivity::class.java.name)
@@ -737,7 +739,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val shadowApp = shadowOf(application)
     shadowApp.clearNextStartedActivities()
 
-    tabs.openArticle(application, Website(url))
+    tabs.openArticle(application, Website(url), privacy = Privacy.Normal)
 
     val started = shadowApp.nextStartedActivity
     assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
@@ -765,7 +767,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (normal) = appTasks(Triple(31, url, CustomTabActivity::class.java))
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
 
     val started = startedWithin(shadowApp)
     assertThat(started?.dataString).isEqualTo(url)
@@ -780,7 +782,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (incognitoTab) = appTasks(Triple(31, url, CustomTabActivity::class.java), incognito = setOf(31))
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     val started = startedWithin(shadowApp)
     assertThat(started?.dataString).isEqualTo(url)
@@ -794,13 +796,13 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (restoredTab) = appTasks(Triple(31, url, CustomTabActivity::class.java), restored = setOf(31))
     val shadowApp = shadowOf(application)
 
-    tabs.openUrl(application, Website(url), fromApp = false)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
     val normalOpen = startedWithin(shadowApp)
     assertThat(normalOpen?.dataString).isEqualTo(url)
     assertThat(normalOpen?.isMarkedIncognito()).isFalse()
     assertThat(shadowOf(restoredTab).hasMovedToFront()).isFalse()
 
-    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Incognito)
     assertThat(startedWithin(shadowApp)).isNull()
     assertThat(shadowOf(restoredTab).hasMovedToFront()).isTrue()
   }
@@ -811,7 +813,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (normal) = appTasks(Triple(41, url, ArticleActivity::class.java))
     val shadowApp = shadowOf(application)
 
-    tabs.openArticle(application, Website(url), incognito = true)
+    tabs.openArticle(application, Website(url), privacy = Privacy.Incognito)
 
     val started = shadowApp.nextStartedActivity
     assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
@@ -826,7 +828,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (incognitoTab) = appTasks(Triple(41, url, ArticleActivity::class.java), incognito = setOf(41))
     val shadowApp = shadowOf(application)
 
-    tabs.openArticle(application, Website(url))
+    tabs.openArticle(application, Website(url), privacy = Privacy.Normal)
 
     val started = shadowApp.nextStartedActivity
     assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
@@ -840,11 +842,11 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val (restoredTab) = appTasks(Triple(41, url, ArticleActivity::class.java), restored = setOf(41))
     val shadowApp = shadowOf(application)
 
-    tabs.openArticle(application, Website(url))
+    tabs.openArticle(application, Website(url), privacy = Privacy.Normal)
     assertThat(shadowApp.nextStartedActivity?.isMarkedIncognito()).isFalse()
     assertThat(shadowOf(restoredTab).hasMovedToFront()).isFalse()
 
-    tabs.openArticle(application, Website(url), incognito = true)
+    tabs.openArticle(application, Website(url), privacy = Privacy.Incognito)
     assertThat(shadowApp.nextStartedActivity).isNull()
     assertThat(shadowOf(restoredTab).hasMovedToFront()).isTrue()
   }
@@ -902,7 +904,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   }
 
   private fun assertWebHeadServiceLaunched(shadowApp: ShadowApplication) {
-    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = false)
+    tabs.openUrl(application, Website(url), fromApp = false, fromWebHeads = false, privacy = Privacy.Normal)
     assert(
       shadowApp.peekNextStartedService().component == Intent(
         application,

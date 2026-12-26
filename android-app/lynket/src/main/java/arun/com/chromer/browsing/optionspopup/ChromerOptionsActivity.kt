@@ -22,11 +22,12 @@ import arun.com.chromer.browsing.openwith.OpenIntentWithActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.history.HistoryActivity
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_ARTICLE
-import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.shortcuts.HomeScreenShortcutCreatorActivity
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.privacy
 import arun.com.chromer.ui.browsing.OptionItem
 import arun.com.chromer.ui.browsing.OptionsSheet
 import arun.com.chromer.ui.browsing.optionItems
@@ -48,8 +49,8 @@ class ChromerOptionsActivity : BaseActivity() {
   lateinit var tabsManager: TabsManager
 
   /** Whether the page these options belong to is incognito: what they open keeps its mode. */
-  private val incognito: Boolean
-    get() = intent.isMarkedIncognito()
+  private val privacy: Privacy
+    get() = intent.privacy()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -71,7 +72,7 @@ class ChromerOptionsActivity : BaseActivity() {
           .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       )
       OptionItem.Tabs -> tabsManager.showTabsActivity()
-      OptionItem.NewTab -> tabsManager.openNewTab(this, "", incognito)
+      OptionItem.NewTab -> tabsManager.openNewTab(this, "", privacy)
       OptionItem.History -> startActivity(Intent(this, HistoryActivity::class.java))
       OptionItem.AddToHomeScreen -> url?.let {
         startActivity(Intent(this, HomeScreenShortcutCreatorActivity::class.java).setData(Uri.parse(it)))
@@ -84,7 +85,7 @@ class ChromerOptionsActivity : BaseActivity() {
         )
       }
       OptionItem.ArticleView -> url?.let {
-        tabsManager.openArticle(this, Website(it), incognito = incognito)
+        tabsManager.openArticle(this, Website(it), privacy = privacy)
       }
     }
     finish()
