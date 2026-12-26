@@ -32,7 +32,8 @@
 #
 # Usage: maestro/web-view/web-view-check.sh <emulator-serial> <evidence-dir> <mode>
 #        (from android-app/; emulators only, never emulator-5554)
-set -euo pipefail
+# No -e: a pipeline cut short by head or awk must not end the run; each step checks its result.
+set -uo pipefail
 
 USAGE="usage: web-view-check.sh <emulator-serial> <evidence-dir> <probe|profiles|killed|no-profiles|storage|links|abilities>"
 if [ "$#" -ne 3 ]; then echo "$USAGE" >&2; exit 2; fi
@@ -99,7 +100,7 @@ title() { id_text webview-title; }
 # The fixture pages write their state into the page as well as the title: the bar may show the
 # title of the page's details instead. Prints the first text on screen that starts with $1.
 page_text() {
-  ui | tr '>' '\n' | sed -nE 's/.* text="([^"]*)".*/\1/p' | awk -v p="$1" 'index($0, p) == 1 { print; exit }'
+  ui | tr '>' '\n' | sed -nE 's/.* text="([^"]*)".*/\1/p' | awk -v p="$1" '!found && index($0, p) == 1 { print; found = 1 }' || true
 }
 # Waits up to $2 s (20) for a page state that starts with $1; prints the last state seen ($3, the
 # state's first word, picks what counts as a state: "storage " by default).
