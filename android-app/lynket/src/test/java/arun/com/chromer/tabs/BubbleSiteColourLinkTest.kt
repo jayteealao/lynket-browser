@@ -83,7 +83,7 @@ class BubbleSiteColourLinkTest : LynketRobolectricSuite() {
     every { bubbleGate.refusal(any()) } returns null
     settings.browsingMode(BrowsingMode.NativeBubbles)
 
-    tabs.openWebHeads(application, website, incognito = incognito)
+    tabs.openWebHeads(application, website, privacy = Privacy.of(incognito))
 
     var posted: Notification? = null
     repeat(500) {

@@ -229,7 +229,7 @@ class ModernHomeViewModel @Inject constructor(
         incognito = false,
         noProvider = !hasCustomTabProvider(),
       )
-      isIncognito && tabsManager.shouldUseWebView(incognito = true) -> webViewProviderInfo(incognito = true)
+      isIncognito && tabsManager.shouldUseWebView(Privacy.Incognito) -> webViewProviderInfo(incognito = true)
       else -> CustomTabProviderInfo(
         iconUri = ApplicationIcon.createUri(customTabPackage),
         providerDescription = StringResource(

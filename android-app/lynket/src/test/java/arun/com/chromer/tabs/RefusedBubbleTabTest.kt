@@ -26,6 +26,7 @@ import arun.com.chromer.bubbles.system.BubbleRefusedActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.data.preferences.BrowsingMode
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -65,7 +66,7 @@ class RefusedBubbleTabTest : LynketRobolectricSuite() {
     for (refusal in listOf(BubbleRefusal.NOTIFICATIONS_OFF, BubbleRefusal.BUBBLES_OFF)) {
       every { bubbleGate.refusal(bubbleConversationId(url)) } returns refusal
 
-      tabsManager.openWebHeads(application, Website(url))
+      tabsManager.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
       val started = shadowOf(application).nextStartedActivity
       assertThat(started.component?.className).isEqualTo(WebViewActivity::class.java.name)
@@ -80,7 +81,7 @@ class RefusedBubbleTabTest : LynketRobolectricSuite() {
     settings.browsingMode(BrowsingMode.NativeBubbles)
     every { bubbleGate.refusal(any()) } returns null
 
-    tabsManager.openWebHeads(application, Website(url))
+    tabsManager.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
     assertThat(shadowOf(application).nextStartedActivity).isNull()
     awaitNotification()
@@ -90,7 +91,7 @@ class RefusedBubbleTabTest : LynketRobolectricSuite() {
   fun webHeadsModeDoesNotAsk() {
     settings.browsingMode(BrowsingMode.WebHeads)
 
-    tabsManager.openWebHeads(application, Website(url))
+    tabsManager.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
     verify(exactly = 0) { bubbleGate.refusal(any()) }
   }
@@ -105,7 +106,7 @@ class RefusedBubbleTabTest : LynketRobolectricSuite() {
     )
     shadowOf(application.getSystemService(ActivityManager::class.java)).setAppTasks(listOf(task))
 
-    tabsManager.openRefusedBubble(application, Website(url), BubbleRefusal.BUBBLES_OFF)
+    tabsManager.openRefusedBubble(application, Website(url), BubbleRefusal.BUBBLES_OFF, privacy = Privacy.Normal)
 
     val message = shadowOf(application).nextStartedActivity
     assertThat(message.component?.className).isEqualTo(BubbleRefusedActivity::class.java.name)

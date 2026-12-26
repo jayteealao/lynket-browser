@@ -37,6 +37,7 @@ import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import com.google.common.truth.Truth.assertThat
 import io.mockk.Runs
@@ -202,7 +203,7 @@ class NativeBubblePostingTest {
     incognito: Boolean = false,
     color: Int = 0,
     siteColor: Int = Constants.NO_COLOR,
-  ) = openBubble(Website(url), false, false, incognito, null, color, siteColor)
+  ) = openBubble(Website(url), false, false, Privacy.of(incognito), null, color, siteColor)
 
   private fun listed() = registry.list(BrowsingMode.NativeBubbles)
 
@@ -272,7 +273,7 @@ class NativeBubblePostingTest {
 
     assertThat(posts.map { it.at }).containsExactly(300L)
     verify(exactly = 1) { notifications.cancel(URL, false) }
-    verify(exactly = 1) { tabsManager.openRefusedBubble(application, any(), BubbleRefusal.NOT_SHOWN, false, LinkSource.NONE) }
+    verify(exactly = 1) { tabsManager.openRefusedBubble(application, any(), BubbleRefusal.NOT_SHOWN, Privacy.Normal, LinkSource.NONE) }
     // The flag is read for up to 1.5 s after the post before the page goes to a tab.
     assertThat(refusedAt).isEqualTo(300L + 1_500L)
   }
@@ -449,7 +450,7 @@ class NativeBubblePostingTest {
     bubble.open(URL)
     advanceUntilIdle()
 
-    verify(exactly = 1) { tabsManager.openRefusedBubble(application, any(), BubbleRefusal.NOT_SHOWN, false, LinkSource.NONE) }
+    verify(exactly = 1) { tabsManager.openRefusedBubble(application, any(), BubbleRefusal.NOT_SHOWN, Privacy.Normal, LinkSource.NONE) }
     assertThat(listedAtRefusal).isEmpty()
     assertThat(listed()).isEmpty()
     assertThat(registry.isClosedOnPurpose(keyOf(URL))).isFalse()

@@ -252,7 +252,7 @@ class MenuDelegate @Inject constructor(
       R.id.bottom_bar_minimize_tab -> tabsManager.minimizeTabByUrl(
         currentUrl,
         activity::class.java.name,
-        incognito
+        Privacy.of(incognito),
       )
       R.id.bottom_bar_article_view -> tabsManager.openArticle(
         activity,

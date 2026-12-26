@@ -118,7 +118,7 @@ class BottomBarReceiver : BroadcastReceiver() {
     Command(context, orgUrl) {
 
     override fun onPerform() {
-      tabsManager.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito)
+      tabsManager.minimizeTabByUrl(url, CustomTabActivity::class.java.name, Privacy.of(incognito))
     }
   }
 

@@ -28,6 +28,7 @@ import arun.com.chromer.bubbles.system.NativeFloatingBubble
 import arun.com.chromer.bubbles.system.bubbleIdsOf
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -67,7 +68,7 @@ class NativeBubbleTest : LynketRobolectricSuite() {
   fun a_refused_bubble_posts_nothing_and_shows_no_toast() {
     every { bubbleGate.refusal(bubbleConversationId(url)) } returns BubbleRefusal.NOTIFICATIONS_OFF
 
-    val opened = nativeFloatingBubble.openBubble(Website(url), false, false, false, application)
+    val opened = nativeFloatingBubble.openBubble(Website(url), false, false, Privacy.Normal, application)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(opened).isFalse()
@@ -92,7 +93,7 @@ class NativeBubbleTest : LynketRobolectricSuite() {
     every { bubbleGate.refusal(any()) } returns null
 
     // Robolectric never sets the bubble flag, as Android does when it does not show the bubble.
-    assertThat(nativeFloatingBubble.openBubble(Website(url), false, false, false, application)).isTrue()
+    assertThat(nativeFloatingBubble.openBubble(Website(url), false, false, Privacy.Normal, application)).isTrue()
 
     val tab = awaitStartedActivity()
     assertThat(tab.dataString).isEqualTo(url)
@@ -104,7 +105,7 @@ class NativeBubbleTest : LynketRobolectricSuite() {
   fun a_bubble_android_shows_stays() {
     every { bubbleGate.refusal(any()) } returns null
 
-    nativeFloatingBubble.openBubble(Website(url), false, false, false, application)
+    nativeFloatingBubble.openBubble(Website(url), false, false, Privacy.Normal, application)
     awaitCondition("the bubble notification") { bubbleNotification() != null }
     bubbleNotification()!!.flags = bubbleNotification()!!.flags or Notification.FLAG_BUBBLE
 

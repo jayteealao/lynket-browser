@@ -9,6 +9,7 @@ import arun.com.chromer.bubbles.BubbleRegistry
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
@@ -82,7 +83,7 @@ class NativeBubbleIncognitoReadTest {
 
   @Test
   fun an_incognito_bubble_reads_nothing_about_its_site() {
-    val opened = bubble().openBubble(Website(url), false, false, true, null, 0)
+    val opened = bubble().openBubble(Website(url), false, false, Privacy.Incognito, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
     assertThat(opened).isTrue()
@@ -92,7 +93,7 @@ class NativeBubbleIncognitoReadTest {
 
   @Test
   fun a_normal_bubble_keeps_the_read_that_saves() {
-    val opened = bubble().openBubble(Website(url), false, false, false, null, 0)
+    val opened = bubble().openBubble(Website(url), false, false, Privacy.Normal, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
     assertThat(opened).isTrue()
@@ -102,7 +103,7 @@ class NativeBubbleIncognitoReadTest {
 
   @Test
   fun an_incognito_bubble_never_loads_the_site_icon() {
-    bubble().openBubble(Website(url), false, false, true, null, 0)
+    bubble().openBubble(Website(url), false, false, Privacy.Incognito, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
     // One post, with the Lynket icon: nothing an incognito bubble shows comes from the site.
@@ -113,7 +114,7 @@ class NativeBubbleIncognitoReadTest {
 
   @Test
   fun a_normal_bubble_still_loads_the_site_icon() {
-    bubble().openBubble(Website(url), false, false, false, null, 0)
+    bubble().openBubble(Website(url), false, false, Privacy.Normal, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
     coVerify { icons.getBubbleIconAndColor(any()) }
@@ -121,7 +122,7 @@ class NativeBubbleIncognitoReadTest {
 
   @Test
   fun the_list_entry_of_an_incognito_bubble_prints_no_address() {
-    bubble().openBubble(Website(url), false, false, true, null, 0)
+    bubble().openBubble(Website(url), false, false, Privacy.Incognito, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
     val entry = registry.list(BrowsingMode.NativeBubbles).single()

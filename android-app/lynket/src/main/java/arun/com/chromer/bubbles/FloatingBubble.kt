@@ -24,6 +24,7 @@ import android.content.Context
 import androidx.annotation.ColorInt
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 
 /** Shows a link as a floating bubble; returns false when it could not, so the caller opens a tab. */
 interface FloatingBubble {
@@ -37,7 +38,7 @@ interface FloatingBubble {
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     context: Context? = null,
     @ColorInt
     color: Int = Constants.NO_COLOR,

@@ -168,7 +168,7 @@ interface TabsManager {
    *
    * After that, an attempt to open web heads is made if it is enabled.
    */
-  fun minimizeTabByUrl(url: String, fromClass: String, incognito: Boolean = false)
+  fun minimizeTabByUrl(url: String, fromClass: String, privacy: Privacy)
 
   /**
    * Processes incoming intent from preferably external apps (could be us too) and then figures out
@@ -187,7 +187,7 @@ interface TabsManager {
     website: Website,
     fromMinimize: Boolean = false,
     fromAmp: Boolean = false,
-    incognito: Boolean = false
+    privacy: Privacy,
   )
 
   /**
@@ -199,7 +199,7 @@ interface TabsManager {
     context: Context,
     website: Website,
     refusal: BubbleRefusal,
-    incognito: Boolean = false,
+    privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   )
 
@@ -212,7 +212,7 @@ interface TabsManager {
   fun openOverlayRefused(
     context: Context,
     website: Website,
-    incognito: Boolean = false,
+    privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   )
 
@@ -256,5 +256,5 @@ interface TabsManager {
    * keeps the web view whatever the browser can do, as web heads keep their web view; that case is
    * decided inside the tabs manager, not by this method.
    */
-  fun shouldUseWebView(incognito: Boolean): Boolean
+  fun shouldUseWebView(privacy: Privacy): Boolean
 }

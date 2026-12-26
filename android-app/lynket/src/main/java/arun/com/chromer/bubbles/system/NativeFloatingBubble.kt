@@ -37,6 +37,7 @@ import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.di.hilt.IoDispatcher
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import dagger.Lazy
 import kotlin.coroutines.cancellation.CancellationException
@@ -114,11 +115,13 @@ constructor(
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     context: Context?,
     color: Int,
     siteColor: Int
   ): Boolean {
+    // The registry and the notifications key a bubble by its mode as a Boolean.
+    val incognito = privacy.isIncognito
     val refusal = bubbleGate.refusal(bubbleConversationId(website.url, incognito))
     if (refusal != null) {
       Timber.w("Bubble refused (%s); opening %s in a tab", refusal, website.url)
@@ -163,7 +166,7 @@ constructor(
       Timber.w("Android did not show %s as a bubble; opening it in a tab", url)
       bubbleRegistry.remove(key)
       bubbleNotificationManager.cancel(url, initial.incognito)
-      tabsManager.get().openRefusedBubble(application, initial.website, BubbleRefusal.NOT_SHOWN, initial.incognito)
+      tabsManager.get().openRefusedBubble(application, initial.website, BubbleRefusal.NOT_SHOWN, Privacy.of(initial.incognito))
       return@coroutineScope
     }
 

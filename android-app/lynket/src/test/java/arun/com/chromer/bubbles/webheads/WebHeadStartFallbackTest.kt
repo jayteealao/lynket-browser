@@ -15,6 +15,7 @@ import android.os.Looper
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.R
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.data.preferences.BrowsingMode
 import com.google.common.truth.Truth.assertThat
@@ -52,7 +53,7 @@ class WebHeadStartFallbackTest : LynketRobolectricSuite() {
   @Test
   fun web_heads_start_the_service_normally() {
     webHeadsOn()
-    tabs.openWebHeads(application, Website("https://a.example"))
+    tabs.openWebHeads(application, Website("https://a.example"), privacy = Privacy.Normal)
 
     val started = shadowOf(application).nextStartedService
     assertThat(started?.component?.className).isEqualTo(WebHeadService::class.java.name)
@@ -63,7 +64,7 @@ class WebHeadStartFallbackTest : LynketRobolectricSuite() {
   fun app_wide_incognito_opens_the_bubble_as_incognito() {
     webHeadsOn()
     preferences.fullIncognitoMode(true)
-    tabs.openWebHeads(application, Website("https://a.example"))
+    tabs.openWebHeads(application, Website("https://a.example"), privacy = Privacy.Normal)
 
     val started = shadowOf(application).nextStartedService
     assertThat(started?.getBooleanExtra(EXTRA_KEY_INCOGNITO, false)).isTrue()
@@ -75,7 +76,7 @@ class WebHeadStartFallbackTest : LynketRobolectricSuite() {
     faultFile.parentFile!!.mkdirs()
     faultFile.createNewFile()
 
-    tabs.openWebHeads(application, Website("https://a.example"))
+    tabs.openWebHeads(application, Website("https://a.example"), privacy = Privacy.Normal)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(application).nextStartedService).isNull()
@@ -93,7 +94,7 @@ class WebHeadStartFallbackTest : LynketRobolectricSuite() {
     faultFile.parentFile!!.mkdirs()
     faultFile.createNewFile()
 
-    tabs.openWebHeads(application, Website("https://a.example"))
+    tabs.openWebHeads(application, Website("https://a.example"), privacy = Privacy.Normal)
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(shadowOf(application).nextStartedService).isNull()

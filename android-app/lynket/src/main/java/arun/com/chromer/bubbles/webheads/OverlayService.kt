@@ -164,7 +164,7 @@ abstract class OverlayService : BaseService() {
   private fun checkForOverlayPermission(intent: Intent?): Boolean {
     if (Utils.isOverlayGranted(this)) return true
     intent?.dataString?.let { url ->
-      tabsManager.openOverlayRefused(this, Website(url), intent.privacy().isIncognito)
+      tabsManager.openOverlayRefused(this, Website(url), intent.privacy())
     }
     Timber.d("Overlay permission is off; stopping the overlay service")
     stopService()

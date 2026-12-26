@@ -98,7 +98,7 @@ class EphemeralRoutingTest : LynketRobolectricSuite() {
       ephemeral = row.ephemeral
 
       assertWithMessage(row.toString())
-        .that(tabs.shouldUseWebView(incognito = row.link == Link.INCOGNITO))
+        .that(tabs.shouldUseWebView(privacy = Privacy.of(row.link == Link.INCOGNITO)))
         .isEqualTo(row.webView)
     }
   }

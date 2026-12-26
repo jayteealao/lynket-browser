@@ -40,8 +40,7 @@ class MinimizeBroadcastReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val url = intent.getStringExtra(Constants.EXTRA_KEY_ORIGINAL_URL)
     if (url != null) {
-      val incognito = intent.privacy().isIncognito
-      tabsManager.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito)
+      tabsManager.minimizeTabByUrl(url, CustomTabActivity::class.java.name, intent.privacy())
     } else {
       Timber.e("Error minimizing")
     }

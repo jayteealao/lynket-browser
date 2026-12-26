@@ -30,6 +30,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.di.data.deleteTestStores
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.EXTRA_KEY_BUBBLE_REFUSAL
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -138,7 +139,7 @@ class NativeBubbleSystemTest {
     instrumentation.addMonitor(monitor)
     try {
       // A link reaches openWebHeads on the main thread.
-      instrumentation.runOnMainSync { tabsManager.openWebHeads(appContext, Website(TEST_URL)) }
+      instrumentation.runOnMainSync { tabsManager.openWebHeads(appContext, Website(TEST_URL), privacy = Privacy.Normal) }
     } finally {
       instrumentation.removeMonitor(monitor)
     }

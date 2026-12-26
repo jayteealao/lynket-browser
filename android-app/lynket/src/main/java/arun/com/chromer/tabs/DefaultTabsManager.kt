@@ -150,12 +150,11 @@ constructor(
     }
     // App-wide incognito (the tile) makes every link incognito, on every path below.
     val resolved = resolve(privacy)
-    val isIncognito = resolved.isIncognito
     // In web heads or native bubble mode the link opens in a bubble, unless a web head sent it.
     val mode = preferences.browsingMode()
     Timber.d("Open %s: mode=%s", website.url, mode)
     if (mode != BrowsingMode.SlideOver && !fromWebHeads) {
-      openWebHeads(context, website, fromMinimize = fromAmp, fromAmp = false, incognito = isIncognito, linkSource = linkSource)
+      openWebHeads(context, website, fromMinimize = fromAmp, fromAmp = false, privacy = resolved, linkSource = linkSource)
       return
     }
 
@@ -322,11 +321,11 @@ constructor(
     return false
   }
 
-  override fun minimizeTabByUrl(url: String, fromClass: String, incognito: Boolean) {
-    eventBus.tryEmit(Event.TabEvent.Minimized(url, getTabType(fromClass), incognito))
+  override fun minimizeTabByUrl(url: String, fromClass: String, privacy: Privacy) {
+    eventBus.tryEmit(Event.TabEvent.Minimized(url, getTabType(fromClass), privacy.isIncognito))
     if (preferences.browsingMode() != BrowsingMode.SlideOver || preferences.minimizeToWebHead()) {
       // When minimizing, don't try to handle aggressive loading cases.
-      openWebHeads(application, website = Website(url), fromMinimize = true, incognito = incognito)
+      openWebHeads(application, website = Website(url), fromMinimize = true, privacy = privacy)
     }
   }
 
@@ -460,7 +459,7 @@ constructor(
 
     if (!reordered) {
 
-      val browsingActivity = if (shouldUseWebView(privacy.isIncognito, fromWebHead)) {
+      val browsingActivity = if (shouldUseWebView(privacy, fromWebHead)) {
         Intent(context, WebViewActivity::class.java)
       } else {
         Intent(context, CustomTabActivity::class.java)
@@ -487,12 +486,12 @@ constructor(
   override fun openOverlayRefused(
     context: Context,
     website: Website,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
     // No address in the log: the event is enough to see the refusal on a device.
     Timber.w("Overlay permission is off; the link opens in a tab")
-    openRefusedBubble(context, website, BubbleRefusal.OVERLAY_OFF, incognito, linkSource)
+    openRefusedBubble(context, website, BubbleRefusal.OVERLAY_OFF, privacy, linkSource)
   }
 
   /**
@@ -503,7 +502,7 @@ constructor(
     context: Context,
     website: Website,
     refusal: BubbleRefusal,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
     val extras = Bundle().apply { putString(EXTRA_KEY_BUBBLE_REFUSAL, refusal.name) }
@@ -513,7 +512,7 @@ constructor(
       smart = true,
       fromNewTab = false,
       activityNames = null,
-      privacy = Privacy.of(incognito),
+      privacy = privacy,
       linkSource = linkSource,
       extras = extras,
     )
@@ -524,9 +523,9 @@ constructor(
 
   // The page engine starts early only for a link that will show in a web view: a bubble or a Web View tab.
   private fun opensInWebView(): Boolean =
-    preferences.browsingMode() == BrowsingMode.NativeBubbles || shouldUseWebView(incognito = false)
+    preferences.browsingMode() == BrowsingMode.NativeBubbles || shouldUseWebView(Privacy.Normal)
 
-  override fun shouldUseWebView(incognito: Boolean): Boolean = shouldUseWebView(incognito, fromWebHead = false)
+  override fun shouldUseWebView(privacy: Privacy): Boolean = shouldUseWebView(privacy, fromWebHead = false)
 
   /**
    * Where a link that opens in a tab shows:
@@ -536,11 +535,11 @@ constructor(
    *   person's browser can open one, else the app's web view;
    * - the app's web view for an incognito link a web head opened, as web heads keep their web view.
    */
-  private fun shouldUseWebView(incognito: Boolean, fromWebHead: Boolean): Boolean {
+  private fun shouldUseWebView(privacy: Privacy, fromWebHead: Boolean): Boolean {
     if (preferences.useWebView()) return true
     val supporting = CustomTabs.getCustomTabSupportingPackages(application)
     if (supporting.isEmpty()) return true
-    if (!preferences.fullIncognitoMode() && !incognito) return false
+    if (!preferences.fullIncognitoMode() && !privacy.isIncognito) return false
     if (fromWebHead) return true
     // The browser is picked from the list above, so the installed browsers are listed once.
     return !CustomTabs.isEphemeralSupported(application, CustomTabs.customTabPackageAmong(application, supporting))
@@ -551,8 +550,8 @@ constructor(
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean
-  ) = openWebHeads(context, website, fromMinimize, fromAmp, incognito, LinkSource.NONE)
+    privacy: Privacy,
+  ) = openWebHeads(context, website, fromMinimize, fromAmp, privacy, LinkSource.NONE)
 
   /**
    * Native bubble mode opens a bubble; every other mode opens a web head, a minimize from
@@ -565,7 +564,7 @@ constructor(
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     context: Context,
     @ColorInt color: Int,
     @ColorInt siteColor: Int,
@@ -575,7 +574,7 @@ constructor(
       BrowsingMode.WebHeads, BrowsingMode.SlideOver -> webHeadsFloatingBubble.get()
     }
     // The two colours go by name: both are colour ints with the same "none" value.
-    return bubble.openBubble(website, fromMinimize, fromAmp, incognito, context, color = color, siteColor = siteColor)
+    return bubble.openBubble(website, fromMinimize, fromAmp, privacy, context, color = color, siteColor = siteColor)
   }
 
   private fun openWebHeads(
@@ -583,11 +582,12 @@ constructor(
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     linkSource: LinkSource,
   ) {
     // App-wide incognito makes every bubble incognito, the same as a tab.
-    val isIncognito = preferences.fullIncognitoMode() || incognito
+    val resolved = resolve(privacy)
+    val isIncognito = resolved.isIncognito
     val url = website.preferredUrl()
     val mode = preferences.browsingMode()
     val nativeBubble = mode == BrowsingMode.NativeBubbles
@@ -597,37 +597,37 @@ constructor(
       val refusal = bubbleGate.refusal(bubbleConversationId(website.url, isIncognito))
       if (refusal != null) {
         Timber.w("Bubble refused (%s); opening %s in a tab", refusal, website.url)
-        openRefusedBubble(context, website, refusal, isIncognito, linkSource)
+        openRefusedBubble(context, website, refusal, resolved, linkSource)
         return
       }
     }
 
     if (!nativeBubble && !Utils.isOverlayGranted(context)) {
       // Web heads cannot draw: the page opens in one tab, and aggressive loading adds no second.
-      openOverlayRefused(context, website, isIncognito, linkSource)
+      openOverlayRefused(context, website, resolved, linkSource)
       return
     }
 
     // One read of the site colour serves the bubble's colour and its page's bars.
-    val site = siteColour(website, Privacy.of(isIncognito))
+    val site = siteColour(website, resolved)
     val opened = openBubble(
       mode,
       website,
       fromMinimize,
       fromAmp,
-      isIncognito,
+      resolved,
       context,
-      color = customizedWebsiteColor(website, linkSource, Privacy.of(isIncognito), site),
+      color = customizedWebsiteColor(website, linkSource, resolved, site),
       siteColor = if (isIncognito) NO_COLOR else site,
     )
     if (!opened) {
       // The bubble could not show; the page opens in a tab instead of being lost.
-      openBrowsingTab(context, website, smart = true, fromNewTab = false, activityNames = null, privacy = Privacy.of(isIncognito), linkSource = linkSource)
+      openBrowsingTab(context, website, smart = true, fromNewTab = false, activityNames = null, privacy = resolved, linkSource = linkSource)
       return
     }
 
     // The background tab of a web head follows the web head: an incognito one keeps the web view.
-    val shouldUseWebView = shouldUseWebView(isIncognito, fromWebHead = true)
+    val shouldUseWebView = shouldUseWebView(resolved, fromWebHead = true)
 
     // If this command was not issued for minimizing, then attempt aggressive loading.
     if (preferences.aggressiveLoading() && !fromMinimize) {
@@ -646,7 +646,7 @@ constructor(
             smart = true,
             fromNewTab = false,
             activityNames = null,
-            privacy = Privacy.of(isIncognito),
+            privacy = resolved,
             linkSource = linkSource,
             fromWebHead = true,
           )

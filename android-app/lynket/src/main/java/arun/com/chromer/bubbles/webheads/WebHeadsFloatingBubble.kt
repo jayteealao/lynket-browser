@@ -58,7 +58,7 @@ constructor(
     website: Website,
     fromMinimize: Boolean,
     fromAmp: Boolean,
-    incognito: Boolean,
+    privacy: Privacy,
     context: Context?,
     color: Int,
     // A web head's page takes its colour when it opens.
@@ -72,7 +72,7 @@ constructor(
       addFlags(FLAG_ACTIVITY_NEW_TASK)
       putExtra(EXTRA_KEY_MINIMIZE, fromMinimize)
       putExtra(EXTRA_KEY_FROM_AMP, fromAmp)
-      putPrivacy(Privacy.of(incognito))
+      putPrivacy(privacy)
     }
     try {
       if (debugHooks.webHeadStartRefused(ctx)) {

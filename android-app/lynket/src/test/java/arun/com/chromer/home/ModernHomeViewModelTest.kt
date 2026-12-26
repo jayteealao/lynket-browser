@@ -276,7 +276,7 @@ class ModernHomeViewModelTest {
         coEvery { historyRepository.getRecents() } returns flowOf(emptyList())
         every { preferencesRepository.userPreferencesFlow } returns flowOf(prefs)
         // A browser without private tabs: incognito links open in the web view.
-        every { tabsManager.shouldUseWebView(true) } returns true
+        every { tabsManager.shouldUseWebView(Privacy.Incognito) } returns true
 
         viewModel = createViewModel()
 
@@ -293,7 +293,7 @@ class ModernHomeViewModelTest {
         )
         coEvery { historyRepository.getRecents() } returns flowOf(emptyList())
         every { preferencesRepository.userPreferencesFlow } returns flowOf(prefs)
-        every { tabsManager.shouldUseWebView(true) } returns false
+        every { tabsManager.shouldUseWebView(Privacy.Incognito) } returns false
 
         viewModel = createViewModel()
 

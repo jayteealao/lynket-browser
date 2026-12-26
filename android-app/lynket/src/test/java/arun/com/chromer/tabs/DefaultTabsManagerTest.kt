@@ -430,7 +430,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     webHeadsWithAggressiveLoading(webView = true)
     val shadowApp = shadowOf(application)
 
-    tabs.minimizeTabByUrl(url, WebViewActivity::class.java.name, incognito = false)
+    tabs.minimizeTabByUrl(url, WebViewActivity::class.java.name, privacy = Privacy.Normal)
 
     val service = shadowApp.nextStartedService
     assertThat(service?.component?.className).isEqualTo(WebHeadService::class.java.name)
@@ -461,7 +461,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.aggressiveLoading(true)
     val shadowApp = shadowOf(application)
 
-    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito = false)
+    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, privacy = Privacy.Normal)
 
     awaitBubbleNotification()
     assertThat(shadowApp.nextStartedService).isNull()
@@ -478,7 +478,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     every { bubbleGate.refusal(any()) } returnsMany listOf(null, BubbleRefusal.BUBBLES_OFF)
     val shadowApp = shadowOf(application)
 
-    tabs.openWebHeads(application, Website(url))
+    tabs.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
     val tab = shadowApp.nextStartedActivity
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
@@ -502,7 +502,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     }
     val shadowApp = shadowOf(application)
 
-    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito = false)
+    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, privacy = Privacy.Normal)
 
     val service = shadowApp.nextStartedService
     assertThat(service?.component?.className).isEqualTo(WebHeadService::class.java.name)
@@ -516,7 +516,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.browsingMode(BrowsingMode.SlideOver)
     val shadowApp = shadowOf(application)
 
-    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito = false)
+    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, privacy = Privacy.Normal)
 
     shadowOf(Looper.getMainLooper()).idle()
     assertThat(shadowApp.nextStartedService).isNull()
@@ -545,7 +545,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     preferences.browsingMode(BrowsingMode.WebHeads)
     val shadowApp = shadowOf(application)
 
-    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito = false)
+    tabs.minimizeTabByUrl(url, CustomTabActivity::class.java.name, privacy = Privacy.Normal)
 
     val service = shadowApp.nextStartedService
     assertThat(service?.component?.className).isEqualTo(WebHeadService::class.java.name)

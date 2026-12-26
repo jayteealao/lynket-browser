@@ -21,6 +21,7 @@ import arun.com.chromer.bubbles.system.BubbleRefusedActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_BUBBLE_REFUSAL
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.data.preferences.BrowsingMode
 import com.google.common.truth.Truth.assertThat
@@ -62,7 +63,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
   fun web_heads_without_the_permission_open_a_tab_and_no_settings_page() {
     overlayOff()
 
-    tabs.openWebHeads(application, Website(url))
+    tabs.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
     val started = startedActivities()
     assertThat(started.settingsPages()).isEmpty()
@@ -75,7 +76,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
     overlayOff()
     preferences.aggressiveLoading(true)
 
-    tabs.openWebHeads(application, Website(url))
+    tabs.openWebHeads(application, Website(url), privacy = Privacy.Normal)
 
     val started = startedActivities()
     assertThat(started.settingsPages()).isEmpty()
@@ -87,7 +88,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
   fun refusal_keeps_the_incognito_flag() {
     overlayOff()
 
-    tabs.openOverlayRefused(application, Website(url), incognito = true)
+    tabs.openOverlayRefused(application, Website(url), privacy = Privacy.Incognito)
 
     val started = startedActivities()
     assertThat(started).hasSize(1)
@@ -100,7 +101,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
   fun refusal_of_a_normal_link_opens_a_normal_tab() {
     overlayOff()
 
-    tabs.openOverlayRefused(application, Website(url), incognito = false)
+    tabs.openOverlayRefused(application, Website(url), privacy = Privacy.Normal)
 
     val started = startedActivities()
     assertThat(started).hasSize(1)
@@ -115,7 +116,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
     // Web View mode, so the tab is a Lynket activity that Robolectric can start.
     preferences.useWebView(true)
 
-    tabs.openOverlayRefused(application, Website(url), incognito = false)
+    tabs.openOverlayRefused(application, Website(url), privacy = Privacy.Normal)
     val tab = startedActivities().single()
     val controller = Robolectric.buildActivity(WebViewActivity::class.java, Intent(tab).setClass(application, WebViewActivity::class.java)).setup()
     val fromTab = generateSequence { shadowOf(controller.get()).nextStartedActivity }.toList() + startedActivities()
@@ -129,7 +130,7 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
   fun web_heads_keep_the_incognito_flag_of_a_refused_link() {
     overlayOff()
 
-    tabs.openWebHeads(application, Website(url), incognito = true)
+    tabs.openWebHeads(application, Website(url), privacy = Privacy.Incognito)
 
     val started = startedActivities()
     assertThat(started.settingsPages()).isEmpty()
