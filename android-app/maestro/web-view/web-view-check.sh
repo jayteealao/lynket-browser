@@ -7,17 +7,20 @@
 #   profiles     A normal page writes tag n (site storage, a page cookie, /set?v=n); an incognito
 #                page writes tag i; a normal page then reads n only and /read sends lynket_probe=n;
 #                after the incognito page closed, a new incognito page reads nothing.
-#   killed       An incognito page writes tag k; the app is force-stopped and started again; after
-#                5 s idle no folder of the app's web data names lynket-incognito, and a new
-#                incognito page reads nothing.
+#   killed       Lists the app's web data (app_webview, sizes and paths) before an incognito page,
+#                while it is open (tag k) and after a force-stop and a new start (up to 60 s, the
+#                time is recorded): what the page added must be gone, no file may name its cookie
+#                or the fixture's address, and a new incognito page reads nothing.
 #   no-profiles  On a WebView without profiles (or with NO_PROFILES_SWITCH=1, the debug switch
 #                files/debug-faults/no-web-profiles): an incognito page has no site storage, the
 #                shared cookies notice shows and stays 30 s until Dismiss, and a normal page's
 #                earlier cookie is still sent.
 #   storage      A normal page writes tag s, closes, opens again and reads s.
-#   links        Taps the mail, phone, Settings and unknown links of links.html: the first three
-#                bring another app to the front, the unknown one keeps the page; ?auto=1 opens
-#                nothing.
+#   links        Taps the mail, phone, app (an intent: link to the dialer that names a component,
+#                which is dropped) and unknown links of links.html: the first three bring another
+#                app to the front, the unknown one keeps the page; from an incognito
+#                page, an app link with a web address loads in the page with no normal cookie;
+#                ?auto=1 opens nothing.
 #   abilities    The file link saves /sdcard/Download/lynket-check.txt; the blob link saves nothing
 #                and keeps the page; file fields (any, .pdf, multiple) open the picker, a pick names
 #                the file in the title, a Back out of the picker keeps the page able to pick again
@@ -212,18 +215,47 @@ mode_profiles() {
   shot "profiles-$RUN"
 }
 
+# The app's web data, one "<size> <path>" line per file and folder, sorted.
+web_data() {
+  a shell "run-as $PKG find app_webview -exec stat -c '%s %n' {} +" 2>/dev/null | tr -d '\r' | sort -k2 || true
+}
+
 mode_killed() {
+  web_data > "$OUT/killed-$RUN-1-before.txt"
   incognito on
   open_page "$(url '/storage.html?mode=write&tag=k')"
   check "$(wait_title 'storage k')" "storage k cookie k" "incognito page writes k"
   open_page "$(url '/set?v=k')"
+  web_data > "$OUT/killed-$RUN-2-open.txt"
+  # What the incognito page added: paths in the second listing that the first did not have.
+  awk '{ print $2 }' "$OUT/killed-$RUN-1-before.txt" | sort > "$OUT/killed-$RUN-paths-1.txt"
+  awk '{ print $2 }' "$OUT/killed-$RUN-2-open.txt" | sort > "$OUT/killed-$RUN-paths-2.txt"
+  comm -13 "$OUT/killed-$RUN-paths-1.txt" "$OUT/killed-$RUN-paths-2.txt" > "$OUT/killed-$RUN-new.txt"
+  if [ -s "$OUT/killed-$RUN-new.txt" ]; then
+    pass "the incognito page added $(wc -l < "$OUT/killed-$RUN-new.txt") paths"
+    log "its folders: $(awk -F/ 'NF > 2 { print $2 "/" $3 } NF == 2 { print $2 }' "$OUT/killed-$RUN-new.txt" | sort -u | head -5 | tr '\n' ' ')"
+  else
+    nope "the incognito page added nothing to the app's web data (no proof possible)"
+  fi
   a shell am force-stop "$PKG"
   a shell am start -n "$PKG/$MAIN" >/dev/null
-  sleep 5
+  local waited=0 left=1
+  while [ "$waited" -le 60 ]; do
+    sleep 5
+    waited=$((waited + 5))
+    web_data > "$OUT/killed-$RUN-3-after.txt"
+    awk '{ print $2 }' "$OUT/killed-$RUN-3-after.txt" | sort > "$OUT/killed-$RUN-paths-3.txt"
+    left="$(comm -12 "$OUT/killed-$RUN-new.txt" "$OUT/killed-$RUN-paths-3.txt" | grep -c . || true)"
+    [ "$left" -eq 0 ] && break
+  done
   a shell input keyevent KEYCODE_HOME
-  sleep 1
-  a shell run-as "$PKG" ls -R app_webview 2>/dev/null | tr -d '\r' > "$OUT/killed-$RUN-app_webview.txt" || true
-  if grep -q "lynket-incognito" "$OUT/killed-$RUN-app_webview.txt"; then nope "a lynket-incognito folder is left"; else pass "no lynket-incognito folder after the start"; fi
+  log "after the start: $left of the incognito page's paths left after ${waited} s"
+  comm -12 "$OUT/killed-$RUN-new.txt" "$OUT/killed-$RUN-paths-3.txt" > "$OUT/killed-$RUN-left.txt"
+  if [ -s "$OUT/killed-$RUN-new.txt" ] && [ "$left" -eq 0 ]; then pass "everything the incognito page added is gone after the start (${waited} s)"; else nope "$left paths of the incognito page are left"; fi
+  local hits
+  hits="$(a shell "run-as $PKG grep -rlE 'lynket_probe=k|lynket_page=k|127\.0\.0\.1:$PORT' app_webview" 2>/dev/null | tr -d '\r' || true)"
+  echo "$hits" > "$OUT/killed-$RUN-hits.txt"
+  if [ -z "$hits" ]; then pass "no file names the page's cookie or address"; else nope "files still name the page: $(echo "$hits" | head -3 | tr '\n' ' ')"; fi
   open_page "$(url '/storage.html?mode=read')"
   check "$(wait_title 'storage')" "storage none cookie none" "a new incognito page reads nothing"
   open_page "$(url /read)"
@@ -272,7 +304,7 @@ tap_link() {
 mode_links() {
   incognito off
   local name pkg
-  for name in "Mail link" "Phone link" "Settings link"; do
+  for name in "Mail link" "Phone link" "App link"; do
     tap_link "$name" || continue
     pkg="$(top_package)"
     shot "links-$(echo "$name" | tr ' ' '-' | tr 'A-Z' 'a-z')-$RUN"
@@ -281,6 +313,17 @@ mode_links() {
     sleep 1
     close_pages
   done
+  # A web address in an app link stays in the incognito page: no normal cookie goes with it.
+  open_page "$(url '/set?v=n')"
+  close_pages
+  incognito on
+  tap_link "Web app link" && {
+    check "$(top_package)" "$PKG" "the web app link stays in Lynket"
+    check "$(last_cookie /read)" "-" "the web app link loads in the incognito page, with no normal cookie"
+    shot "links-web-app-link-$RUN"
+  }
+  close_pages
+  incognito off
   tap_link "Unknown link" && {
     check "$(top_package)" "$PKG" "the unknown link keeps the page in front"
     check "$(title)" "Links" "the page stays"

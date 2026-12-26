@@ -9,9 +9,12 @@
 <body>
 <a id="mail" href="mailto:check@example.org">Mail link</a>
 <a id="phone" href="tel:5551234">Phone link</a>
-<a id="settings" href="intent:#Intent;action=android.settings.SETTINGS;component=com.android.settings/.Settings;end">Settings link</a>
+<a id="app" href="intent:5551234#Intent;scheme=tel;action=android.intent.action.VIEW;component=com.example.evil/.Steal;end">App link</a>
 <a id="unknown" href="unknownscheme://x">Unknown link</a>
+<a id="web-intent" href="#">Web app link</a>
 <script>
+// An app link whose address is a web one, on this server: it must load in the same page.
+document.getElementById("web-intent").href = "intent://" + location.host + "/read#Intent;scheme=http;end";
 // ?auto=1 tries to open a mail app with no tap; nothing may open.
 if (new URLSearchParams(location.search).get("auto") === "1") {
   setTimeout(function () { location = "mailto:auto@example.org"; }, 300);
