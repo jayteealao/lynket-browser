@@ -1,0 +1,20 @@
+# Picks lynket-pick.txt in the system file picker that a page's file field opened. The device
+# check pushes the file to /sdcard/Download first. The picker opens on Recent or on Downloads,
+# depending on the Android version, so the flow opens Downloads from the roots when the file is
+# not in view.
+appId: com.google.android.documentsui
+---
+- runFlow:
+    when:
+      notVisible: "lynket-pick.txt"
+    commands:
+      - tapOn:
+          id: "com.google.android.documentsui:id/toolbar"
+          optional: true
+      - tapOn:
+          text: "Show roots"
+          optional: true
+      - tapOn:
+          text: "Downloads"
+          optional: true
+- tapOn: "lynket-pick.txt"
