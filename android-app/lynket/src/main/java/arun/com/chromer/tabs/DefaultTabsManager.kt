@@ -655,12 +655,14 @@ constructor(
   }
 
   @TargetApi(Build.VERSION_CODES.LOLLIPOP)
-  override fun openNewTab(context: Context, url: String) {
+  override fun openNewTab(context: Context, url: String, incognito: Boolean) {
     val newTabIntent = Intent(context, NewTabDialogActivity::class.java).apply {
       data = Uri.parse(url)
       addFlags(FLAG_ACTIVITY_NEW_TASK)
       addFlags(FLAG_ACTIVITY_NEW_DOCUMENT)
       addFlags(FLAG_ACTIVITY_MULTIPLE_TASK)
+      // From an incognito page, or with full incognito on, what is typed there opens incognito.
+      if (preferences.fullIncognitoMode() || incognito) markIncognito()
     }
     context.startActivity(newTabIntent)
   }

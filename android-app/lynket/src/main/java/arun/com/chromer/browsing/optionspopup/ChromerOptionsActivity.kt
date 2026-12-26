@@ -22,7 +22,7 @@ import arun.com.chromer.browsing.openwith.OpenIntentWithActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.history.HistoryActivity
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_ARTICLE
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.shortcuts.HomeScreenShortcutCreatorActivity
@@ -47,6 +47,10 @@ class ChromerOptionsActivity : BaseActivity() {
   @Inject
   lateinit var tabsManager: TabsManager
 
+  /** Whether the page these options belong to is incognito: what they open keeps its mode. */
+  private val incognito: Boolean
+    get() = intent.isMarkedIncognito()
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -59,7 +63,7 @@ class ChromerOptionsActivity : BaseActivity() {
     }
   }
 
-  private fun pick(item: OptionItem, url: String?) {
+  internal fun pick(item: OptionItem, url: String?) {
     when (item) {
       OptionItem.Settings -> startActivity(
         Intent(this, MainActivity::class.java)
@@ -67,7 +71,7 @@ class ChromerOptionsActivity : BaseActivity() {
           .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
       )
       OptionItem.Tabs -> tabsManager.showTabsActivity()
-      OptionItem.NewTab -> tabsManager.openNewTab(this, "")
+      OptionItem.NewTab -> tabsManager.openNewTab(this, "", incognito)
       OptionItem.History -> startActivity(Intent(this, HistoryActivity::class.java))
       OptionItem.AddToHomeScreen -> url?.let {
         startActivity(Intent(this, HomeScreenShortcutCreatorActivity::class.java).setData(Uri.parse(it)))
@@ -80,7 +84,7 @@ class ChromerOptionsActivity : BaseActivity() {
         )
       }
       OptionItem.ArticleView -> url?.let {
-        tabsManager.openArticle(this, Website(it), incognito = intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false))
+        tabsManager.openArticle(this, Website(it), incognito = incognito)
       }
     }
     finish()

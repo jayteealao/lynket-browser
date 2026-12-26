@@ -20,6 +20,7 @@ import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
 import arun.com.chromer.search.suggestion.items.SuggestionType
+import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.tabs.TabsManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -54,6 +55,9 @@ class NewTabViewModel @Inject constructor(
   val query: StateFlow<String>
     field = savedState.getMutableStateFlow(QUERY, "")
 
+  /** Whether this New tab came from an incognito page (the extra of its launch intent). */
+  private val incognito: Boolean = savedState.get<Boolean>(EXTRA_KEY_INCOGNITO) == true
+
   val suggestions: StateFlow<Suggestions> = query
     .debounce(SUGGESTIONS_DEBOUNCE_MS)
     .flatMapLatest { text ->
@@ -62,7 +66,8 @@ class NewTabViewModel @Inject constructor(
       } else {
         with(suggestionsEngine) {
           flowOf(text)
-            .suggestionsTransformer()
+            // Typed text from an incognito page never goes to the web for suggestions.
+            .suggestionsTransformer(webSuggestions = !incognito)
             .distinctSuggestionsPublish()
             .runningFold(Suggestions(query = text)) { acc, (type, items) ->
               when (type) {
@@ -94,7 +99,7 @@ class NewTabViewModel @Inject constructor(
       val url = runCatching { searchProviders.selectedProvider.first() }
         .getOrDefault(SearchProviders.GOOGLE_SEARCH_PROVIDER)
         .getSearchUrl(text.trim())
-      tabsManager.openUrl(context, Website(url), fromApp = true, fromWebHeads = false, fromNewTab = true)
+      tabsManager.openUrl(context, Website(url), fromApp = true, fromWebHeads = false, fromNewTab = true, incognito = incognito)
       onOpened()
     }
   }

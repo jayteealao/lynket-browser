@@ -244,7 +244,7 @@ class MenuDelegate @Inject constructor(
       )
       R.id.menu_open_in_full_window -> (activity as? EmbeddableWebViewActivity)?.openInFullWindow()
       android.R.id.home -> activity.finish()
-      R.id.bottom_bar_open_in_new_tab -> tabsManager.openNewTab(activity, currentUrl)
+      R.id.bottom_bar_open_in_new_tab -> tabsManager.openNewTab(activity, currentUrl, incognito)
       R.id.bottom_bar_share -> shareUrl()
       R.id.bottom_bar_tabs, R.id.tabs -> tabsManager.showTabsActivity()
       R.id.bottom_bar_minimize_tab -> tabsManager.minimizeTabByUrl(

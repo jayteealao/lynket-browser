@@ -37,6 +37,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
+import arun.com.chromer.search.suggestion.items.SuggestionItem
+import arun.com.chromer.search.suggestion.items.SuggestionType
+import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -154,9 +159,34 @@ class BrowsingDialogViewModelsTest {
 
   // New tab
 
-  private fun newTab(tabs: TabsManager, state: SavedStateHandle = SavedStateHandle()): NewTabViewModel {
+  private fun newTab(
+    tabs: TabsManager,
+    state: SavedStateHandle = SavedStateHandle(),
+    engine: SuggestionsEngine = mockk(relaxed = true),
+  ): NewTabViewModel {
     val providers = mockk<SearchProviders> { every { selectedProvider } returns flowOf(SearchProviders.GOOGLE_SEARCH_PROVIDER) }
-    return NewTabViewModel(state, mockk<SuggestionsEngine>(relaxed = true), providers, tabs)
+    return NewTabViewModel(state, engine, providers, tabs)
+  }
+
+  @Test
+  fun aNewTabFromAnIncognitoPageOpensWhatIsTypedIncognito() = runTest(dispatcher) {
+    val tabs = mockk<TabsManager>(relaxed = true)
+    newTab(tabs, SavedStateHandle(mapOf(EXTRA_KEY_INCOGNITO to true))).submit(mockk<Context>(), "https://example.org/") {}
+    advanceUntilIdle()
+    verify { tabs.openUrl(any(), any(), fromApp = true, fromWebHeads = false, fromNewTab = true, fromAmp = false, incognito = true) }
+  }
+
+  @Test
+  fun aNewTabFromAnIncognitoPageAsksNoWebSuggestions() = runTest(dispatcher) {
+    val engine = mockk<SuggestionsEngine>(relaxed = true)
+    every { with(engine) { any<Flow<String>>().suggestionsTransformer(any()) } } returns emptyFlow()
+    every { with(engine) { any<Flow<Pair<SuggestionType, List<SuggestionItem>>>>().distinctSuggestionsPublish() } } returns emptyFlow()
+    val vm = newTab(mockk(relaxed = true), SavedStateHandle(mapOf(EXTRA_KEY_INCOGNITO to true)), engine)
+    backgroundScope.launch { vm.suggestions.collect {} }
+    vm.onQueryChange("kotlin")
+    advanceUntilIdle()
+    verify { with(engine) { any<Flow<String>>().suggestionsTransformer(false) } }
+    verify(exactly = 0) { with(engine) { any<Flow<String>>().suggestionsTransformer(true) } }
   }
 
   @Test

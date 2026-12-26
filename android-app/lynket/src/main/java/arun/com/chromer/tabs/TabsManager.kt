@@ -215,9 +215,10 @@ interface TabsManager {
   )
 
   /**
-   * Opens new tab activity.
+   * Opens new tab activity. With [incognito] (or full incognito on), what is typed there opens
+   * incognito and asks no web suggestions.
    */
-  fun openNewTab(context: Context, url: String)
+  fun openNewTab(context: Context, url: String, incognito: Boolean = false)
 
   /**
    * Clear non browsing activities so that pressing back returns user to the app that launched

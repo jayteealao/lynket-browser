@@ -100,7 +100,7 @@ class BottomBarReceiver : BroadcastReceiver() {
       if (!performCalled) {
         throw IllegalStateException("Should call perform() instead of onPerform()")
       }
-      tabsManager.openNewTab(context!!, url)
+      tabsManager.openNewTab(context!!, url, incognito)
     }
 
   }

@@ -76,21 +76,26 @@ constructor(
 
   /**
    * Converts a stream of strings into stream of list of suggestions items collated from device's
-   * clipboard, history and google suggestions.
+   * clipboard, history and google suggestions. With [webSuggestions] false the text never leaves
+   * the phone: Google is not asked, and only the clipboard and History rows come.
    */
-  fun Flow<String>.suggestionsTransformer(): Flow<Pair<SuggestionType, List<SuggestionItem>>> =
+  fun Flow<String>.suggestionsTransformer(webSuggestions: Boolean = true): Flow<Pair<SuggestionType, List<SuggestionItem>>> =
     this.emptyStringFilter()
       .flatMapLatest { query ->
-        merge(
+        listOfNotNull(
           deviceSuggestions().map { COPY to it },
-          flow { emit(query) }
-            .googleTransformer()
-            .map { GOOGLE to it }
-            .flowOn(Dispatchers.IO),
+          if (webSuggestions) {
+            flow { emit(query) }
+              .googleTransformer()
+              .map { GOOGLE to it }
+              .flowOn(Dispatchers.IO)
+          } else {
+            null
+          },
           flow { emit(query) }
             .historyTransformer()
             .map { HISTORY to it }
-        )
+        ).merge()
       }
       .flowOn(Dispatchers.Default)
 
