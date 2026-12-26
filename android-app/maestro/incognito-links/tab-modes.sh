@@ -8,10 +8,13 @@
 # it normally and with the tile on once more. After each open it counts the app's tasks of that
 # page in Recents (adb: the Android CLI has no read of Recents) and takes a screenshot.
 #
-# PASS when the incognito open after the normal tab makes a second task, the normal open after it
-# brings back the first (still two), and after the reboot each mode brings back its own task (still
-# two, the incognito one still marked). FAIL otherwise; the build before the fix is expected to fail
-# at the first incognito open (one task: the normal tab reused).
+# PASS when the incognito open after the normal tab makes a second task, marked, the normal open
+# after it brings back the first (still two), and after the reboot neither mode takes the other's
+# task: the normal open leaves exactly one unmarked task of the page and the incognito open adds or
+# brings back exactly one marked task (two in all). Android 16 restores no task of these pages after
+# a reboot (each is a document task that Android removes with its last activity), so the check logs
+# how many came back and does not need them. FAIL otherwise; the build before the fix is expected to
+# fail at the first incognito open (one task: the normal tab reused).
 #
 # Writes <dir>/tab-mode.txt (the Android version, each count and the result), open-<n>.png and the
 # Recents dump after each open. Exits 1 on FAIL. On exit it turns the tile back off and clears the
@@ -116,16 +119,21 @@ open_page "normal again"
 log "rebooting"
 a reboot
 wait_for_boot
+a shell dumpsys activity recents | tr -d '\r' > "$OUT/recents-after-reboot.txt"
+log "after the reboot: $(page_tasks | grep -c . || true) task(s) of the page restored in Recents"
 
 open_page "normal after the reboot"
 click_incognito_tile
 open_page "incognito after the reboot"
 
-# 1: one normal task; 2: a second task, marked; 3: still two; 4 and 5: still two, one marked.
-if [ "${COUNTS[0]}" = 1 ] && [ "${COUNTS[1]}" = 2 ] && [ "${INCOGNITO[1]}" = 1 ] && [ "${COUNTS[2]}" = 2 ] \
-  && [ "${COUNTS[3]}" = 2 ] && [ "${COUNTS[4]}" = 2 ] && [ "${INCOGNITO[4]}" = 1 ]; then
-  log "PASS: the tabs of the two modes stay apart, also after the reboot (counts ${COUNTS[*]})"
+# 1: one normal task; 2: a second task, marked; 3: still two, one marked; 4: exactly one unmarked
+# task (a restored incognito one may stay beside it); 5: two, one marked.
+UNMARKED4=$(( ${COUNTS[3]} - ${INCOGNITO[3]} ))
+if [ "${COUNTS[0]}" = 1 ] && [ "${INCOGNITO[0]}" = 0 ] && [ "${COUNTS[1]}" = 2 ] && [ "${INCOGNITO[1]}" = 1 ] \
+  && [ "${COUNTS[2]}" = 2 ] && [ "${INCOGNITO[2]}" = 1 ] && [ "$UNMARKED4" = 1 ] && [ "${INCOGNITO[3]}" -le 1 ] \
+  && [ "${COUNTS[4]}" = 2 ] && [ "${INCOGNITO[4]}" = 1 ]; then
+  log "PASS: the tabs of the two modes stay apart, also after the reboot (counts ${COUNTS[*]}, marks ${INCOGNITO[*]})"
   exit 0
 fi
-log "FAIL: counts ${COUNTS[*]}, incognito marks ${INCOGNITO[*]}; expected 1 2 2 2 2 with one marked task from the second open on"
+log "FAIL: counts ${COUNTS[*]}, incognito marks ${INCOGNITO[*]}; expected 1 2 2 then one unmarked task after the reboot, then 2 with one marked"
 exit 1
