@@ -577,7 +577,7 @@ mode_undo() {
   AUTO_ROTATE_BEFORE="$(a shell settings get system accelerometer_rotation | tr -d '\r')"
   a shell settings put system accelerometer_rotation 0
   a shell settings put system user_rotation 0
-  cond "three History rows; swipe the second left, Undo, 5 s, rotate to landscape, 3 s"
+  cond "three History rows; swipe the second left, Undo, 5 s, rotate to landscape, 3 s, back to portrait, 3 s"
   a shell am start -W -n "$PKG/$HISTORY" >/dev/null
   wait_for 'text="Device row 2"' 20 || { verdict FAIL "History did not show the seeded rows"; return; }
   sleep 2
@@ -614,7 +614,11 @@ mode_undo() {
   a shell settings put system user_rotation 1
   sleep 3
   cli_shot "undo-$VARIANT-rotated"
-  ui_dump | rg -qF 'text="Device row 2"' || failures="$failures; the row is gone after the rotation"
+  # In landscape the rows sit below the switches, off screen: turn back to portrait to look.
+  a shell settings put system user_rotation 0
+  sleep 3
+  cli_shot "undo-$VARIANT-rotated-back"
+  ui_dump | rg -qF 'text="Device row 2"' || failures="$failures; the row is gone after a turn to landscape and back"
   history_holds "device-row-2" || failures="$failures; the history store no longer holds the row"
   if [ -z "$failures" ]; then verdict PASS "the row came back and stayed, also after the rotation, and the store holds it"; else verdict FAIL "${failures#; }"; fi
 }
