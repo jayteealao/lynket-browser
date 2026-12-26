@@ -137,7 +137,7 @@ class BrowsingViewModelTest {
       vm.loadWebSiteDetails(url)
       val task = awaitItem()
       assertThat(task.label).isEqualTo(application.getString(R.string.incognito_mode))
-      @Suppress("DEPRECATION") // sdlc-debt: the icon getter is the only read of the bitmap on every API level
+      @Suppress("DEPRECATION") // sdlc-debt: TaskDescription.getIcon is deprecated and is the only public read of the bitmap; check the TaskDescriptionCompat the view model builds instead, then drop this suppression
       assertThat(task.icon).isNull()
       expectNoEvents()
       cancelAndIgnoreRemainingEvents()
