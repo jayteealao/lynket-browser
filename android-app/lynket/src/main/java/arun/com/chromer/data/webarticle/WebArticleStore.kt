@@ -30,7 +30,8 @@ import arun.com.chromer.data.webarticle.model.WebArticle
  */
 interface WebArticleStore {
     suspend fun getWebArticle(url: String): WebArticle?
-    suspend fun saveWebArticle(webSite: WebArticle): WebArticle
+    /** Stores [webSite] under [url], the address it is read by; by default its own address. */
+    suspend fun saveWebArticle(webSite: WebArticle, url: String = webSite.url): WebArticle
 
     /** Deletes every stored article; a store that keeps none does nothing. */
     suspend fun clearCache() {}

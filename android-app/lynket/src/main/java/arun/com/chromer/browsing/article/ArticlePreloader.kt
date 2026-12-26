@@ -26,12 +26,16 @@ import androidx.annotation.MainThread
 import arun.com.chromer.data.webarticle.WebArticleRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,16 +63,31 @@ class ArticlePreloader @Inject constructor(
         }
     }
 
-    /** Preloads the article of [uri]; true when an article was read and stored. */
-    suspend fun preloadArticleSuspend(uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        try {
-            webArticleRepository.getWebArticle(uri.toString(), incognito = false).firstOrNull() != null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Timber.e(e, "Article preload failed")
-            false
+    /** The preloads that run, by address: a second preload of an address joins the first. */
+    private val running = ConcurrentHashMap<String, Deferred<Boolean>>()
+
+    /**
+     * Preloads the article of [uri]; true when an article was read and stored. A preload of an
+     * address that is already being preloaded waits for that one instead of reading it again.
+     */
+    suspend fun preloadArticleSuspend(uri: Uri): Boolean {
+        val url = uri.toString()
+        val preload = running.computeIfAbsent(url) {
+            scope.async(start = CoroutineStart.LAZY) { load(url) }.also { started ->
+                started.invokeOnCompletion { running.remove(url, started) }
+            }
         }
+        preload.start()
+        return preload.await()
+    }
+
+    private suspend fun load(url: String): Boolean = try {
+        webArticleRepository.getWebArticle(url, incognito = false).firstOrNull() != null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.e(e, "Article preload failed")
+        false
     }
 
     /**

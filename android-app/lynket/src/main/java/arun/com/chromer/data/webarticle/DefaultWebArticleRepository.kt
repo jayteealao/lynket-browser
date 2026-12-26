@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,7 +48,11 @@ class DefaultWebArticleRepository @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
 ) : WebArticleRepository {
 
+    /** Counts the clears; a read that started before a clear stores nothing after it. */
+    private val generation = AtomicInteger()
+
     override fun getWebArticle(url: String, incognito: Boolean): Flow<WebArticle> = flow {
+        val startedIn = generation.get()
         val cachedArticle = articleCacheStore.getWebArticle(url)
         if (cachedArticle != null) {
             Timber.d("Cache hit for article")
@@ -56,10 +61,16 @@ class DefaultWebArticleRepository @Inject constructor(
         }
         Timber.d("Cache miss for article")
         val networkArticle = articleNetworkStore.getWebArticle(url) ?: return@flow
-        // Read after the fetch, right before the write: incognito may have been turned on meanwhile.
-        val stores = !incognito && !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
-        emit(if (stores) articleCacheStore.saveWebArticle(networkArticle) else networkArticle)
+        // Read after the fetch, right before the write: incognito may have been turned on, or the
+        // stored articles deleted, meanwhile. The article is stored under the address it is read by,
+        // so a redirected page is found on the next read.
+        val stores = !incognito && generation.get() == startedIn &&
+            !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
+        emit(if (stores) articleCacheStore.saveWebArticle(networkArticle, url) else networkArticle)
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun clearCache() = articleCacheStore.clearCache()
+    override suspend fun clearCache() {
+        generation.incrementAndGet()
+        articleCacheStore.clearCache()
+    }
 }

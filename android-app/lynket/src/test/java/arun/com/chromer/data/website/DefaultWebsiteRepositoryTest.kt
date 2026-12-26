@@ -93,6 +93,27 @@ class DefaultWebsiteRepositoryTest {
   }
 
   @Test
+  fun a_page_read_during_a_delete_of_the_stored_pages_is_not_stored_after_it() = runBlocking<Unit> {
+    network.website = site
+    network.onRead = { runBlocking { repository.clearCache() } }
+
+    repository.getWebsite(url).first()
+
+    delay(SETTLE_MS)
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun a_colour_read_during_a_delete_of_the_stored_pages_is_not_stored_after_it() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+    network.onRead = { runBlocking { repository.clearCache() } }
+
+    repository.saveWebColor(url)
+
+    assertThat(cache.colourSaves).isEmpty()
+  }
+
+  @Test
   fun a_colour_while_incognito_is_on_is_neither_fetched_nor_stored() = runBlocking<Unit> {
     settings.value = UserPreferences(fullIncognitoMode = true)
     network.website = site

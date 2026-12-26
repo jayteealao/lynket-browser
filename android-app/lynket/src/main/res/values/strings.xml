@@ -243,7 +243,7 @@
   <string name="title_history">History</string>
   <string name="deleted_items">%1$d items deleted.</string>
   <string name="are_you_sure">Are you sure?</string>
-  <string name="history_deletion_confirmation_content">This action will delete all history and it is not reversible.</string>
+  <string name="history_deletion_confirmation_content">This action will delete all history, and the page details and articles Lynket stored. It is not reversible.</string>
   <string name="incognito_mode">Incognito mode</string>
   <string name="recents_intro">Recently opened links will appear here</string>
   <string name="amp_article_combined_explanation"><![CDATA[When both <b>AMP and Article mode is on</b>, Lynket will try to load AMP version of the page if it exists. If not article mode will be loaded.]]></string>

@@ -73,6 +73,24 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
+  fun aRedirectedArticleIsStoredUnderTheAddressItIsReadBy() = runBlocking {
+    network.article = WebArticle("https://example.com/final").apply { title = "A story" }
+
+    repository.getWebArticle(url, incognito = false).first()
+
+    assertThat(cache.savedUnder).containsExactly(url)
+  }
+
+  @Test
+  fun anArticleReadDuringADeleteOfTheStoredArticlesIsNotStoredAfterIt() = runBlocking {
+    network.onRead = { runBlocking { repository.clearCache() } }
+
+    repository.getWebArticle(url, incognito = false).first()
+
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
   fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking {
     cache.article = WebArticle(url).apply { title = "Kept" }
 
@@ -85,6 +103,7 @@ class DefaultWebArticleRepositoryTest {
     var onRead: () -> Unit = {}
     var reads = 0
     val saves = mutableListOf<WebArticle>()
+    val savedUnder = mutableListOf<String>()
 
     override suspend fun getWebArticle(url: String): WebArticle? {
       reads++
@@ -92,8 +111,9 @@ class DefaultWebArticleRepositoryTest {
       return article
     }
 
-    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle {
+    override suspend fun saveWebArticle(webSite: WebArticle, url: String): WebArticle {
       saves += webSite
+      savedUnder += url
       return webSite
     }
   }

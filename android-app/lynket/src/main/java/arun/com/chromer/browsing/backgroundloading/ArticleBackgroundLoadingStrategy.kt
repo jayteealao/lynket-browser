@@ -33,7 +33,7 @@ constructor(private val articlePreloader: ArticlePreloader) : BackgroundLoadingS
 
   override fun prepare(url: String) {
     articlePreloader.preloadArticle(Uri.parse(url)) { success ->
-      Timber.d("Article mode preloading for $url: $success")
+      Timber.d("Article mode preloading: %b", success)
     }
   }
 }

@@ -65,9 +65,9 @@ class WebArticleCacheStore @Inject constructor(
         }
     }
 
-    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle = withContext(Dispatchers.IO) {
+    override suspend fun saveWebArticle(webSite: WebArticle, url: String): WebArticle = withContext(Dispatchers.IO) {
         try {
-            webSiteDiskCache?.set(webSite.url, webSite)
+            webSiteDiskCache?.set(url, webSite)
             webSite
         } catch (e: Exception) {
             webSite

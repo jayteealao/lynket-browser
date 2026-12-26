@@ -177,19 +177,21 @@ class ParcelDiskCache<T : Parcelable> private constructor(
   /**
    * Deletes every entry and the folder, then opens the cache again in the same folder with the same
    * version and size, so this instance stores and reads again afterwards.
+   *
+   * @throws IOException when the folder could not be deleted or the cache not opened again; the
+   * reopen is still tried after a failed delete.
    */
+  @Throws(IOException::class)
   override fun clear() {
     lock.write {
-      try {
+      val deleteFailure = try {
         cache.delete()
+        null
       } catch (e: IOException) {
-        e.printStackTrace()
+        e
       }
-      try {
-        cache = DiskLruCache.open(dir, version, 1, maxSize)
-      } catch (e: IOException) {
-        e.printStackTrace()
-      }
+      cache = DiskLruCache.open(dir, version, 1, maxSize)
+      if (deleteFailure != null) throw deleteFailure
     }
   }
 

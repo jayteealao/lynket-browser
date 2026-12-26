@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -64,6 +65,9 @@ internal constructor(
 ) : WebsiteRepository {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  /** Counts the clears of the stored pages; a read that started before a clear stores nothing after it. */
+  private val generation = AtomicInteger()
 
   override fun getWebsite(url: String): Flow<Website> = lookUpWebsite(url, incognito = false).map { it.website }
 
@@ -99,6 +103,7 @@ internal constructor(
    * history and reads the network only.
    */
   private fun lookup(url: String, saves: Saves, readsStores: Boolean = true): Flow<WebsiteLookup> = flow {
+    val startedIn = generation.get()
     val known = if (readsStores) {
       cacheStore.getWebsite(url).filterNotNull().firstOrNull()
         ?: historyRepository.get(Website(url))?.takeIf { it.hasDetails() }
@@ -106,7 +111,7 @@ internal constructor(
       null
     }
     if (known != null) {
-      if (saves == Saves.ALL) scope.launch { historyRepository.insert(known) }
+      if (saves == Saves.ALL) scope.launch { if (generation.get() == startedIn) historyRepository.insert(known) }
       emit(WebsiteLookup(known, fetchFailed = false, fromNetwork = false))
       return@flow
     }
@@ -115,7 +120,7 @@ internal constructor(
     if (remote != null) {
       if (saves != Saves.NOTHING) {
         scope.launch {
-          if (fullIncognitoOn()) return@launch
+          if (fullIncognitoOn() || generation.get() != startedIn) return@launch
           cacheStore.saveWebsite(remote)
           if (saves == Saves.ALL) historyRepository.insert(remote)
         }
@@ -126,7 +131,7 @@ internal constructor(
 
     // Nothing found: the page could not be fetched. The visit still goes to history, but the
     // bare address is not cached, so a later lookup fetches the page again.
-    if (saves == Saves.ALL) scope.launch { historyRepository.insert(Website(url)) }
+    if (saves == Saves.ALL) scope.launch { if (generation.get() == startedIn) historyRepository.insert(Website(url)) }
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.catch { throwable ->
     Timber.e(throwable)
@@ -162,16 +167,18 @@ internal constructor(
 
   override suspend fun saveWebColor(url: String): WebColor {
     if (fullIncognitoOn()) return WebColor("", NO_COLOR)
+    val startedIn = generation.get()
     val webSite = getWebsiteWithoutHistory(url).first()
     val host = Uri.parse(webSite.url).host ?: ""
 
     val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite).second
     // Read again after the fetch: incognito may have been turned on while the page was read.
-    if (color == NO_COLOR || fullIncognitoOn()) return WebColor("", NO_COLOR)
+    if (color == NO_COLOR || fullIncognitoOn() || generation.get() != startedIn) return WebColor("", NO_COLOR)
     return cacheStore.saveWebsiteColor(host, color)
   }
 
   override suspend fun clearCache() {
+    generation.incrementAndGet()
     cacheStore.clearCache()
   }
 

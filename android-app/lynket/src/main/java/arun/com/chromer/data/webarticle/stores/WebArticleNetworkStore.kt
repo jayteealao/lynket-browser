@@ -70,7 +70,7 @@ class WebArticleNetworkStore @Inject constructor() : WebArticleStore {
         }
     }
 
-    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle {
+    override suspend fun saveWebArticle(webSite: WebArticle, url: String): WebArticle {
         // Network store doesn't save
         return webSite
     }

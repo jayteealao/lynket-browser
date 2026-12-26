@@ -22,7 +22,12 @@ import arun.com.chromer.data.webarticle.model.WebArticle
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,6 +78,32 @@ class ArticlePreloaderTest {
   }
 
   @Test
+  fun twoPreloadsOfOneAddressAtOnceReadItOnce() = runBlocking {
+    network.gate = CompletableDeferred()
+
+    val first = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url)) }
+    val second = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url)) }
+    withTimeout(5_000) { while (network.reads == 0) delay(10) }
+    delay(200)
+    network.gate!!.complete(Unit)
+
+    assertThat(first.await()).isTrue()
+    assertThat(second.await()).isTrue()
+    assertThat(network.reads).isEqualTo(1)
+    assertThat(cache.saves).hasSize(1)
+  }
+
+  @Test
+  fun aPreloadAfterAFinishedOneReadsAgain() = runBlocking {
+    preloader.preloadArticleSuspend(Uri.parse(url))
+    cache.article = null
+
+    preloader.preloadArticleSuspend(Uri.parse(url))
+
+    assertThat(network.reads).isEqualTo(2)
+  }
+
+  @Test
   fun aPageWithNoArticleIsNoSuccess() = runBlocking {
     network.article = null
 
@@ -83,15 +114,19 @@ class ArticlePreloaderTest {
   private class FakeStore : WebArticleStore {
     @Volatile var article: WebArticle? = null
     @Volatile var reads = 0
+    @Volatile var gate: CompletableDeferred<Unit>? = null
     val saves: MutableList<WebArticle> = Collections.synchronizedList(mutableListOf())
+    val savedUnder: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     override suspend fun getWebArticle(url: String): WebArticle? {
       reads++
+      gate?.await()
       return article
     }
 
-    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle {
+    override suspend fun saveWebArticle(webSite: WebArticle, url: String): WebArticle {
       saves += webSite
+      savedUnder += url
       return webSite
     }
   }

@@ -39,7 +39,7 @@ interface DiskCache<T> {
    */
   fun remove(key: String): Boolean
 
-  /** Deletes all files from the cache directory. */
+  /** Deletes all files from the cache directory; throws an [java.io.IOException] when it could not. */
   fun clear()
 
   /** Returns true if there is a file for [key] in the cache folder. */

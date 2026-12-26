@@ -51,11 +51,16 @@ import arun.com.chromer.util.events.Event
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import arun.com.chromer.util.parser.RxParser
+import arun.com.chromer.util.parser.extraction.ExtractedArticle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Ignore
@@ -170,6 +175,60 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   }
 
   private fun Intent.toolbarColour() = getIntExtra(Constants.EXTRA_KEY_TOOLBAR_COLOR, 0)
+
+  /** Toolbar colour follows the website, no colour is stored, and the page reads with a theme colour. */
+  private fun siteColourMiss(block: () -> Unit) {
+    clearPreferences()
+    preferences.browsingMode(BrowsingMode.SlideOver)
+    runBlocking {
+      userPreferencesRepository.setValues(
+        mapOf(
+          Preferences.TOOLBAR_COLOR_PREF to true,
+          Preferences.DYNAMIC_COLOR to true,
+          Preferences.DYNAMIC_COLOR_WEB to true,
+          Preferences.DYNAMIC_COLOR_APP to false,
+        )
+      )
+    }
+    mockkObject(RxParser)
+    try {
+      coEvery { RxParser.parseUrl(any()) } answers {
+        val address = firstArg<String>()
+        androidx.core.util.Pair<String, ExtractedArticle?>(address, ExtractedArticle(address).apply { title = "Coloured page"; themeColor = "#0B6E4F" })
+      }
+      block()
+    } finally {
+      unmockkObject(RxParser)
+    }
+  }
+
+  @Test
+  fun aNormalTabOnAColourMissFetchesThePageAndStoresItsColour() = siteColourMiss {
+    tabs.openUrl(application, Website(url), fromApp = false)
+    awaitNextStartedActivity(shadowOf(application))
+
+    val deadline = System.currentTimeMillis() + 5_000
+    while (runBlocking { websiteCache.getWebsiteColor(url).color } == Constants.NO_COLOR && System.currentTimeMillis() < deadline) {
+      Thread.sleep(20)
+    }
+    assertThat(runBlocking { websiteCache.getWebsiteColor(url).color }).isEqualTo(STORED_SITE_COLOUR)
+    assertThat(runBlocking { websiteCache.getWebsite(url).first() }).isNotNull()
+    coVerify(atLeast = 1) { RxParser.parseUrl(url) }
+  }
+
+  @Test
+  fun anIncognitoTabOnAColourMissFetchesNothingAndStoresNothing() = siteColourMiss {
+    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    awaitNextStartedActivity(shadowOf(application))
+    preferences.fullIncognitoMode(true)
+    tabs.openUrl(application, Website("https://other.example/"), fromApp = false)
+    awaitNextStartedActivity(shadowOf(application))
+    Thread.sleep(500)
+
+    coVerify(exactly = 0) { RxParser.parseUrl(any()) }
+    assertThat(runBlocking { websiteCache.getWebsiteColor(url).color }).isEqualTo(Constants.NO_COLOR)
+    assertThat(runBlocking { websiteCache.getWebsite(url).first() }).isNull()
+  }
 
   @Test
   fun aNormalTabTakesTheStoredSiteColour() {
