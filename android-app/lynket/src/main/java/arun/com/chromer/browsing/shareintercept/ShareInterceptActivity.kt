@@ -43,8 +43,11 @@ import arun.com.chromer.util.SafeIntent
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.WebUrl
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -72,7 +75,8 @@ class ShareInterceptActivity : BaseActivity() {
         ACTION_SEND -> if (safeIntent.hasExtra(EXTRA_TEXT)) {
           text = intent.extras?.getCharSequence(EXTRA_TEXT)?.toString()
         }
-        ACTION_PROCESS_TEXT -> text = safeIntent.getStringExtra(EXTRA_PROCESS_TEXT)
+        // A selection keeps its styling as a Spanned, which a String extra read loses.
+        ACTION_PROCESS_TEXT -> text = intent.getCharSequenceExtra(EXTRA_PROCESS_TEXT)?.toString()
       }
       if (text?.isNotEmpty() == true) {
         findAndOpenLink(text)
@@ -84,22 +88,27 @@ class ShareInterceptActivity : BaseActivity() {
     }
   }
 
+  /**
+   * Opens the first web link of [receivedText], or searches for it with the chosen engine. A text
+   * that is one link of another kind (mail, phone, a file) is refused. Links are looked for off the
+   * main thread, so a long shared text cannot hold up the screen.
+   */
   private fun findAndOpenLink(receivedText: String) {
-    val urls = Utils.findURLs(receivedText)
-    if (urls.isNotEmpty()) {
-      // use only the first link
-      val url = urls[0]
-      openLink(url)
-    } else {
-      lifecycleScope.launch {
-        try {
-          val provider = searchProviders.selectedProvider.first()
-          val searchUrl = provider.getSearchUrl(receivedText)
-          openLink(searchUrl)
-        } catch (e: Exception) {
-          Timber.e(e)
-          finish()
-        }
+    if (SharedText.isNonWebLink(receivedText)) {
+      Timber.w("Refused a shared link with scheme %s", SharedText.schemeOf(receivedText))
+      invalidLink()
+      return
+    }
+    lifecycleScope.launch {
+      try {
+        // use only the first link
+        val url = withContext(Dispatchers.Default) { Utils.findURLs(receivedText).firstOrNull() }
+        openLink(url ?: searchProviders.selectedProvider.first().getSearchUrl(receivedText))
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Timber.e(e)
+        finish()
       }
     }
   }
