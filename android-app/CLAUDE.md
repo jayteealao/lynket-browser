@@ -32,6 +32,8 @@ Lynket is an Android browser application that provides custom tabs functionality
 
 ### Gradle Commands
 
+**Never use an emulator.** "Android checks: never use an emulator" in the root `AGENTS.md` overrides every device step in this file. Commands below that boot an emulator or a Gradle Managed Device are banned, and those that take a serial may run only against a simulator you started. Report what only an emulator could check as "Not verified".
+
 Run from `android-app/`:
 - `./gradlew :lynket:assembleDebug` - Build the debug APK
 - `./gradlew :lynket:testDebugUnitTest` - Run the JVM unit tests; Compose UI tests also run the accessibility checks of `AccessibilityChecksRule` (`ui/accessibility/AccessibilityChecks.kt`, whose KDoc says what they check)
