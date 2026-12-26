@@ -68,6 +68,7 @@ ROLE_BEFORE=""
 ROLE_CHANGED=""
 CHROME_OFF=""
 NIGHT_BEFORE=""
+VOICE_OFF=""
 
 restore_all() {
   local pid port
@@ -103,6 +104,9 @@ restore_all() {
     ROLE_CHANGED=""
   fi
   stub_switch off
+  local pkg
+  for pkg in $VOICE_OFF; do a shell pm enable "$pkg" >/dev/null 2>&1 || true; done
+  VOICE_OFF=""
   chrome_restore
   a shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
 }
@@ -627,6 +631,14 @@ mode_voice() {
   local stub failures="" log_name
   seed_prefs webhead_enabled_pref=false native_bubbles_preference=false
   chrome_without_first_run
+  # Other recognisers on the phone (Google's speech services) are turned off for the run, so the
+  # mic goes straight to the stub with no "Open with" dialog in between; on again on exit.
+  local other
+  for other in $(a shell pm query-activities -a android.speech.action.RECOGNIZE_SPEECH | tr -d '\r' | sed -n 's/.*packageName=//p' | sort -u); do
+    [ "$other" = "$PKG" ] && continue
+    a shell pm disable-user --user 0 "$other" >/dev/null 2>&1 && VOICE_OFF="$VOICE_OFF $other"
+  done
+  cond "other recognisers turned off for the run:${VOICE_OFF:- none}"
   for stub in VoiceStubActivity VoiceStubTranslucent; do
     if [ "$stub" = VoiceStubActivity ]; then stub_switch opaque; else stub_switch translucent; fi
     sleep 1
