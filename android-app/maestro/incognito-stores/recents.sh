@@ -144,6 +144,7 @@ for name in ("overview-1", "overview-2"):
     print(f"{name} {green} {magenta} {total}")
 PY
 )" || fail "the pixel count failed (is Pillow installed?)"
+COUNTS="$(printf '%s\n' "$COUNTS" | tr -d '\r')"  # Python on Windows ends its lines with CR LF
 
 GREEN_SEEN=0
 MAGENTA_SEEN=0
