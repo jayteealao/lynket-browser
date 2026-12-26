@@ -425,4 +425,38 @@ class WebViewScreenTest {
 
     composeRule.onNodeWithText(text(R.string.web_view_incognito_shared_cookies)).assertDoesNotExist()
   }
+
+  /** Shows a page, scrolls it by [steps] (each the page's next scroll position, as a share of the bar's height), then lets it rest. */
+  private fun settleAfter(vararg steps: Float): Float {
+    val bars = WebViewBarsState()
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100), bars = bars)
+    composeRule.waitForIdle()
+    var height = 0f
+    composeRule.runOnIdle { height = -bars.top.heightOffsetLimit }
+    var y = 0
+    steps.forEach { share ->
+      val next = (share * height).toInt()
+      composeRule.runOnIdle { bars.onPageScroll(next, y) }
+      y = next
+    }
+    composeRule.mainClock.advanceTimeBy(1_000)
+    var fraction = -1f
+    composeRule.runOnIdle { fraction = bars.top.collapsedFraction }
+    return fraction
+  }
+
+  @Test
+  fun aBarLeftAThirdCollapsedSettlesShown() {
+    assertThat(settleAfter(1 / 3f)).isEqualTo(0f)
+  }
+
+  @Test
+  fun aBarLeftMostlyCollapsedFarDownThePageSettlesHidden() {
+    assertThat(settleAfter(3f, 2.6f)).isEqualTo(1f)
+  }
+
+  @Test
+  fun aBarLeftMostlyCollapsedNearTheTopSettlesShown() {
+    assertThat(settleAfter(0.8f)).isEqualTo(0f)
+  }
 }
