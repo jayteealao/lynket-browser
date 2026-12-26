@@ -34,6 +34,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import java.security.MessageDigest
 
 /**
@@ -49,20 +52,23 @@ class ParcelDiskCache<T : Parcelable> private constructor(
   context: Context,
   private val itemClass: Class<T>,
   name: String,
-  maxSize: Long,
+  private val maxSize: Long,
 ) : DiskCache<T> {
 
   private val classLoader: ClassLoader? = itemClass.classLoader
   private val storeExecutor: Executor = Executors.newSingleThreadExecutor()
-  private val cache: DiskLruCache
-  private var saveInUI = true
+  private val dir = File(context.externalCacheDir ?: context.cacheDir, name)
+  private val version = getVersionCode(context) + Build.VERSION.SDK_INT
 
-  init {
-    val cacheDir = context.externalCacheDir ?: context.cacheDir
-    val dir = File(cacheDir, name)
-    val version = getVersionCode(context) + Build.VERSION.SDK_INT
-    cache = DiskLruCache.open(dir, version, 1, maxSize)
-  }
+  /**
+   * Every read and write holds the read side; [clear] holds the write side while it deletes the
+   * cache and opens it again, so no operation meets the closed instance.
+   */
+  private val lock = ReentrantReadWriteLock()
+
+  @Volatile
+  private var cache: DiskLruCache = DiskLruCache.open(dir, version, 1, maxSize)
+  private var saveInUI = true
 
   override fun set(key: String, value: T): T {
     val validKey = validateKey(key)
@@ -83,9 +89,9 @@ class ParcelDiskCache<T : Parcelable> private constructor(
 
   private fun store(parcel: Parcel, key: String) {
     if (saveInUI) {
-      saveValue(cache, parcel, key)
+      lock.read { saveValue(cache, parcel, key) }
     } else {
-      storeExecutor.execute { saveValue(cache, parcel, key) }
+      storeExecutor.execute { lock.read { saveValue(cache, parcel, key) } }
     }
   }
 
@@ -108,13 +114,15 @@ class ParcelDiskCache<T : Parcelable> private constructor(
   private fun getParcel(key: String): Parcel? {
     var value: ByteArray? = null
     var snapshot: DiskLruCache.Snapshot? = null
-    try {
-      snapshot = cache[key] ?: return null
-      value = getBytesFromStream(snapshot.getInputStream(0))
-    } catch (e: IOException) {
-      e.printStackTrace()
-    } finally {
-      snapshot?.close()
+    lock.read {
+      try {
+        snapshot = cache[key] ?: return null
+        value = getBytesFromStream(snapshot.getInputStream(0))
+      } catch (e: IOException) {
+        e.printStackTrace()
+      } finally {
+        snapshot?.close()
+      }
     }
     val parcel = Parcel.obtain()
     if (value != null) {
@@ -159,25 +167,36 @@ class ParcelDiskCache<T : Parcelable> private constructor(
 
   override fun remove(key: String): Boolean {
     try {
-      return cache.remove(validateKey(key))
+      return lock.read { cache.remove(validateKey(key)) }
     } catch (e: IOException) {
       e.printStackTrace()
     }
     return false
   }
 
+  /**
+   * Deletes every entry and the folder, then opens the cache again in the same folder with the same
+   * version and size, so this instance stores and reads again afterwards.
+   */
   override fun clear() {
-    try {
-      cache.delete()
-    } catch (e: IOException) {
-      e.printStackTrace()
+    lock.write {
+      try {
+        cache.delete()
+      } catch (e: IOException) {
+        e.printStackTrace()
+      }
+      try {
+        cache = DiskLruCache.open(dir, version, 1, maxSize)
+      } catch (e: IOException) {
+        e.printStackTrace()
+      }
     }
   }
 
   override fun exists(key: String): Boolean {
     var snapshot: DiskLruCache.Snapshot? = null
     try {
-      snapshot = cache[validateKey(key)]
+      snapshot = lock.read { cache[validateKey(key)] }
       return snapshot != null && snapshot.getLength(0) > 0
     } catch (e: IOException) {
       e.printStackTrace()
@@ -189,7 +208,7 @@ class ParcelDiskCache<T : Parcelable> private constructor(
 
   override fun close() {
     try {
-      cache.close()
+      lock.write { cache.close() }
     } catch (e: IOException) {
       e.printStackTrace()
     }

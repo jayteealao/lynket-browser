@@ -158,6 +158,23 @@ class ParcelDiskCacheCompatTest {
   }
 
   @Test
+  fun aClearedCacheIsEmptyAndStoresAgain() {
+    val cache = openCache()
+    cache.set("one", item)
+    cache.set("two", item)
+
+    cache.clear()
+
+    assertNull(cache.get("one"))
+    assertNull(cache.get("two"))
+    cache.set("three", item)
+    assertEquals(item, cache.get("three"))
+    assertTrue(cache.exists("three"))
+    cache.close()
+    assertEquals(item, openCache().get("three"))
+  }
+
+  @Test
   fun theSameVersionKeepsEntriesAndANewVersionEmptiesTheCache() {
     setVersionCode(7)
     val first = openCache()
