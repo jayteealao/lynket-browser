@@ -51,6 +51,25 @@ case "$SERIAL" in
 esac
 
 source "$(dirname "$0")/../webheads/lib.sh"
+
+# One copy per device: a second copy would close the pages of the first and write the same files.
+LOCK="${TMPDIR:-/tmp}/web-view-check-$SERIAL.lock"
+if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+  echo "refusing: another web-view-check.sh (process $(cat "$LOCK")) drives $SERIAL" >&2
+  exit 2
+fi
+echo $$ > "$LOCK"
+
+# Every adb call goes through this check: a device that is gone ends the run at once.
+a() {
+  if [ "$(adb -s "$SERIAL" get-state 2>/dev/null | tr -d '\r')" != device ]; then
+    echo "web-view-check: $SERIAL is gone; stopping" >&2
+    # $$ is the script itself, also inside a command substitution.
+    kill -TERM $$
+    exit 3
+  fi
+  adb -s "$SERIAL" "$@"
+}
 WV_HERE="$(hostpath "$(cd "$(dirname "$0")" && pwd)")"
 mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
@@ -62,12 +81,14 @@ NOTICE="This phone's web view shares cookies between incognito and normal pages.
 PORT=""
 SERVER_PID=""
 on_exit() {
-  [ -n "$PORT" ] && a reverse --remove "tcp:$PORT" >/dev/null 2>&1 || true
+  rm -f "$LOCK"
+  [ -n "$PORT" ] && adb -s "$SERIAL" reverse --remove "tcp:$PORT" >/dev/null 2>&1 || true
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" >/dev/null 2>&1 || true
   # Web View mode and incognito go with the app's data.
-  a shell pm clear "$PKG" >/dev/null 2>&1 || true
+  adb -s "$SERIAL" shell pm clear "$PKG" >/dev/null 2>&1 || true
 }
 trap on_exit EXIT
+trap 'exit 3' TERM
 
 FAILS=0
 pass() { log "PASS $MODE $RUN: $*"; }
