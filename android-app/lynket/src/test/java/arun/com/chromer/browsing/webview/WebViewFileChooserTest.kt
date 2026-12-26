@@ -1,0 +1,136 @@
+/*
+ *  Lynket
+ *
+ *  Copyright (C) 2026 Arunkumar
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+package arun.com.chromer.browsing.webview
+
+import android.app.Activity
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import arun.com.chromer.R
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+/** A file field opens a picker; the pick, and also a cancel, answers the page exactly once. */
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(application = HiltTestApplication::class)
+class WebViewFileChooserTest {
+  @get:Rule
+  val hiltRule = HiltAndroidRule(this)
+
+  private val application: Application get() = RuntimeEnvironment.getApplication()
+
+  @Before
+  fun setUp() {
+    hiltRule.inject()
+  }
+
+  private fun open(): WebViewActivity {
+    val intent = Intent(application, WebViewActivity::class.java).setData(Uri.parse("https://example.com/form"))
+    return Robolectric.buildActivity(WebViewActivity::class.java, intent).setup().get()
+  }
+
+  private fun WebViewActivity.ownWebView(): WebView =
+    WebViewActivity::class.java.getDeclaredField("webView").apply { isAccessible = true }.get(this) as WebView
+
+  private val params = object : WebChromeClient.FileChooserParams() {
+    override fun getMode() = MODE_OPEN
+    override fun getAcceptTypes() = arrayOf("*/*")
+    override fun isCaptureEnabled() = false
+    override fun getTitle(): CharSequence? = null
+    override fun getFilenameHint(): String? = null
+    override fun createIntent() = Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+  }
+
+  /** Records each answer the page gets. */
+  private class Answers : ValueCallback<Array<Uri>?> {
+    val got = mutableListOf<List<Uri>?>()
+    override fun onReceiveValue(value: Array<Uri>?) {
+      got += value?.toList()
+    }
+  }
+
+  private fun WebViewActivity.chooseFile(answers: Answers): Boolean {
+    val view = ownWebView()
+    return shadowOf(view).webChromeClient.onShowFileChooser(view, answers, params)
+  }
+
+  @Test
+  fun aFileFieldOpensThePickerAndThePickAnswersThePage() {
+    val activity = open()
+    val answers = Answers()
+
+    assertThat(activity.chooseFile(answers)).isTrue()
+    val started = shadowOf(activity).nextStartedActivityForResult
+    assertThat(started.intent.action).isEqualTo(Intent.ACTION_GET_CONTENT)
+
+    val picked = Uri.parse("content://files/1")
+    shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent().setData(picked))
+
+    assertThat(answers.got).containsExactly(listOf(picked))
+  }
+
+  @Test
+  fun aCancelAnswersThePageWithNothing() {
+    val activity = open()
+    val answers = Answers()
+    activity.chooseFile(answers)
+    val started = shadowOf(activity).nextStartedActivityForResult
+
+    shadowOf(activity).receiveResult(started.intent, Activity.RESULT_CANCELED, null)
+
+    assertThat(answers.got).containsExactly(null)
+  }
+
+  @Test
+  fun aSecondFieldBeforeAPickAnswersTheFirstWithNothing() {
+    val activity = open()
+    val first = Answers()
+    val second = Answers()
+    activity.chooseFile(first)
+    activity.chooseFile(second)
+    val started = shadowOf(activity).nextStartedActivityForResult
+
+    val picked = Uri.parse("content://files/2")
+    shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, Intent().setData(picked))
+
+    assertThat(first.got).containsExactly(null)
+    assertThat(second.got).containsExactly(listOf(picked))
+  }
+
+  @Test
+  fun withNoPickerThePageGetsNothingAndAMessage() {
+    val activity = open()
+    shadowOf(application).checkActivities(true)
+    val answers = Answers()
+
+    assertThat(activity.chooseFile(answers)).isTrue()
+
+    assertThat(answers.got).containsExactly(null)
+    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(application.getString(R.string.web_view_no_file_picker))
+  }
+}
