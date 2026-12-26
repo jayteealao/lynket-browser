@@ -230,8 +230,8 @@ class BrowsingDialogViewModelsTest {
   fun aFailedFaviconStillGivesAnIconAndTheSiteName() = runTest(dispatcher) {
     val placeholder = mockk<Bitmap>()
     val repo = mockk<WebsiteRepository> {
-      every { getWebsite(url) } returns flowOf(site())
-      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(placeholder, 0)
+      every { getWebsiteWithoutSaving(url) } returns flowOf(site())
+      every { getWebsiteIconWithPlaceholderAndColor(any(), true) } returns android.util.Pair(placeholder, 0)
     }
     val vm = ShortcutCreatorViewModel(SavedStateHandle(), repo).apply { ioDispatcher = dispatcher }
     assertThat(vm.canCreate(vm.state.value, "x")).isFalse()
@@ -248,8 +248,8 @@ class BrowsingDialogViewModelsTest {
   @Test
   fun aTypedNameIsKeptAcrossRecreation() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> {
-      every { getWebsite(url) } returns flowOf(site())
-      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
+      every { getWebsiteWithoutSaving(url) } returns flowOf(site())
+      every { getWebsiteIconWithPlaceholderAndColor(any(), true) } returns android.util.Pair(mockk<Bitmap>(), 0)
     }
     val state = SavedStateHandle()
     ShortcutCreatorViewModel(state, repo).onNameChange("Verge")
@@ -257,5 +257,24 @@ class BrowsingDialogViewModelsTest {
     vm.start(url)
     advanceUntilIdle()
     assertThat(vm.name.value).isEqualTo("Verge")
+  }
+
+  @Test
+  fun addingAShortcutRecordsNoVisitAndStoresNothing() = runTest(dispatcher) {
+    val repo = mockk<WebsiteRepository> {
+      every { getWebsite(any()) } returns flowOf(site())
+      every { getWebsiteWithoutHistory(any()) } returns flowOf(site())
+      every { getWebsiteWithoutSaving(url) } returns flowOf(site())
+      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
+    }
+    val vm = ShortcutCreatorViewModel(SavedStateHandle(), repo).apply { ioDispatcher = dispatcher }
+    vm.start(url)
+    advanceUntilIdle()
+
+    assertThat(vm.state.value).isInstanceOf(ShortcutState.Ready::class.java)
+    verify(exactly = 0) { repo.getWebsite(any()) }
+    verify(exactly = 0) { repo.getWebsiteWithoutHistory(any()) }
+    verify(exactly = 1) { repo.getWebsiteIconWithPlaceholderAndColor(any(), true) }
+    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), false) }
   }
 }

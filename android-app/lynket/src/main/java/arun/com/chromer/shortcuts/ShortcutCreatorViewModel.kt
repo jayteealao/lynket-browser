@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import arun.com.chromer.util.WebUrl
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -57,10 +58,12 @@ class ShortcutCreatorViewModel @Inject constructor(
     if (started) return
     started = true
     viewModelScope.launch {
-      val website = runCatching { websiteRepository.getWebsite(url).first() }
-        .onFailure { Timber.e(it, "Shortcut site lookup failed for %s", url) }
+      // Adding a shortcut is not a visit: the page details and its icon are read without storing
+      // anything, no history row, no stored page and no icon in the image disk cache.
+      val website = runCatching { websiteRepository.getWebsiteWithoutSaving(url).first() }
+        .onFailure { Timber.e(it, "Shortcut site lookup failed for %s", WebUrl.hostForLog(url)) }
         .getOrNull() ?: Website(url)
-      val icon = withContext(ioDispatcher) { websiteRepository.getWebsiteIconWithPlaceholderAndColor(website).first }
+      val icon = withContext(ioDispatcher) { websiteRepository.getWebsiteIconWithPlaceholderAndColor(website, incognito = true).first }
       name.compareAndSet(null, website.safeLabel())
       state.value = ShortcutState.Ready(website, icon)
     }
