@@ -17,6 +17,7 @@ import android.net.Uri
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.browsing.amp.AmpResolverActivity
 import arun.com.chromer.browsing.article.ArticleActivity
+import arun.com.chromer.browsing.webview.fullWindowIntent
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.tabs.CATEGORY_INCOGNITO
@@ -77,6 +78,17 @@ class BrowsingActivityIncognitoTest : LynketRobolectricSuite() {
     val intent = unmarked(ArticleActivity::class.java).addCategory(CATEGORY_INCOGNITO)
 
     assertThat(article(intent).get().incognito).isTrue()
+  }
+
+  @Test
+  fun theFullWindowOfAnIncognitoBubblePageCarriesTheMarkThatOutlivesAReboot() {
+    val incognito = fullWindowIntent(application, page, incognito = true, toolbarColour = 0)
+    assertThat(incognito.hasCategory(CATEGORY_INCOGNITO)).isTrue()
+    assertThat(incognito.isMarkedIncognito()).isTrue()
+
+    val normal = fullWindowIntent(application, page, incognito = false, toolbarColour = 0)
+    assertThat(normal.hasCategory(CATEGORY_INCOGNITO)).isFalse()
+    assertThat(normal.isMarkedIncognito()).isFalse()
   }
 
   @Test

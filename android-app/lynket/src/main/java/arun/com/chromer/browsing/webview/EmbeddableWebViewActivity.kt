@@ -33,7 +33,7 @@ import arun.com.chromer.bubbles.pageCount
 import arun.com.chromer.bubbles.system.BubbleCloser
 import arun.com.chromer.bubbles.system.EXTRA_BUBBLE_NOTIFICATION_ID
 import arun.com.chromer.data.preferences.BrowsingMode
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
@@ -141,6 +141,6 @@ class EmbeddableWebViewActivity : WebViewActivity() {
 internal fun fullWindowIntent(context: Context, address: String, incognito: Boolean, toolbarColour: Int): Intent =
   Intent(context, WebViewActivity::class.java)
     .setData(Uri.parse(address))
-    .putExtra(EXTRA_KEY_INCOGNITO, incognito)
+    .apply { if (incognito) markIncognito() }
     .putExtra(EXTRA_KEY_TOOLBAR_COLOR, toolbarColour)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)

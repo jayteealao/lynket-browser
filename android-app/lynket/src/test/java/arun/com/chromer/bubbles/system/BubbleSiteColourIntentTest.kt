@@ -11,6 +11,7 @@
 
 package arun.com.chromer.bubbles.system
 
+import arun.com.chromer.tabs.isMarkedIncognito
 import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
@@ -69,7 +70,7 @@ class BubbleSiteColourIntentTest {
     val intent = bubbleIntent()
     assertThat(intent.toolbarColour()).isEqualTo(SITE_COLOUR)
     assertThat(intent.dataString).isEqualTo(URL)
-    assertThat(intent.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, true)).isFalse()
+    assertThat(intent.isMarkedIncognito()).isFalse()
     assertThat(intent.getIntExtra(EXTRA_BUBBLE_NOTIFICATION_ID, 0)).isEqualTo(bubbleNotificationId(URL))
   }
 

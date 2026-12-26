@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.webview
 
+import arun.com.chromer.tabs.isMarkedIncognito
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
@@ -169,7 +170,7 @@ class OpenInFullWindowTest {
     assertThat(intent.dataString).isEqualTo(second)
     val flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
     assertThat(intent.flags and flags).isEqualTo(flags)
-    assertThat(intent.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, true)).isFalse()
+    assertThat(intent.isMarkedIncognito()).isFalse()
     assertThat(intent.getIntExtra(Constants.EXTRA_KEY_TOOLBAR_COLOR, 0)).isEqualTo(BLUE)
     assertThat(intent.hasExtra(EXTRA_BUBBLE_NOTIFICATION_ID)).isFalse()
 
