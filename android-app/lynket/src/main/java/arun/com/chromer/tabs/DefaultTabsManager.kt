@@ -63,7 +63,6 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.extenstions.isPackageInstalled
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.EXTRA_KEY_BUBBLE_REFUSAL
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.EXTRA_KEY_LINK_SOURCE_APP
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
@@ -153,9 +152,9 @@ constructor(
       return
     }
 
-    // Check if already an instance for this URL is there in our tasks
-    if (reOrderTabByUrl(context, website)) {
-      // Just bring it to front
+    // An open tab of this page in the same mode comes to the front; a tab of the other mode is
+    // never reused for it.
+    if (findTaskAndExecuteAction(context, website, activityNames = null, incognito = isIncognito) { it.moveToFront() }) {
       return
     }
 
@@ -183,7 +182,7 @@ constructor(
           // go with it before it can open the page.
           addFlags(FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
           if (isIncognito) {
-            putExtra(EXTRA_KEY_INCOGNITO, true)
+            markIncognito()
           }
           // The resolver opens the page later; it passes the app colour source on.
           if (linkSource.filtered.isNotEmpty()) {
@@ -297,8 +296,8 @@ constructor(
               val taskComponentMatches = activityNames?.contains(componentClassName)
                 ?: TabsManager.ALL_BROWSING_ACTIVITIES.contains(componentClassName)
 
-              // sdlc-debt: the mark is an extra, which Android drops from a task's intent after a reboot; a durable mark replaces it.
-              val modeMatches = incognito == null || intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false) == incognito
+              // The mark is read from the category too, which a task restored after a reboot keeps.
+              val modeMatches = incognito == null || intent.isMarkedIncognito() == incognito
 
               if (taskComponentMatches && urlMatches && modeMatches) {
                 foundAction(task)
@@ -317,7 +316,7 @@ constructor(
   }
 
   override fun minimizeTabByUrl(url: String, fromClass: String, incognito: Boolean) {
-    eventBus.tryEmit(Event.TabEvent.Minimized(url, getTabType(fromClass)))
+    eventBus.tryEmit(Event.TabEvent.Minimized(url, getTabType(fromClass), incognito))
     if (preferences.browsingMode() != BrowsingMode.SlideOver || preferences.minimizeToWebHead()) {
       // When minimizing, don't try to handle aggressive loading cases.
       openWebHeads(application, website = Website(url), fromMinimize = true, incognito = incognito)
@@ -397,7 +396,10 @@ constructor(
   ) {
     // App-wide incognito makes an article incognito too, whoever opened it.
     val isIncognito = preferences.fullIncognitoMode() || incognito
-    if (!reOrderTabByUrl(context, website, listOf(ArticleActivity::class.java.name))) {
+    val reordered = findTaskAndExecuteAction(context, website, listOf(ArticleActivity::class.java.name), incognito = isIncognito) {
+      it.moveToFront()
+    }
+    if (!reordered) {
       val intent = Intent(context, ArticleActivity::class.java).apply {
         data = website.preferredUri()
         if (context !is Activity) {
@@ -408,7 +410,7 @@ constructor(
           addFlags(FLAG_ACTIVITY_MULTIPLE_TASK)
         }
         if (isIncognito) {
-          putExtra(EXTRA_KEY_INCOGNITO, true)
+          markIncognito()
         }
         putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource))
       }
@@ -462,7 +464,7 @@ constructor(
         putExtra(EXTRA_KEY_WEBSITE, website)
         putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource))
         if (isIncognito) {
-          putExtra(EXTRA_KEY_INCOGNITO, true)
+          markIncognito()
         }
         extras?.let(::putExtras)
       }

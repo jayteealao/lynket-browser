@@ -45,6 +45,7 @@ import arun.com.chromer.MainActivity
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.data.preferences.BrowsingMode
+import arun.com.chromer.util.events.Event
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -395,8 +396,16 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     assertThat(service?.dataString).isEqualTo(url)
   }
 
-  /** App tasks of browsing pages, each as (task id, address, activity class); [incognito] names the incognito ones. */
-  private fun appTasks(vararg tasks: Triple<Int, String, Class<*>>, incognito: Set<Int> = emptySet()): List<ActivityManager.AppTask> {
+  /**
+   * App tasks of browsing pages, each as (task id, address, activity class); [incognito] names the
+   * incognito ones (the extra, as an intent made before the category was written), [restored] the
+   * incognito ones restored after a reboot (only the category: Android drops a task's extras).
+   */
+  private fun appTasks(
+    vararg tasks: Triple<Int, String, Class<*>>,
+    incognito: Set<Int> = emptySet(),
+    restored: Set<Int> = emptySet(),
+  ): List<ActivityManager.AppTask> {
     val appTasks = tasks.map { (id, address, activity) ->
       ShadowAppTask.newInstance().also { task ->
         shadowOf(task).setTaskInfo(
@@ -404,6 +413,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
             taskId = id
             baseIntent = Intent(application, activity).setData(Uri.parse(address)).apply {
               if (id in incognito) putExtra(Constants.EXTRA_KEY_INCOGNITO, true)
+              if (id in restored) addCategory(CATEGORY_INCOGNITO)
             }
           }
         )
@@ -561,6 +571,131 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val started = shadowApp.nextStartedActivity
     assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
     assertThat(started?.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
+  }
+
+  /** Slide over, a tab in the web view, no setting that makes every link incognito. */
+  private fun tabsInSlideOver() {
+    clearPreferences()
+    preferences.browsingMode(BrowsingMode.SlideOver)
+    preferences.useWebView(true)
+    shadowOf(application).clearNextStartedActivities()
+  }
+
+  /** The tab openUrl() starts, or null when none starts within [timeoutMs]. */
+  private fun startedWithin(shadowApp: ShadowApplication, timeoutMs: Long = 1_500): Intent? = try {
+    awaitNextStartedActivity(shadowApp, timeoutMs)
+  } catch (e: AssertionError) {
+    null
+  }
+
+  @Test
+  fun anIncognitoLinkDoesNotBringTheNormalTabOfItsPageForward() {
+    tabsInSlideOver()
+    val (normal) = appTasks(Triple(31, url, CustomTabActivity::class.java))
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+
+    val started = startedWithin(shadowApp)
+    assertThat(started?.dataString).isEqualTo(url)
+    assertThat(started?.isMarkedIncognito()).isTrue()
+    assertThat(started?.hasCategory(CATEGORY_INCOGNITO)).isTrue()
+    assertThat(shadowOf(normal).hasMovedToFront()).isFalse()
+  }
+
+  @Test
+  fun aNormalLinkDoesNotBringTheIncognitoTabOfItsPageForward() {
+    tabsInSlideOver()
+    val (incognitoTab) = appTasks(Triple(31, url, CustomTabActivity::class.java), incognito = setOf(31))
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    val started = startedWithin(shadowApp)
+    assertThat(started?.dataString).isEqualTo(url)
+    assertThat(started?.isMarkedIncognito()).isFalse()
+    assertThat(shadowOf(incognitoTab).hasMovedToFront()).isFalse()
+  }
+
+  @Test
+  fun anIncognitoTabRestoredAfterARebootIsReusedOnlyForAnIncognitoLink() {
+    tabsInSlideOver()
+    val (restoredTab) = appTasks(Triple(31, url, CustomTabActivity::class.java), restored = setOf(31))
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+    val normalOpen = startedWithin(shadowApp)
+    assertThat(normalOpen?.dataString).isEqualTo(url)
+    assertThat(normalOpen?.isMarkedIncognito()).isFalse()
+    assertThat(shadowOf(restoredTab).hasMovedToFront()).isFalse()
+
+    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    assertThat(startedWithin(shadowApp)).isNull()
+    assertThat(shadowOf(restoredTab).hasMovedToFront()).isTrue()
+  }
+
+  @Test
+  fun anIncognitoArticleDoesNotBringTheNormalArticleOfItsPageForward() {
+    tabsInSlideOver()
+    val (normal) = appTasks(Triple(41, url, ArticleActivity::class.java))
+    val shadowApp = shadowOf(application)
+
+    tabs.openArticle(application, Website(url), incognito = true)
+
+    val started = shadowApp.nextStartedActivity
+    assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
+    assertThat(started?.isMarkedIncognito()).isTrue()
+    assertThat(started?.hasCategory(CATEGORY_INCOGNITO)).isTrue()
+    assertThat(shadowOf(normal).hasMovedToFront()).isFalse()
+  }
+
+  @Test
+  fun aNormalArticleDoesNotBringTheIncognitoArticleOfItsPageForward() {
+    tabsInSlideOver()
+    val (incognitoTab) = appTasks(Triple(41, url, ArticleActivity::class.java), incognito = setOf(41))
+    val shadowApp = shadowOf(application)
+
+    tabs.openArticle(application, Website(url))
+
+    val started = shadowApp.nextStartedActivity
+    assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
+    assertThat(started?.isMarkedIncognito()).isFalse()
+    assertThat(shadowOf(incognitoTab).hasMovedToFront()).isFalse()
+  }
+
+  @Test
+  fun anIncognitoArticleRestoredAfterARebootIsReusedOnlyForAnIncognitoArticle() {
+    tabsInSlideOver()
+    val (restoredTab) = appTasks(Triple(41, url, ArticleActivity::class.java), restored = setOf(41))
+    val shadowApp = shadowOf(application)
+
+    tabs.openArticle(application, Website(url))
+    assertThat(shadowApp.nextStartedActivity?.isMarkedIncognito()).isFalse()
+    assertThat(shadowOf(restoredTab).hasMovedToFront()).isFalse()
+
+    tabs.openArticle(application, Website(url), incognito = true)
+    assertThat(shadowApp.nextStartedActivity).isNull()
+    assertThat(shadowOf(restoredTab).hasMovedToFront()).isTrue()
+  }
+
+  @Test
+  fun withANormalAndAnIncognitoTabOfOnePageMinimizeActsOnlyOnTheTabThatAsked() {
+    clearPreferences()
+    val page = "http://127.0.0.1/article.html"
+    fun reader(incognito: Boolean) = Robolectric.buildActivity(
+      ArticleActivity::class.java,
+      Intent(application, ArticleActivity::class.java).setData(Uri.parse(page)).apply { if (incognito) markIncognito() },
+    ).create().get()
+    val normal = reader(incognito = false)
+    val incognitoTab = reader(incognito = true)
+
+    val fromIncognito = Event.TabEvent.Minimized(page, ARTICLE, incognito = true)
+    assertThat(incognitoTab.minimizes(fromIncognito)).isTrue()
+    assertThat(normal.minimizes(fromIncognito)).isFalse()
+
+    val fromNormal = Event.TabEvent.Minimized(page, ARTICLE, incognito = false)
+    assertThat(normal.minimizes(fromNormal)).isTrue()
+    assertThat(incognitoTab.minimizes(fromNormal)).isFalse()
   }
 
   /** openUrl() starts the service from a background coroutine, so wait for it (bounded). */

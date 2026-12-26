@@ -32,11 +32,11 @@ import arun.com.chromer.bubbles.system.BubbleRefusedActivity
 import arun.com.chromer.data.Result
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.EventBus
 import arun.com.chromer.util.events.Event
@@ -82,7 +82,7 @@ abstract class BrowsingActivity : BaseActivity() {
       finish()
       return
     }
-    incognito = intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false)
+    incognito = intent.isMarkedIncognito()
     observeViewModel(savedInstanceState)
     setupMinimize()
   }
@@ -112,15 +112,19 @@ abstract class BrowsingActivity : BaseActivity() {
     // Phase 8: Migrated from RxJava to Kotlin Flow
     lifecycleScope.launch {
       eventBus.observe<Event.TabEvent.Minimized>()
-        .filter { event ->
-          // Check if the minimize event is for this activity and URL
-          event.url.equals(getCurrentUrl(), ignoreCase = true)
-        }
+        .filter(::minimizes)
         .collect {
           moveTaskToBack(true)
         }
     }
   }
+
+  /**
+   * Whether a minimize of [event] is for this page: its address, in its mode. With a normal and an
+   * incognito tab of one page open, only the tab that asked goes to the back.
+   */
+  internal fun minimizes(event: Event.TabEvent.Minimized): Boolean =
+    event.url.equals(getCurrentUrl(), ignoreCase = true) && event.incognito == incognito
 
   private fun observeViewModel(savedInstanceState: Bundle?) {
     browsingViewModel.apply {

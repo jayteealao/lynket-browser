@@ -57,6 +57,7 @@ import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.bubbles.webheads.WebHeadService
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.util.Utils
@@ -153,7 +154,7 @@ class CustomTabs @Inject constructor(
     private fun openIncognitoWebView(act: Activity, uri: Uri) {
         try {
             act.startActivity(
-                Intent(act, WebViewActivity::class.java).setData(uri).putExtra(EXTRA_KEY_INCOGNITO, true)
+                Intent(act, WebViewActivity::class.java).setData(uri).markIncognito()
             )
         } catch (e: ActivityNotFoundException) {
             Timber.e(e, "No web view to open an incognito link in")
@@ -538,7 +539,7 @@ class CustomTabs @Inject constructor(
             try {
                 val intent = Intent(activity, WebViewActivity::class.java)
                 intent.data = uri
-                if (incognito) intent.putExtra(EXTRA_KEY_INCOGNITO, true)
+                if (incognito) intent.markIncognito()
                 activity.startActivity(intent)
             } catch (e: ActivityNotFoundException) {
                 Toast.makeText(activity, activity.getString(R.string.unxp_err), Toast.LENGTH_SHORT).show()
