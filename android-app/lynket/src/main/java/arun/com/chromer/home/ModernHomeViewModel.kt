@@ -13,6 +13,7 @@ package arun.com.chromer.home
 
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import arun.com.chromer.R
@@ -61,6 +62,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ModernHomeViewModel @Inject constructor(
+  savedState: SavedStateHandle,
   private val application: Application,
   private val historyRepository: ModernHistoryRepository,
   private val preferencesRepository: UserPreferencesRepository,
@@ -137,7 +139,9 @@ class ModernHomeViewModel @Inject constructor(
     .catch { emit(true) }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
-  private val query = MutableStateFlow("")
+  /** The search text, kept across process death so its suggestions come back with it. */
+  val query: StateFlow<String>
+    field = savedState.getMutableStateFlow(QUERY, "")
 
   val suggestions: StateFlow<Suggestions> = query
     .foldSuggestions(SUGGESTIONS_DEBOUNCE_MS) { text ->
@@ -297,5 +301,6 @@ class ModernHomeViewModel @Inject constructor(
   private companion object {
     const val ACTIVE_TABS_POLL_MS = 750L
     const val SUGGESTIONS_DEBOUNCE_MS = 200L
+    const val QUERY = "query"
   }
 }

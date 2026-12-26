@@ -11,6 +11,7 @@
 
 package arun.com.chromer.home
 
+import androidx.lifecycle.SavedStateHandle
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -116,6 +117,7 @@ class ModernHomeViewModelTest {
      */
     private fun createViewModel(): ModernHomeViewModel {
         return ModernHomeViewModel(
+            savedState = SavedStateHandle(),
             application = application,
             historyRepository = historyRepository,
             preferencesRepository = preferencesRepository,

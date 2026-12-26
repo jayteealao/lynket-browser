@@ -73,7 +73,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -207,7 +206,8 @@ fun HomeScreen(
   val isOnline by viewModel.isOnline.collectAsStateWithLifecycle()
   val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
   val selectedEngine by viewModel.selectedSearchEngine.collectAsStateWithLifecycle()
-  var query by rememberSaveable { mutableStateOf("") }
+  // The view model keeps the text across process death; the field owns it while it is open.
+  val query by viewModel.query.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val noVoiceApps = stringResource(R.string.no_voice_rec_apps)
   val scope = rememberCoroutineScope()
@@ -226,7 +226,7 @@ fun HomeScreen(
     loadError = (uiState as? HomeUiState.Error)?.message,
   )
   val actions = HomeActions(
-    onQueryChange = { query = it; viewModel.onQueryChange(it) },
+    onQueryChange = viewModel::onQueryChange,
     onSubmit = { viewModel.submitSearch(context, it) },
     onSuggestion = { item ->
       when (item) {
