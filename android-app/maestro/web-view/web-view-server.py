@@ -1,4 +1,4 @@
-"""The fixture server of the web view device checks.
+"""The fixture server of the web view check (web-view-sim-check.sh).
 
 Usage: python maestro/web-view/web-view-server.py <port> <log>
 
@@ -8,7 +8,7 @@ Usage: python maestro/web-view/web-view-server.py <port> <log>
   GET /file          a small text file sent as a download named lynket-check.txt
 
 Every request appends "<path>\t<Cookie header, or ->" to <log>, so a read shows which cookie the
-page's WebView profile sent. Binds 127.0.0.1 only; a device reaches it through adb reverse. Port 0
+page's WebView profile sent. Binds 127.0.0.1 only; android-simulator reaches it directly. Port 0
 picks a free port; the first line printed is "port <n>".
 """
 
