@@ -358,9 +358,9 @@ constructor(
               }
               proceed = false
             } else if (incognito) {
-              withContext(Dispatchers.Main) {
-                doIncognitoAction(activity, url, linkSource)
-              }
+              // Awaited, as the normal open below: the intercept screen finishes its task as soon
+              // as this returns, and a tab started after that would be lost.
+              doIncognitoAction(activity, url, linkSource)
               proceed = false
             }
           }
@@ -751,8 +751,8 @@ constructor(
     }
   }
 
-  private fun doIncognitoAction(activity: Activity, url: String, linkSource: LinkSource) {
-    openUrl(activity, Website(url), fromApp = false, incognito = true, linkSource = linkSource)
+  private suspend fun doIncognitoAction(activity: Activity, url: String, linkSource: LinkSource) {
+    openUrlInternal(activity, Website(url), fromApp = false, incognito = true, linkSource = linkSource)
     if (BuildConfig.DEBUG) {
       Handler(Looper.getMainLooper()).post {
         Toast.makeText(activity, "Incognito", Toast.LENGTH_SHORT).show()
