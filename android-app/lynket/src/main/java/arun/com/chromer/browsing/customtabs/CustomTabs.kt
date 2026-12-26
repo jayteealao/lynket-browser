@@ -57,7 +57,6 @@ import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.bubbles.webheads.WebHeadService
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Privacy
-import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.tabs.putPrivacy
@@ -101,8 +100,15 @@ class CustomTabs @Inject constructor(
     /** The sheet options the last [prepare] read, which the launch log names. */
     private var sheetOptions: SheetOptions? = null
 
+    /**
+     * The privacy of the page, which [forUrl] sets: an incognito page opens in an ephemeral tab,
+     * which keeps no cookies or history, and is not tied to a session that preloaded links.
+     */
+    private lateinit var privacy: Privacy
+
     /** Whether the tab opens ephemeral: the browser keeps no cookies or history of it. */
-    private var incognito = false
+    private val incognito: Boolean
+        get() = privacy.isIncognito
 
     init {
         noAnimation = false
@@ -143,19 +149,19 @@ class CustomTabs @Inject constructor(
                 }
                 Timber.d("Launched url: %s", uri.toString())
             } catch (e: Exception) {
-                CUSTOM_TABS_FALLBACK.openUri(act, uri, incognito)
+                CUSTOM_TABS_FALLBACK.openUri(act, uri, privacy)
                 Timber.e("Called fallback even though a package was found, weird Exception : %s", e.toString())
             }
         } else {
             Timber.e("Called fallback since no package found!")
-            CUSTOM_TABS_FALLBACK.openUri(act, uri, incognito)
+            CUSTOM_TABS_FALLBACK.openUri(act, uri, privacy)
         }
     }
 
     private fun openIncognitoWebView(act: Activity, uri: Uri) {
         try {
             act.startActivity(
-                Intent(act, WebViewActivity::class.java).setData(uri).markIncognito()
+                Intent(act, WebViewActivity::class.java).setData(uri).putPrivacy(Privacy.Incognito)
             )
         } catch (e: ActivityNotFoundException) {
             Timber.e(e, "No web view to open an incognito link in")
@@ -170,21 +176,14 @@ class CustomTabs @Inject constructor(
     }
 
     /**
-     * Exposed method to set the url for which this CCT should be launched
+     * Sets the page this Custom Tab opens, and its privacy: an incognito page opens in an ephemeral
+     * tab.
      *
      * @param url Url of the web site
      */
-    fun forUrl(url: String): CustomTabs {
+    fun forUrl(url: String, privacy: Privacy): CustomTabs {
         this.url = url.trim()
-        return this
-    }
-
-    /**
-     * Opens the page in an ephemeral tab, for an incognito link: the browser keeps no cookies or
-     * history of it, and the tab is not tied to a session that preloaded links.
-     */
-    fun incognito(on: Boolean): CustomTabs {
-        incognito = on
+        this.privacy = privacy
         return this
     }
 
@@ -248,7 +247,6 @@ class CustomTabs @Inject constructor(
         // Dispose reference
         activity = null
         customTabsSession = null
-        incognito = false
         return sheet
     }
 
@@ -439,7 +437,7 @@ class CustomTabs @Inject constructor(
         val act = activity ?: return
         // The mark makes the copy sensitive, and its category keeps this tab's item apart from the
         // item of a tab in the other mode (pending intents that differ only in extras are one).
-        val clipboardIntent = Intent(act, CopyToClipboardReceiver::class.java).apply { if (incognito) markIncognito() }
+        val clipboardIntent = Intent(act, CopyToClipboardReceiver::class.java).putPrivacy(privacy)
         val serviceIntentPending = callbackBroadcast(act, 0, clipboardIntent.putExtra(EXTRA_KEY_ORIGINAL_URL, url))
         builder!!.addMenuItem(act.getString(R.string.copy_link), serviceIntentPending)
     }
@@ -484,7 +482,7 @@ class CustomTabs @Inject constructor(
         builder!!.setSecondaryToolbarViews(
             createBottomBarRemoteViews(act),
             getClickableIDs(),
-            getOnClickPendingIntent(act, url!!, incognito)
+            getOnClickPendingIntent(act, url!!, privacy)
         )
     }
 
@@ -521,9 +519,9 @@ class CustomTabs @Inject constructor(
         /**
          * @param activity The Activity that wants to open the Uri.
          * @param uri      The uri to be opened by the fallback.
-         * @param incognito Whether the page must open incognito.
+         * @param privacy  Whether the page must open incognito.
          */
-        fun openUri(activity: Activity, uri: Uri, incognito: Boolean)
+        fun openUri(activity: Activity, uri: Uri, privacy: Privacy)
     }
 
     companion object {
@@ -543,13 +541,13 @@ class CustomTabs @Inject constructor(
         /**
          * Fallback in case there was en error launching custom tabs
          */
-        private val CUSTOM_TABS_FALLBACK = CustomTabsFallback { activity, uri, incognito ->
+        private val CUSTOM_TABS_FALLBACK = CustomTabsFallback { activity, uri, privacy ->
             val string = activity.getString(R.string.fallback_msg)
             Toast.makeText(activity, string, Toast.LENGTH_SHORT).show()
             try {
                 val intent = Intent(activity, WebViewActivity::class.java)
                 intent.data = uri
-                if (incognito) intent.markIncognito()
+                intent.putPrivacy(privacy)
                 activity.startActivity(intent)
             } catch (e: ActivityNotFoundException) {
                 Toast.makeText(activity, activity.getString(R.string.unxp_err), Toast.LENGTH_SHORT).show()

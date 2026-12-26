@@ -83,11 +83,11 @@ class BrowsingActivityIncognitoTest : LynketRobolectricSuite() {
 
   @Test
   fun theFullWindowOfAnIncognitoBubblePageCarriesTheMarkThatOutlivesAReboot() {
-    val incognito = fullWindowIntent(application, page, incognito = true, toolbarColour = 0)
+    val incognito = fullWindowIntent(application, page, privacy = Privacy.Incognito, toolbarColour = 0)
     assertThat(incognito.hasCategory(CATEGORY_INCOGNITO)).isTrue()
     assertThat(incognito.isMarkedIncognito()).isTrue()
 
-    val normal = fullWindowIntent(application, page, incognito = false, toolbarColour = 0)
+    val normal = fullWindowIntent(application, page, privacy = Privacy.Normal, toolbarColour = 0)
     assertThat(normal.hasCategory(CATEGORY_INCOGNITO)).isFalse()
     assertThat(normal.isMarkedIncognito()).isFalse()
   }

@@ -33,8 +33,9 @@ import arun.com.chromer.bubbles.pageCount
 import arun.com.chromer.bubbles.system.BubbleCloser
 import arun.com.chromer.bubbles.system.EXTRA_BUBBLE_NOTIFICATION_ID
 import arun.com.chromer.data.preferences.BrowsingMode
-import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
+import arun.com.chromer.shared.Privacy
+import arun.com.chromer.tabs.putPrivacy
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -114,7 +115,7 @@ class EmbeddableWebViewActivity : WebViewActivity() {
    */
   fun openInFullWindow() {
     if (!inBubble || isFinishing || leavingForFullWindow) return
-    startActivity(fullWindowIntent(this, getCurrentUrl(), incognito, toolbarColour))
+    startActivity(fullWindowIntent(this, getCurrentUrl(), privacy, toolbarColour))
     leavingForFullWindow = true
     lifecycleScope.launch {
       delay(FULL_WINDOW_CLOSE_LIMIT_MS)
@@ -138,9 +139,9 @@ class EmbeddableWebViewActivity : WebViewActivity() {
  * its own, so Android opens it full screen and not in the bubble. Only the page on screen moves, not
  * its history.
  */
-internal fun fullWindowIntent(context: Context, address: String, incognito: Boolean, toolbarColour: Int): Intent =
+internal fun fullWindowIntent(context: Context, address: String, privacy: Privacy, toolbarColour: Int): Intent =
   Intent(context, WebViewActivity::class.java)
     .setData(Uri.parse(address))
-    .apply { if (incognito) markIncognito() }
+    .putPrivacy(privacy)
     .putExtra(EXTRA_KEY_TOOLBAR_COLOR, toolbarColour)
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)

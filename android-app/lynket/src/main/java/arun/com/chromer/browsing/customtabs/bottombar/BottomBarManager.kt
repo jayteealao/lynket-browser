@@ -92,10 +92,10 @@ object BottomBarManager {
    * The PendingIntent the provider sends when one of [getClickableIDs] is tapped. It is mutable and
    * names [BottomBarReceiver], so the provider can add the page address and the clicked view id.
    */
-  fun getOnClickPendingIntent(context: Context, url: String, incognito: Boolean = false): PendingIntent {
+  fun getOnClickPendingIntent(context: Context, url: String, privacy: Privacy): PendingIntent {
     val broadcastIntent = Intent(context, BottomBarReceiver::class.java)
       .putExtra(Constants.EXTRA_KEY_ORIGINAL_URL, url)
-      .putPrivacy(Privacy.of(incognito))
+      .putPrivacy(privacy)
     return callbackBroadcast(context, Random().nextInt(), broadcastIntent)
   }
 }

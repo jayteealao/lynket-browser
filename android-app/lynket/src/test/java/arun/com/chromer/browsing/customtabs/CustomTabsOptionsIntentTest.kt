@@ -22,6 +22,7 @@ import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.R
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.isMarkedIncognito
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -64,7 +65,7 @@ class CustomTabsOptionsIntentTest : LynketRobolectricSuite() {
     shadowOf(optionsItem(this)).savedIntent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false)
 
   private fun tab(activity: Activity, incognito: Boolean) =
-    CustomTabs(activity).forUrl("https://example.com/page").incognito(incognito).buildIntent()
+    CustomTabs(activity).forUrl("https://example.com/page", Privacy.of(incognito)).buildIntent()
 
   @Test
   fun anIncognitoTabKeepsIncognitoOptionsAfterANormalTabOpens() {

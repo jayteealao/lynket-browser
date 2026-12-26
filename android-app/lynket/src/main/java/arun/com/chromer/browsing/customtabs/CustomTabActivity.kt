@@ -59,9 +59,8 @@ class CustomTabActivity : BrowsingActivity() {
 
     if (savedInstanceState == null) {
       sheetLaunch = customTabs
-        .forUrl(intent.dataString!!)
+        .forUrl(intent.dataString!!, privacy)
         .toolbarColor(toolbarColor)
-        .incognito(incognito)
         .launch()
     } else finish()
   }

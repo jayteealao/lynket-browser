@@ -20,6 +20,7 @@ import androidx.browser.customtabs.CustomTabsIntent.EXTRA_DISABLE_BACKGROUND_INT
 import androidx.browser.customtabs.CustomTabsIntent.EXTRA_INITIAL_ACTIVITY_HEIGHT_PX
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.data.preferences.BrowsingMode
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Before
@@ -47,7 +48,7 @@ class CustomTabsSheetIntentTest : LynketRobolectricSuite() {
     activity = Robolectric.buildActivity(Activity::class.java).setup().get()
   }
 
-  private fun tabs() = CustomTabs(activity).forUrl(url)
+  private fun tabs() = CustomTabs(activity).forUrl(url, Privacy.Normal)
 
   @Test
   fun theDefaultKeysBuildTheFullScreenIntentAndAPlainLaunch() {

@@ -56,8 +56,8 @@ import arun.com.chromer.browsing.menu.MenuDelegate
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.ui.reader.ReaderScreen
-import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.util.image.LocalIncognitoImages
 import arun.com.chromer.ui.theme.ThemeMode
@@ -194,7 +194,7 @@ class ArticleActivity : BrowsingActivity() {
   private fun openImage(imageUrl: String) {
     try {
       startActivity(
-        Intent(this, ImageViewActivity::class.java).setData(Uri.parse(imageUrl)).apply { if (incognito) markIncognito() }
+        Intent(this, ImageViewActivity::class.java).setData(Uri.parse(imageUrl)).putPrivacy(privacy)
       )
     } catch (e: Exception) {
       Timber.w(e, "Could not open the image viewer")

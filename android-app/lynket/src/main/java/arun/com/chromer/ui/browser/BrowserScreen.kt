@@ -22,7 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
 import arun.com.chromer.settings.Preferences
-import arun.com.chromer.tabs.markIncognito
+import arun.com.chromer.shared.Privacy
+import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.ui.navigation.LynketNavigator
 import timber.log.Timber
 
@@ -56,5 +57,5 @@ internal fun browserIntent(context: Context, url: String): Intent =
   Intent(context, CustomTabActivity::class.java).apply {
     data = Uri.parse(url)
     flags = Intent.FLAG_ACTIVITY_NEW_TASK
-    if (Preferences.get(context).fullIncognitoMode()) markIncognito()
+    putPrivacy(Privacy.of(Preferences.get(context).fullIncognitoMode()))
   }

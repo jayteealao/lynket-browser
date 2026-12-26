@@ -21,7 +21,6 @@
 package arun.com.chromer.bubbles.system
 
 import arun.com.chromer.shared.Privacy
-import arun.com.chromer.tabs.markIncognito
 import android.app.*
 import android.app.NotificationManager.IMPORTANCE_HIGH
 import android.content.Context
@@ -175,7 +174,7 @@ constructor(
       notificationId,
       Intent(context, EmbeddableWebViewActivity::class.java).apply {
         data = Uri.parse(website.url)
-        if (bubbleData.incognito) markIncognito()
+        putPrivacy(Privacy.of(bubbleData.incognito))
         // Only this intent names the bubble: the page opened from the shortcut is not in one.
         putExtra(EXTRA_BUBBLE_NOTIFICATION_ID, notificationId)
         // The page opens in the site's colour; an incognito bubble and a site with no colour open on the app colour.

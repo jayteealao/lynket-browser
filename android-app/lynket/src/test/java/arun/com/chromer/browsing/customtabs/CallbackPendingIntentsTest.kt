@@ -21,6 +21,7 @@ import arun.com.chromer.browsing.customtabs.bottombar.BottomBarManager
 import arun.com.chromer.browsing.customtabs.bottombar.BottomBarReceiver
 import arun.com.chromer.browsing.customtabs.callbacks.CopyToClipboardReceiver
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertThrows
@@ -39,7 +40,7 @@ class CallbackPendingIntentsTest : LynketRobolectricSuite() {
 
   @Test
   fun bottomBarCallbackIsMutableAndNamesItsReceiver() {
-    val pending = BottomBarManager.getOnClickPendingIntent(application, url)
+    val pending = BottomBarManager.getOnClickPendingIntent(application, url, Privacy.Normal)
 
     assertThat(pending.isImmutable).isFalse()
     val saved = shadowOf(pending).savedIntent
@@ -49,7 +50,7 @@ class CallbackPendingIntentsTest : LynketRobolectricSuite() {
 
   @Test
   fun theFillInReachesTheReceiver() {
-    val pending = BottomBarManager.getOnClickPendingIntent(application, url)
+    val pending = BottomBarManager.getOnClickPendingIntent(application, url, Privacy.Normal)
     val fillIn = Intent()
       .setData(Uri.parse(current))
       .putExtra(CustomTabsIntent.EXTRA_REMOTEVIEWS_CLICKED_ID, R.id.bottom_bar_share)

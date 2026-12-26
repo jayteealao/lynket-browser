@@ -25,6 +25,7 @@ import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.R
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.data.preferences.BrowsingMode
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import io.mockk.mockk
@@ -89,7 +90,7 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
     assertThat(CustomTabs.customTabPackage(application)).isEqualTo("org.example.chosen")
   }
 
-  private fun tabs(activity: Activity) = CustomTabs(activity).forUrl("https://example.com/page")
+  private fun tabs(activity: Activity, privacy: Privacy) = CustomTabs(activity).forUrl("https://example.com/page", privacy)
 
   private fun openActivityWithProvider(): Activity {
     installProvider(provider, ephemeral = true)
@@ -102,7 +103,7 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
   fun anIncognitoLaunchAsksForAnEphemeralTab() {
     val activity = openActivityWithProvider()
 
-    val built = tabs(activity).incognito(true).buildIntent()
+    val built = tabs(activity, Privacy.Incognito).buildIntent()
 
     assertThat(built.isEphemeralBrowsingEnabled).isTrue()
     assertThat(built.intent.getBooleanExtra(EXTRA_ENABLE_EPHEMERAL_BROWSING, false)).isTrue()
@@ -112,7 +113,7 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
   fun aNormalLaunchCarriesNoEphemeralExtra() {
     val activity = openActivityWithProvider()
 
-    val built = tabs(activity).buildIntent()
+    val built = tabs(activity, Privacy.Normal).buildIntent()
 
     assertThat(built.intent.hasExtra(EXTRA_ENABLE_EPHEMERAL_BROWSING)).isFalse()
     assertThat(built.isEphemeralBrowsingEnabled).isFalse()
@@ -123,11 +124,11 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
     val activity = openActivityWithProvider()
     preferences.customTabSheet(true)
 
-    val intent = tabs(activity).incognito(true).buildIntent().intent
+    val intent = tabs(activity, Privacy.Incognito).buildIntent().intent
     assertThat(intent.getBooleanExtra(EXTRA_ENABLE_EPHEMERAL_BROWSING, false)).isTrue()
     assertThat(intent.hasExtra(EXTRA_INITIAL_ACTIVITY_HEIGHT_PX)).isTrue()
 
-    assertThat(tabs(activity).incognito(true).launch()).isTrue()
+    assertThat(tabs(activity, Privacy.Incognito).launch()).isTrue()
     val started = shadowOf(activity).nextStartedActivityForResult
     assertThat(started.requestCode).isEqualTo(CustomTabs.SHEET_REQUEST)
     assertThat(started.intent.getBooleanExtra(EXTRA_ENABLE_EPHEMERAL_BROWSING, false)).isTrue()
@@ -138,10 +139,10 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
     val activity = openActivityWithProvider()
     val session = mockk<CustomTabsSession>(relaxed = true)
 
-    val incognito = tabs(activity).withSession(session).incognito(true).buildIntent().intent
+    val incognito = tabs(activity, Privacy.Incognito).withSession(session).buildIntent().intent
     assertThat(incognito.extras?.getBinder(CustomTabsIntent.EXTRA_SESSION)).isNull()
 
-    val normal = tabs(activity).withSession(session).buildIntent().intent
+    val normal = tabs(activity, Privacy.Normal).withSession(session).buildIntent().intent
     assertThat(normal.extras?.getBinder(CustomTabsIntent.EXTRA_SESSION)).isNotNull()
   }
 
@@ -165,11 +166,11 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
     val activity = openActivityWithProvider()
     preferences.bottomBar(false)
 
-    val incognito = tabs(activity).incognito(true).buildIntent()
+    val incognito = tabs(activity, Privacy.Incognito).buildIntent()
     assertThat(menuIntent(incognito, R.string.minimize).getBooleanExtra(EXTRA_KEY_INCOGNITO, false)).isTrue()
     assertThat(menuIntent(incognito, R.string.chromer_options).getBooleanExtra(EXTRA_KEY_INCOGNITO, false)).isTrue()
 
-    val normal = tabs(activity).buildIntent()
+    val normal = tabs(activity, Privacy.Normal).buildIntent()
     assertThat(menuIntent(normal, R.string.minimize).getBooleanExtra(EXTRA_KEY_INCOGNITO, true)).isFalse()
     assertThat(menuIntent(normal, R.string.chromer_options).getBooleanExtra(EXTRA_KEY_INCOGNITO, true)).isFalse()
   }
@@ -179,7 +180,7 @@ class CustomTabsEphemeralIntentTest : LynketRobolectricSuite() {
     val activity = openActivityWithProvider()
     preferences.bottomBar(true)
 
-    val built = tabs(activity).incognito(true).buildIntent()
+    val built = tabs(activity, Privacy.Incognito).buildIntent()
     @Suppress("DEPRECATION")
     val pending = built.intent.getParcelableExtra<PendingIntent>(CustomTabsIntent.EXTRA_REMOTEVIEWS_PENDINGINTENT)!!
     assertThat(shadowOf(pending).savedIntent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false)).isTrue()
