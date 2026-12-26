@@ -33,6 +33,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -85,6 +86,9 @@ open class WebViewActivity : BrowsingActivity() {
 
   @Inject
   lateinit var networkMonitor: NetworkMonitor
+
+  @Inject
+  lateinit var incognitoWebProfile: IncognitoWebProfile
 
   private var webView: WebView? = null
   private var swipeRefresh: SwipeRefreshLayout? = null
@@ -148,11 +152,29 @@ open class WebViewActivity : BrowsingActivity() {
     }
     Timber.d("WebView created")
     webView = view
+    incognitoWebProfile.webViewMade()
+    // An incognito page takes its profile before any other use of its WebView; it may load later,
+    // once the profile is ready.
+    var profileReady = !incognito
+    var setUp = false
+    val savedPage = savedInstanceState?.getBundle(KEY_WEB_VIEW_STATE)
+    val load = load@{
+      if (webView !== view || isDestroyed) return@load
+      val restored = savedPage?.let { view.restoreState(it) } != null
+      mainFrameAddress = url
+      if (!restored) view.loadUrl(url)
+    }
+    if (incognito) {
+      incognitoWebProfile.attach(view) {
+        profileReady = true
+        if (setUp) load()
+      }
+    }
     hideFromScreenShareWhenIncognito(view)
     setupWebView(view)
-    val restored = savedInstanceState?.getBundle(KEY_WEB_VIEW_STATE)?.let { view.restoreState(it) } != null
+    setUp = true
     mainFrameAddress = url
-    if (!restored) view.loadUrl(url)
+    if (profileReady) load()
     onBackPressedDispatcher.addCallback(this, webBackCallback)
 
     val menuItems = menuDelegate.menuItems()
@@ -272,6 +294,11 @@ open class WebViewActivity : BrowsingActivity() {
       }
     }
     view.settings.javaScriptEnabled = true
+    // Sites keep their storage. An incognito page without its own profile would share it with
+    // normal pages, so it has none and reads no cache.
+    val sharesData = incognito && !incognitoWebProfile.supported
+    view.settings.domStorageEnabled = !sharesData
+    if (sharesData) view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
     view.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY -> bars.onPageScroll(scrollY, oldScrollY) }
   }
 
@@ -286,6 +313,7 @@ open class WebViewActivity : BrowsingActivity() {
     // The back and forward list lives in the app process, so it survives the renderer.
     stateAfterRendererGone = runCatching { Bundle().also { view.saveState(it) } }.getOrNull()
     (view.parent as? ViewGroup)?.removeView(view)
+    if (incognito) incognitoWebProfile.release(view)
     view.destroy()
     if (isFinishing || isDestroyed) return
     val recoveries = intent.getIntExtra(EXTRA_RENDERER_RECOVERIES, 0)
@@ -339,6 +367,7 @@ open class WebViewActivity : BrowsingActivity() {
   override fun onDestroy() {
     webView?.let { view ->
       (view.parent as? ViewGroup)?.removeView(view)
+      if (incognito) incognitoWebProfile.release(view)
       view.destroy()
     }
     webView = null
