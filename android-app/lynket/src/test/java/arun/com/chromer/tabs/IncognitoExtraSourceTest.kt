@@ -56,6 +56,7 @@ class IncognitoExtraSourceTest {
 
   private companion object {
     const val DEFINITION = "const val EXTRA_KEY_INCOGNITO = \"EXTRA_KEY_INCOGNITO\""
-    val NAMES = listOf("EXTRA_KEY_INCOGNITO", "CATEGORY_INCOGNITO")
+    // The names of the extra and the category, and the category's own string.
+    val NAMES = listOf("EXTRA_KEY_INCOGNITO", "CATEGORY_INCOGNITO", "arun.com.chromer.category.INCOGNITO")
   }
 }
