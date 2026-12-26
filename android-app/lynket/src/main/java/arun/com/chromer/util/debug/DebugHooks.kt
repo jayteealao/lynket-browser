@@ -35,6 +35,9 @@ interface DebugHooks {
   /** A forced delay of the per-app list in milliseconds, 0 for none. */
   fun perAppLoadDelayMs(context: Context): Long = 0
 
+  /** True when the web view must act as on a phone whose WebView has no separate profiles. */
+  fun webProfilesOff(context: Context): Boolean = false
+
   /** No switch is on. */
   object None : DebugHooks
 

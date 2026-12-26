@@ -30,6 +30,8 @@ import javax.inject.Singleton
  * - `webhead-start-fail`: the web head service start is refused, so a check sees the fallback to a tab.
  * - `per-app-slow-load`: each per-app list load waits the number of milliseconds in the file
  *   (3000 when it is empty), so a check sees the loading skeleton.
+ * - `no-web-profiles`: the web view acts as on a phone whose WebView has no separate profiles,
+ *   so a check sees incognito pages without site storage and the shared cookies notice.
  */
 @Singleton
 class FileDebugHooks @Inject constructor() : DebugHooks {
@@ -54,8 +56,12 @@ class FileDebugHooks @Inject constructor() : DebugHooks {
     return runCatching { file.readText().trim().toLong() }.getOrDefault(DEFAULT_DELAY_MS).coerceIn(0, 30_000)
   }
 
+  override fun webProfilesOff(context: Context): Boolean =
+    switchFile(context, NO_WEB_PROFILES_FILE).exists()
+
   companion object {
     const val FAULT_DIR = "debug-faults"
+    const val NO_WEB_PROFILES_FILE = "no-web-profiles"
     const val STRICT_MODE_FILE = "strict-mode"
     const val START_FAIL_FILE = "webhead-start-fail"
     const val SLOW_LOAD_FILE = "per-app-slow-load"
