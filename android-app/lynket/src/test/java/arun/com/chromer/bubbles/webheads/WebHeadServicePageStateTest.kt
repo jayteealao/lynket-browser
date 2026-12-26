@@ -228,8 +228,20 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
     finishLookup(B, fetchFailed = false)
     idle()
 
-    verify(timeout = 5_000) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
-    verify(timeout = 5_000) { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
+    // The lookups come back through the main thread, so it is idled while the icon reads are awaited.
+    val bothAsked = {
+      runCatching {
+        verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
+        verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
+      }.isSuccess
+    }
+    val deadline = System.currentTimeMillis() + 5_000
+    while (!bothAsked() && System.currentTimeMillis() < deadline) {
+      Thread.sleep(10)
+      idle()
+    }
+    verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
+    verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
     verify(exactly = 0) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, false) }
   }
 
