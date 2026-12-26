@@ -23,11 +23,13 @@ import arun.com.chromer.bubbles.webheads.motion.PageState
 import arun.com.chromer.data.website.WebsiteLookup
 import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.NO_COLOR
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -46,7 +48,7 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
   private val repository = mockk<WebsiteRepository>(relaxed = true) {
     every { lookUpWebsite(any(), any()) } answers { lookupOf(firstArg()) }
     every { fetchWebsite(any(), any()) } answers { fetchOf(firstArg()) }
-    every { getWebsiteRoundIconAndColor(any()) } returns Pair.create(mockk<Drawable>(), NO_COLOR)
+    every { getWebsiteRoundIconAndColor(any(), any()) } returns Pair.create(mockk<Drawable>(), NO_COLOR)
   }
 
   @Synchronized
@@ -208,6 +210,27 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
     idle()
 
     assertThat(service.head(B).pageState).isEqualTo(PageState.Loading)
+  }
+
+  @Test
+  fun an_incognito_head_asks_for_its_icon_in_memory_only_and_a_normal_head_does_not() {
+    ShadowSettings.setCanDrawOverlays(true)
+    val controller = Robolectric.buildService(
+      WebHeadService::class.java,
+      intentFor(A).putExtra(EXTRA_KEY_INCOGNITO, true),
+    ).create()
+    controller.get().websiteRepository = repository
+    controller.startCommand(0, 1)
+    controller.withIntent(intentFor(B)).startCommand(0, 2)
+    idle()
+
+    finishLookup(A, fetchFailed = false)
+    finishLookup(B, fetchFailed = false)
+    idle()
+
+    verify(timeout = 5_000) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
+    verify(timeout = 5_000) { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
+    verify(exactly = 0) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, false) }
   }
 
   private companion object {

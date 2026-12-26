@@ -85,7 +85,7 @@ class ViewModelRecreateTest {
   fun theTypedShortcutNameSurvivesRecreationAndTheSiteLoadsAgainWithoutReplacingIt() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> {
       every { getWebsite(url) } returns flowOf(Website("The Verge", url, null, null, null, null, false, 0, 1))
-      every { getWebsiteIconWithPlaceholderAndColor(any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
+      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(mockk<Bitmap>(), 0)
     }
     viewModelScenario {
       ShortcutCreatorViewModel(createSavedStateHandle(), repo).apply { ioDispatcher = dispatcher }

@@ -135,11 +135,11 @@ class WebsiteDiskStore @Inject constructor(
         return EMPTY_ICON_COLOR_PAIR
     }
 
-    override fun getWebsiteRoundIconAndColor(website: Website): Pair<Drawable, Int> {
+    override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> {
         return EMPTY_DRAWABLE_PAIR
     }
 
-    override fun getWebsiteIconWithPlaceholderAndColor(website: Website): Pair<Bitmap, Int> {
+    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> {
         return EMPTY_ICON_COLOR_PAIR
     }
 

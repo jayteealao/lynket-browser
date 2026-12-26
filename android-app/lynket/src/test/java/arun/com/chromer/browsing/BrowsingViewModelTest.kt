@@ -62,7 +62,7 @@ class BrowsingViewModelTest {
       every { getWebsite(url) } returns flowOf(website)
       every { getWebsiteWithoutHistory(url) } returns flowOf(website)
       every { getWebsiteWithoutSaving(url) } returns flowOf(website)
-      every { getWebsiteIconWithPlaceholderAndColor(any()) } returns android.util.Pair(null, Constants.NO_COLOR)
+      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(null, Constants.NO_COLOR)
     }
 
   private fun vm(repo: WebsiteRepository = repository()) = BrowsingViewModel(application, preferences, repo)
@@ -142,6 +142,6 @@ class BrowsingViewModelTest {
       expectNoEvents()
       cancelAndIgnoreRemainingEvents()
     }
-    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any()) }
+    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), any()) }
   }
 }

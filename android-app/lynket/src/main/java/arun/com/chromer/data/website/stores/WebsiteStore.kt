@@ -45,7 +45,7 @@ interface WebsiteStore {
 
     fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int>
 
-    fun getWebsiteRoundIconAndColor(website: Website): Pair<Drawable, Int>
+    fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean = false): Pair<Drawable, Int>
 
-    fun getWebsiteIconWithPlaceholderAndColor(website: Website): Pair<Bitmap, Int>
+    fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean = false): Pair<Bitmap, Int>
 }

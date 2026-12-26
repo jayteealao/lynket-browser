@@ -186,11 +186,11 @@ internal constructor(
     return webNetworkStore.getWebsiteIconAndColor(website)
   }
 
-  override fun getWebsiteRoundIconAndColor(website: Website): Pair<Drawable, Int> {
-    return webNetworkStore.getWebsiteRoundIconAndColor(website)
+  override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> {
+    return webNetworkStore.getWebsiteRoundIconAndColor(website, incognito)
   }
 
-  override fun getWebsiteIconWithPlaceholderAndColor(website: Website): Pair<Bitmap, Int> {
-    return webNetworkStore.getWebsiteIconWithPlaceholderAndColor(website)
+  override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> {
+    return webNetworkStore.getWebsiteIconWithPlaceholderAndColor(website, incognito)
   }
 }

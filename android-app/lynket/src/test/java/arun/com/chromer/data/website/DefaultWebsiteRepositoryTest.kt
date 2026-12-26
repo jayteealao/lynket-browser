@@ -403,10 +403,10 @@ class DefaultWebsiteRepositoryTest {
     override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> =
       throw UnsupportedOperationException()
 
-    override fun getWebsiteRoundIconAndColor(website: Website): Pair<Drawable, Int> =
+    override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> =
       throw UnsupportedOperationException()
 
-    override fun getWebsiteIconWithPlaceholderAndColor(website: Website): Pair<Bitmap, Int> =
+    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> =
       throw UnsupportedOperationException()
   }
 

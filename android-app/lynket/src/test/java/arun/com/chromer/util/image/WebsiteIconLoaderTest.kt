@@ -19,6 +19,7 @@ import arun.com.chromer.util.Utils
 import coil3.ImageLoader
 import coil3.asImage
 import coil3.intercept.Interceptor
+import coil3.request.CachePolicy
 import coil3.request.ErrorResult
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
@@ -115,5 +116,18 @@ class WebsiteIconLoaderTest {
     val favicon = bitmap(64)
 
     assertThat(WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(favicon))).isSameInstanceAs(favicon)
+  }
+
+  @Test
+  fun anIncognitoFaviconSkipsTheDiskCacheAndANormalOneKeepsIt() = runTest {
+    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)), incognito = true)
+    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)), incognito = true)
+    WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(bitmap(64)), incognito = true)
+    assertThat(requests.map { it.diskCachePolicy }).containsExactly(CachePolicy.DISABLED, CachePolicy.DISABLED, CachePolicy.DISABLED)
+
+    requests.clear()
+    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)))
+    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)))
+    assertThat(requests.map { it.diskCachePolicy }).containsExactly(CachePolicy.ENABLED, CachePolicy.ENABLED)
   }
 }

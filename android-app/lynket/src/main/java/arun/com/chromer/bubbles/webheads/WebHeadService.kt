@@ -525,7 +525,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
             // page is read from the network.
             if (!lookup.fromNetwork) finishFromTheNetwork(head, isIncognito)
           }
-          .map { lookup -> websiteRepository.getWebsiteRoundIconAndColor(lookup.website) }
+          .map { lookup -> websiteRepository.getWebsiteRoundIconAndColor(lookup.website, isIncognito) }
           .flowOn(Dispatchers.IO)
           .catch { error ->
             Timber.e(error)

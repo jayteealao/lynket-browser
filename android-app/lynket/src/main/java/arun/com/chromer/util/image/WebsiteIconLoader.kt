@@ -48,7 +48,8 @@ import java.util.Locale
  * A favicon decodes at no more than its largest use ([LARGEST_ICON_DP]), and a smaller favicon keeps
  * its own size; bitmaps are software (they are read by Palette and drawn on a Canvas). When a website has no usable favicon, [iconWithPlaceholder] draws a letter
  * placeholder: a 56 dp circle in the website theme colour (or one of seven fixed colours) with
- * the first letter of the address.
+ * the first letter of the address. An incognito icon is kept in memory only, never in the image
+ * disk cache.
  */
 object WebsiteIconLoader {
 
@@ -72,13 +73,14 @@ object WebsiteIconLoader {
     Color.parseColor("#BDE4A8")
   )
 
-  private fun request(context: Context, url: String, circleCrop: Boolean): ImageRequest =
+  private fun request(context: Context, url: String, circleCrop: Boolean, incognito: Boolean): ImageRequest =
     ImageRequest.Builder(context)
       .data(url)
       .size(largestIconPx(context))
       .precision(Precision.INEXACT)
       .allowHardware(false)
       .apply { if (circleCrop) transformations(CircleCropTransformation()) }
+      .keepOnDiskUnless(incognito)
       .build()
 
   /**
@@ -92,10 +94,11 @@ object WebsiteIconLoader {
     url: String?,
     circleCrop: Boolean = false,
     imageLoader: ImageLoader = context.imageLoader,
+    incognito: Boolean = false,
   ): Bitmap? {
     if (url.isNullOrEmpty() || !WebUrl.hasWebScheme(url)) return null
     return try {
-      (imageLoader.executeBlocking(request(context, url, circleCrop)) as? SuccessResult)
+      (imageLoader.executeBlocking(request(context, url, circleCrop, incognito)) as? SuccessResult)
         ?.image
         ?.toBitmap()
     } catch (e: Exception) {
@@ -109,10 +112,11 @@ object WebsiteIconLoader {
     context: Context,
     url: String?,
     imageLoader: ImageLoader = context.imageLoader,
+    incognito: Boolean = false,
   ): Bitmap? {
     if (url.isNullOrEmpty() || !WebUrl.hasWebScheme(url)) return null
     return try {
-      (imageLoader.execute(request(context, url, circleCrop = false)) as? SuccessResult)
+      (imageLoader.execute(request(context, url, circleCrop = false, incognito = incognito)) as? SuccessResult)
         ?.image
         ?.toBitmap()
     } catch (e: Exception) {
@@ -130,14 +134,16 @@ object WebsiteIconLoader {
     context: Context,
     website: Website,
     imageLoader: ImageLoader = context.imageLoader,
-  ): Bitmap? = withPlaceholder(website, favicon(context, website.faviconUrl, imageLoader = imageLoader))
+    incognito: Boolean = false,
+  ): Bitmap? = withPlaceholder(website, favicon(context, website.faviconUrl, imageLoader = imageLoader, incognito = incognito))
 
   /** Suspending form of [iconWithPlaceholder]. */
   suspend fun loadIconWithPlaceholder(
     context: Context,
     website: Website,
     imageLoader: ImageLoader = context.imageLoader,
-  ): Bitmap? = withPlaceholder(website, loadFavicon(context, website.faviconUrl, imageLoader))
+    incognito: Boolean = false,
+  ): Bitmap? = withPlaceholder(website, loadFavicon(context, website.faviconUrl, imageLoader, incognito))
 
   private fun withPlaceholder(website: Website, favicon: Bitmap?): Bitmap? = try {
     if (isValidFavicon(favicon)) {
