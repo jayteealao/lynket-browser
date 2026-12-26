@@ -27,6 +27,7 @@ import android.os.Looper
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
 import arun.com.chromer.browsing.webview.EmbeddableWebViewActivity
 import arun.com.chromer.browsing.webview.WebViewActivity
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.ActivityLifeCycleCallbackAdapter
 import timber.log.Timber
 import javax.inject.Inject
@@ -60,7 +61,8 @@ abstract class BrowsingBackgroundLoadingStrategy(
 
   abstract val activityClasses: List<Class<out Activity>>
 
-  override fun prepare(url: String) {
+  // The tab itself carries the privacy of its page: this only moves the started tab to the back.
+  override fun prepare(url: String, privacy: Privacy) {
     application.safeActivityStarted { startedActivity, unRegisterAction ->
       if (activityClasses.any { it.isAssignableFrom(startedActivity.javaClass) }) {
         val activityUrl = startedActivity.intent?.dataString

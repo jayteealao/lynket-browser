@@ -597,7 +597,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   private fun preLoadForArticle(head: WebHeadState) {
     if (!preloadsArticle(head)) return
-    articlePreloader.preloadArticle(Uri.parse(head.url)) { success ->
+    articlePreloader.preloadArticle(Uri.parse(head.url), Privacy.of(head.incognito)) { success ->
       Timber.d("Head article preloaded: %b", success)
     }
   }

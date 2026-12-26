@@ -418,8 +418,8 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
     assertThat(service.preloadsArticle(heads["https://a.example"]!!)).isFalse()
     assertThat(service.preloadsArticle(heads["https://b.example"]!!)).isTrue()
-    verify(exactly = 0) { articlePreloader.preloadArticle(Uri.parse("https://a.example"), any()) }
-    verify(exactly = 1) { articlePreloader.preloadArticle(Uri.parse("https://b.example"), any()) }
+    verify(exactly = 0) { articlePreloader.preloadArticle(Uri.parse("https://a.example"), any(), any()) }
+    verify(exactly = 1) { articlePreloader.preloadArticle(Uri.parse("https://b.example"), any(), any()) }
 
     preferences.articleMode(false)
     assertThat(service.preloadsArticle(heads["https://b.example"]!!)).isFalse()

@@ -14,6 +14,7 @@ package arun.com.chromer.data.webarticle
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
 import arun.com.chromer.data.webarticle.model.WebArticle
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
@@ -40,7 +41,7 @@ class DefaultWebArticleRepositoryTest {
 
   @Test
   fun anIncognitoArticleIsShownAndNotStored() = runBlocking<Unit> {
-    val read = repository.getWebArticle(url, incognito = true).first()
+    val read = repository.getWebArticle(url, privacy = Privacy.Incognito).first()
 
     assertThat(read.title).isEqualTo("A story")
     assertThat(cache.saves).isEmpty()
@@ -48,7 +49,7 @@ class DefaultWebArticleRepositoryTest {
 
   @Test
   fun aNormalArticleIsStoredOnce() = runBlocking<Unit> {
-    val read = repository.getWebArticle(url, incognito = false).first()
+    val read = repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
     assertThat(read.title).isEqualTo("A story")
     assertThat(cache.saves.map { it.url }).containsExactly(url)
@@ -58,7 +59,7 @@ class DefaultWebArticleRepositoryTest {
   fun aNormalArticleReadWhileIncognitoIsOnIsNotStored() = runBlocking<Unit> {
     settings.value = UserPreferences(fullIncognitoMode = true)
 
-    repository.getWebArticle(url, incognito = false).first()
+    repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
     assertThat(cache.saves).isEmpty()
   }
@@ -67,7 +68,7 @@ class DefaultWebArticleRepositoryTest {
   fun anArticleWhoseReadOutlivesTheSwitchToIncognitoIsNotStored() = runBlocking<Unit> {
     network.onRead = { settings.value = UserPreferences(fullIncognitoMode = true) }
 
-    repository.getWebArticle(url, incognito = false).first()
+    repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
     assertThat(cache.saves).isEmpty()
   }
@@ -76,7 +77,7 @@ class DefaultWebArticleRepositoryTest {
   fun aRedirectedArticleIsStoredUnderTheAddressItIsReadBy() = runBlocking<Unit> {
     network.article = WebArticle("https://example.com/final").apply { title = "A story" }
 
-    repository.getWebArticle(url, incognito = false).first()
+    repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
     assertThat(cache.savedUnder).containsExactly(url)
   }
@@ -85,7 +86,7 @@ class DefaultWebArticleRepositoryTest {
   fun anArticleReadDuringADeleteOfTheStoredArticlesIsNotStoredAfterIt() = runBlocking<Unit> {
     network.onRead = { runBlocking { repository.clearCache() } }
 
-    repository.getWebArticle(url, incognito = false).first()
+    repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
     assertThat(cache.saves).isEmpty()
   }
@@ -94,7 +95,7 @@ class DefaultWebArticleRepositoryTest {
   fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking<Unit> {
     cache.article = WebArticle(url).apply { title = "Kept" }
 
-    assertThat(repository.getWebArticle(url, incognito = true).first().title).isEqualTo("Kept")
+    assertThat(repository.getWebArticle(url, privacy = Privacy.Incognito).first().title).isEqualTo("Kept")
     assertThat(network.reads).isEqualTo(0)
   }
 

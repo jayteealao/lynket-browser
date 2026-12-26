@@ -633,12 +633,12 @@ constructor(
     if (preferences.aggressiveLoading() && !fromMinimize) {
       when {
         // An incognito article is never read ahead: the read would store it.
-        preferences.articleMode() -> if (!isIncognito) backgroundLoadingStrategyFactory[ARTICLE].prepare(url)
+        preferences.articleMode() -> if (!isIncognito) backgroundLoadingStrategyFactory[ARTICLE].prepare(url, resolved)
         else -> {
           if (shouldUseWebView) {
-            backgroundLoadingStrategyFactory[WEB_VIEW].prepare(url)
+            backgroundLoadingStrategyFactory[WEB_VIEW].prepare(url, resolved)
           } else {
-            backgroundLoadingStrategyFactory[CUSTOM_TAB].prepare(url)
+            backgroundLoadingStrategyFactory[CUSTOM_TAB].prepare(url, resolved)
           }
           openBrowsingTab(
             context,

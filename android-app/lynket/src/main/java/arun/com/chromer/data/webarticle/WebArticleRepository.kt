@@ -22,6 +22,7 @@
 package arun.com.chromer.data.webarticle
 
 import arun.com.chromer.data.webarticle.model.WebArticle
+import arun.com.chromer.shared.Privacy
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -32,9 +33,9 @@ import kotlinx.coroutines.flow.Flow
 interface WebArticleRepository {
     /**
      * The article of [url]: the stored copy, or the one read from the network. A network article is
-     * stored only for a normal link while incognito is off; an [incognito] read stores nothing.
+     * stored only for a normal link while incognito is off; an incognito read stores nothing.
      */
-    fun getWebArticle(url: String, incognito: Boolean): Flow<WebArticle>
+    fun getWebArticle(url: String, privacy: Privacy): Flow<WebArticle>
 
     /** Deletes every stored article. */
     suspend fun clearCache()

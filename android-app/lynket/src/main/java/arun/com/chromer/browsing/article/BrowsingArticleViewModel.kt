@@ -20,6 +20,7 @@
 
 package arun.com.chromer.browsing.article
 
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -85,17 +86,18 @@ constructor(
     field = savedStateHandle.getMutableStateFlow<Int?>(KEY_TEXT_SIZE, null)
 
   private var url: String? = null
-  private var incognito = false
+  /** The privacy of the article, which [load] sets before the first read. */
+  private lateinit var privacy: Privacy
   private var job: Job? = null
 
   /**
    * Loads [url] unless it is loaded or loading already (for example after recreation). An
-   * [incognito] article is read without being stored.
+   * incognito article is read without being stored.
    */
-  fun load(url: String, incognito: Boolean) {
+  fun load(url: String, privacy: Privacy) {
     if (this.url == url) return
     this.url = url
-    this.incognito = incognito
+    this.privacy = privacy
     extract(url)
   }
 
@@ -121,7 +123,7 @@ constructor(
     state.value = ReaderState.Loading
     job = viewModelScope.launch {
       val article = try {
-        webArticleRepository.getWebArticle(url, incognito).firstOrNull()
+        webArticleRepository.getWebArticle(url, privacy).firstOrNull()
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

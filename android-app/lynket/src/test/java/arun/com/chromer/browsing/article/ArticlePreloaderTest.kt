@@ -19,6 +19,7 @@ import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferenc
 import arun.com.chromer.data.webarticle.DefaultWebArticleRepository
 import arun.com.chromer.data.webarticle.WebArticleStore
 import arun.com.chromer.data.webarticle.model.WebArticle
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
@@ -55,7 +56,7 @@ class ArticlePreloaderTest {
 
   @Test
   fun aSuspendingPreloadReadsTheNetworkOnceAndStoresTheArticle() = runBlocking<Unit> {
-    assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isTrue()
+    assertThat(preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal)).isTrue()
 
     assertThat(network.reads).isEqualTo(1)
     assertThat(cache.saves.map { it.url }).containsExactly(url)
@@ -65,7 +66,7 @@ class ArticlePreloaderTest {
   fun aPreloadWithAListenerStoresTheArticleAndReportsSuccess() {
     val results = Collections.synchronizedList(mutableListOf<Boolean>())
 
-    preloader.preloadArticle(Uri.parse(url)) { results += it }
+    preloader.preloadArticle(Uri.parse(url), privacy = Privacy.Normal) { results += it }
     val deadline = System.currentTimeMillis() + 5_000
     while (results.isEmpty() && System.currentTimeMillis() < deadline) {
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
@@ -81,8 +82,8 @@ class ArticlePreloaderTest {
   fun twoPreloadsOfOneAddressAtOnceReadItOnce() = runBlocking<Unit> {
     network.gate = CompletableDeferred()
 
-    val first = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url)) }
-    val second = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url)) }
+    val first = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal) }
+    val second = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal) }
     withTimeout(5_000) { while (network.reads == 0) delay(10) }
     delay(200)
     network.gate!!.complete(Unit)
@@ -95,19 +96,27 @@ class ArticlePreloaderTest {
 
   @Test
   fun aPreloadAfterAFinishedOneReadsAgain() = runBlocking<Unit> {
-    preloader.preloadArticleSuspend(Uri.parse(url))
+    preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal)
     cache.article = null
 
-    preloader.preloadArticleSuspend(Uri.parse(url))
+    preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal)
 
     assertThat(network.reads).isEqualTo(2)
+  }
+
+  @Test
+  fun anIncognitoPreloadReadsNothingAndStoresNothing() = runBlocking<Unit> {
+    assertThat(preloader.preloadArticleSuspend(Uri.parse(url), Privacy.Incognito)).isFalse()
+
+    assertThat(network.reads).isEqualTo(0)
+    assertThat(cache.saves).isEmpty()
   }
 
   @Test
   fun aPageWithNoArticleIsNoSuccess() = runBlocking<Unit> {
     network.article = null
 
-    assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isFalse()
+    assertThat(preloader.preloadArticleSuspend(Uri.parse(url), privacy = Privacy.Normal)).isFalse()
     assertThat(cache.saves).isEmpty()
   }
 

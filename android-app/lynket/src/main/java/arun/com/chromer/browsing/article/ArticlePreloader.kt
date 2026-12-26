@@ -34,6 +34,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import arun.com.chromer.shared.Privacy
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -41,7 +42,7 @@ import javax.inject.Singleton
 
 /**
  * Preloads the article of a normal link in the background, so the reader opens it from the store.
- * An incognito link is never preloaded: its callers skip it, and the read here stores a normal one.
+ * An incognito link is never preloaded: a preload of one returns false before any read.
  */
 @Singleton
 class ArticlePreloader @Inject constructor(
@@ -54,9 +55,9 @@ class ArticlePreloader @Inject constructor(
      * Preloads the article of [uri] and calls [listener] on the main thread with whether an article
      * was read and stored.
      */
-    fun preloadArticle(uri: Uri, listener: ArticlePreloadListener?) {
+    fun preloadArticle(uri: Uri, privacy: Privacy, listener: ArticlePreloadListener?) {
         scope.launch {
-            val success = preloadArticleSuspend(uri)
+            val success = preloadArticleSuspend(uri, privacy)
             withContext(Dispatchers.Main) {
                 listener?.onComplete(success)
             }
@@ -68,9 +69,11 @@ class ArticlePreloader @Inject constructor(
 
     /**
      * Preloads the article of [uri]; true when an article was read and stored. A preload of an
-     * address that is already being preloaded waits for that one instead of reading it again.
+     * address that is already being preloaded waits for that one instead of reading it again. An
+     * incognito article is never read ahead, since the read would store it.
      */
-    suspend fun preloadArticleSuspend(uri: Uri): Boolean {
+    suspend fun preloadArticleSuspend(uri: Uri, privacy: Privacy): Boolean {
+        if (privacy.isIncognito) return false
         val url = uri.toString()
         val preload = running.computeIfAbsent(url) {
             scope.async(start = CoroutineStart.LAZY) { load(url) }.also { started ->
@@ -82,7 +85,7 @@ class ArticlePreloader @Inject constructor(
     }
 
     private suspend fun load(url: String): Boolean = try {
-        webArticleRepository.getWebArticle(url, incognito = false).firstOrNull() != null
+        webArticleRepository.getWebArticle(url, Privacy.Normal).firstOrNull() != null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

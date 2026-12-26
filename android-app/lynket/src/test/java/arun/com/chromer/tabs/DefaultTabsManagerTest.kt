@@ -315,8 +315,8 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
     assertThat(tab.dataString).isEqualTo(url)
     assertThat(shadowApp.nextStartedActivity).isNull()
-    verify(exactly = 1) { webViewLoading.prepare(url) }
-    verify(exactly = 0) { customTabLoading.prepare(any()) }
+    verify(exactly = 1) { webViewLoading.prepare(url, privacy = any()) }
+    verify(exactly = 0) { customTabLoading.prepare(any(), privacy = any()) }
   }
 
   @Test
@@ -328,7 +328,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
 
     awaitNextStartedService(shadowApp)
-    verify(exactly = 1) { articleLoading.prepare(url) }
+    verify(exactly = 1) { articleLoading.prepare(url, privacy = any()) }
   }
 
   @Test
@@ -343,7 +343,7 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     tabs.openUrl(application, Website("https://other.example/"), fromApp = false, privacy = Privacy.Normal)
     awaitNextStartedService(shadowApp)
 
-    verify(exactly = 0) { articleLoading.prepare(any()) }
+    verify(exactly = 0) { articleLoading.prepare(any(), privacy = any()) }
   }
 
   @Test
@@ -360,8 +360,8 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
       val tab = awaitNextStartedActivity(shadowApp)
       assertThat(tab.component?.className).isEqualTo(CustomTabActivity::class.java.name)
       assertThat(tab.dataString).isEqualTo(url)
-      verify(exactly = 1) { customTabLoading.prepare(url) }
-      verify(exactly = 0) { webViewLoading.prepare(any()) }
+      verify(exactly = 1) { customTabLoading.prepare(url, privacy = any()) }
+      verify(exactly = 0) { webViewLoading.prepare(any(), privacy = any()) }
     } finally {
       unmockkObject(CustomTabs.Companion)
     }
@@ -406,8 +406,8 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     val tab = awaitNextStartedActivity(shadowApp)
     assertThat(tab.component?.className).isEqualTo(WebViewActivity::class.java.name)
     assertThat(tab.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
-    verify(exactly = 1) { webViewLoading.prepare(url) }
-    verify(exactly = 0) { customTabLoading.prepare(any()) }
+    verify(exactly = 1) { webViewLoading.prepare(url, privacy = any()) }
+    verify(exactly = 0) { customTabLoading.prepare(any(), privacy = any()) }
   }
 
   @Test

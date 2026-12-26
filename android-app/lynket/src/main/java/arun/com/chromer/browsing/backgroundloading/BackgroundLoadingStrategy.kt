@@ -20,7 +20,10 @@
 
 package arun.com.chromer.browsing.backgroundloading
 
+import arun.com.chromer.shared.Privacy
+
 interface BackgroundLoadingStrategy {
 
-  fun prepare(url: String)
+  /** Prepares [url] in the background; an incognito link is never read ahead into a store. */
+  fun prepare(url: String, privacy: Privacy)
 }
