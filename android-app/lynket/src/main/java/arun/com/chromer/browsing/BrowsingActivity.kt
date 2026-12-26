@@ -213,6 +213,8 @@ abstract class BrowsingActivity : BaseActivity() {
   }
 
   protected fun loadWebsiteDetails(url: String) {
+    // The menu and Article mode act on the page on screen while its details load.
+    if (website?.url != url) website = Website(url)
     browsingViewModel.loadWebSiteDetails(url, privacy)
     currentLoadingUrl = url
   }
