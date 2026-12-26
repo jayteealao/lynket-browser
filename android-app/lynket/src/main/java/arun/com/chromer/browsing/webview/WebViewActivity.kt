@@ -179,7 +179,7 @@ open class WebViewActivity : BrowsingActivity() {
   private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
   private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-    answerFileChooser(pickedFiles(result.resultCode, result.data))
+    answerFileChooser(pickedFiles(result.resultCode, result.data, packageName))
   }
 
   private fun answerFileChooser(files: Array<Uri>?) {
@@ -575,11 +575,18 @@ internal fun sameAddress(a: String, b: String): Boolean {
 
 /**
  * The files a picker returned, or null for a cancel: one address, or several from a multiple pick.
+ * Any app can answer the picker, so only `content:` addresses of other apps are kept: a `file:`
+ * address or one of Lynket's own providers could hand one of Lynket's private files to the page.
  * The WebView's own parser needs the WebView provider, which tests do not have.
  */
-internal fun pickedFiles(resultCode: Int, data: Intent?): Array<Uri>? {
+internal fun pickedFiles(resultCode: Int, data: Intent?, ownPackage: String): Array<Uri>? {
   if (resultCode != Activity.RESULT_OK || data == null) return null
   val clip = data.clipData
-  if (clip != null && clip.itemCount > 0) return Array(clip.itemCount) { clip.getItemAt(it).uri }.filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
-  return data.data?.let { arrayOf(it) }
+  val picked = if (clip != null && clip.itemCount > 0) List(clip.itemCount) { clip.getItemAt(it).uri } else listOf(data.data)
+  fun allowed(uri: Uri?): Boolean {
+    if (uri == null || !uri.scheme.equals("content", ignoreCase = true)) return false
+    val authority = uri.authority ?: return false
+    return authority != ownPackage && !authority.startsWith("$ownPackage.") && !authority.startsWith("arun.com.chromer")
+  }
+  return picked.filter(::allowed).filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
 }

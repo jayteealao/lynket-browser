@@ -13,6 +13,7 @@ package arun.com.chromer.browsing.webview
 
 import android.app.Activity
 import android.app.Application
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.webkit.ValueCallback
@@ -132,5 +133,29 @@ class WebViewFileChooserTest {
 
     assertThat(answers.got).containsExactly(null)
     assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(application.getString(R.string.web_view_no_file_picker))
+  }
+
+  @Test
+  fun onlyOtherAppsContentReachesThePage() {
+    val activity = open()
+    fun answer(result: Intent): List<Uri>? {
+      val answers = Answers()
+      activity.chooseFile(answers)
+      val started = shadowOf(activity).nextStartedActivityForResult
+      shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, result)
+      return answers.got.single()
+    }
+    val own = Uri.parse("content://${application.packageName}.fileprovider/private/a")
+    val other = Uri.parse("content://com.example.files/b")
+
+    assertThat(answer(Intent().setData(Uri.parse("file:///data/data/${application.packageName}/files/x")))).isNull()
+    assertThat(answer(Intent().setData(own))).isNull()
+    val mixed = Intent().apply {
+      clipData = ClipData.newRawUri("", Uri.parse("file:///sdcard/c")).apply {
+        addItem(ClipData.Item(own))
+        addItem(ClipData.Item(other))
+      }
+    }
+    assertThat(answer(mixed)).containsExactly(other)
   }
 }
