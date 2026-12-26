@@ -354,6 +354,25 @@ class WebHeadsController(
     return head
   }
 
+  /**
+   * Replaces the head of [url] with a new one of the requested mode, at the stack's place as the
+   * master. The old head and its window go at once, with no trash animation and no host callback:
+   * nothing was closed by the person, and the service must not stop for it.
+   */
+  fun replace(url: String, fromAmp: Boolean, incognito: Boolean): WebHeadState {
+    heads[url]?.let { old ->
+      if (old.isMaster) {
+        cancelCoasting()
+        resnapJob?.cancel()
+      }
+      old.destroyed = true
+      old.isMaster = false
+      heads.remove(url)
+      host.removeHeadWindow(old)
+    }
+    return add(url, fromAmp, incognito)
+  }
+
   // region Gestures of the master
 
   fun onTouchDown(head: WebHeadState, rawX: Float, rawY: Float) {

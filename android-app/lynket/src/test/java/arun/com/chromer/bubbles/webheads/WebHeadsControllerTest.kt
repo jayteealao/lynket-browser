@@ -76,8 +76,12 @@ private class RecordingHost : WebHeadHost {
     if (visible) hidden.remove(head.url) else hidden.add(head.url)
   }
 
+  /** Every head window removal, by url, in order. */
+  val removed = ArrayList<String>()
+
   override fun removeHeadWindow(head: WebHeadState) {
     windows.remove(head.url)
+    removed.add(head.url)
   }
 
   override fun onHeadClick(head: WebHeadState) {
@@ -137,6 +141,29 @@ class WebHeadsControllerTest {
   private fun TestScope.settle(ms: Long = 3_000) {
     advanceTimeBy(ms)
     runCurrent()
+  }
+
+  @Test
+  fun aReplacedHeadIsOneNewHeadOfTheRequestedModeAtTheFrontWithNoCloseCallback() = runTest {
+    val controller = controller()
+    controller.add("https://a.example")
+    val old = controller.add("https://b.example")
+    controller.add("https://c.example")
+    settle()
+
+    val replaced = controller.replace("https://b.example", fromAmp = false, incognito = true)
+    settle()
+
+    assertThat(replaced).isNotSameInstanceAs(old)
+    assertThat(replaced.incognito).isTrue()
+    assertThat(controller["https://b.example"]).isSameInstanceAs(replaced)
+    assertThat(controller.all.map { it.url }).containsExactly("https://a.example", "https://c.example", "https://b.example").inOrder()
+    assertThat(controller.master).isSameInstanceAs(replaced)
+    assertThat(replaced.isMaster).isTrue()
+    assertThat(old.isMaster).isFalse()
+    assertThat(host.removed).containsExactly("https://b.example")
+    assertThat(host.windows).containsKey("https://b.example")
+    assertThat(host.destroyed).isEmpty()
   }
 
   @Test

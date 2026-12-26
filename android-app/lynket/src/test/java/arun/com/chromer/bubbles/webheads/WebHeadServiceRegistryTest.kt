@@ -132,15 +132,48 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
   }
 
   @Test
-  fun a_link_sent_normally_and_then_in_incognito_stays_one_entry_as_it_stays_one_head() {
+  fun a_link_sent_normally_and_then_in_incognito_replaces_its_head() {
     val controller = serviceWith(A)
 
     controller.withIntent(incognitoIntentFor(A)).startCommand(0, 2)
     idle()
 
-    assertThat(controller.get().controller!!.size).isEqualTo(1)
-    assertThat(registry.list(BrowsingMode.WebHeads).map { it.url to it.incognito })
-      .containsExactly(A to false)
+    val service = controller.get()
+    assertThat(service.controller!!.size).isEqualTo(1)
+    assertThat(service.controller!![A]!!.incognito).isTrue()
+    assertThat(registry.list(BrowsingMode.WebHeads).map { it.url to it.incognito }).containsExactly(A to true)
+    // The person closed nothing: the normal head was replaced.
+    assertThat(registry.isClosedOnPurpose(webHeadKey(A))).isFalse()
+    assertThat(service.overlayWindows).isNotEmpty()
+  }
+
+  @Test
+  fun a_link_sent_in_incognito_and_then_normally_replaces_its_head() {
+    val controller = serviceWith(B)
+    controller.withIntent(incognitoIntentFor(A)).startCommand(0, 2)
+    idle()
+
+    controller.withIntent(intentFor(A)).startCommand(0, 3)
+    idle()
+
+    val service = controller.get()
+    assertThat(service.controller!!.size).isEqualTo(2)
+    assertThat(service.controller!![A]!!.incognito).isFalse()
+    assertThat(service.controller!![A]!!.isMaster).isTrue()
+    assertThat(registry.list(BrowsingMode.WebHeads).map { it.url to it.incognito }).containsExactly(B to false, A to false).inOrder()
+    assertThat(registry.isClosedOnPurpose(webHeadKey(A, incognito = true))).isFalse()
+  }
+
+  @Test
+  fun a_link_sent_again_in_the_same_mode_keeps_its_head() {
+    val controller = serviceWith(A)
+    val head = controller.get().controller!![A]
+
+    controller.withIntent(intentFor(A)).startCommand(0, 2)
+    idle()
+
+    assertThat(controller.get().controller!![A]).isSameInstanceAs(head)
+    assertThat(registry.list(BrowsingMode.WebHeads).map { it.url to it.incognito }).containsExactly(A to false)
   }
 
   @Test

@@ -351,15 +351,26 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
       return
     }
     val controller = controller ?: return
-    if (urlToLoad !in controller) {
+    val existing = controller[urlToLoad]
+    if (existing == null) {
       addWebHead(controller, urlToLoad, isFromAmp, isIncognito)
+    } else if (existing.incognito != isIncognito) {
+      // The link came in the other mode: its head is replaced by one in that mode. The old entry
+      // goes without the closed-on-purpose mark, as the person closed nothing.
+      bubbleRegistry.remove(BubbleKey.of(BrowsingMode.WebHeads, urlToLoad, existing.incognito))
+      showHead(controller.replace(urlToLoad, isFromAmp, isIncognito), isIncognito)
     } else if (!isForMinimized) {
       Toast.makeText(this, R.string.already_loaded, Toast.LENGTH_SHORT).show()
     }
   }
 
   private fun addWebHead(controller: WebHeadsController, url: String, isFromAmp: Boolean, isIncognito: Boolean) {
-    val head = controller.add(url, isFromAmp, isIncognito)
+    showHead(controller.add(url, isFromAmp, isIncognito), isIncognito)
+  }
+
+  /** Starts what a new head on screen needs: its page state, its entry, its colour and its page details. */
+  private fun showHead(head: WebHeadState, isIncognito: Boolean) {
+    val url = head.url
     pageTracker.start(head)
     bubbleRegistry.add(BrowsingMode.WebHeads, url, isIncognito)
     val userColour = Preferences.get(this).webHeadColor()
