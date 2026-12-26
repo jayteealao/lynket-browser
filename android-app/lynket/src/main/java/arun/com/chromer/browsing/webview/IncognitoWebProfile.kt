@@ -22,6 +22,8 @@ import arun.com.chromer.util.debug.DebugHooks
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import timber.log.Timber
 import java.io.File
 import java.util.Collections
@@ -43,7 +45,8 @@ import javax.inject.Singleton
  * view sets that), and the shared cache is emptied after the last incognito page and at the next
  * start after a kill. Its cookies are the shared ones, which are never cleared.
  *
- * Every call is for the main thread; files are read and written on [scope].
+ * Every call is for the main thread; the marker is read, written and deleted on [scope], one
+ * change after another.
  */
 @Singleton
 class IncognitoWebProfile @Inject constructor(
@@ -55,9 +58,17 @@ class IncognitoWebProfile @Inject constructor(
   private val hooks = DebugHooks.of(debugHooks)
   private val main = Handler(Looper.getMainLooper())
   private val openViews: MutableSet<WebView> = Collections.newSetFromMap(IdentityHashMap())
-  private var attachedThisProcess = false
+  private val markerLock = Mutex()
   private var deleteTried = false
   private var pendingClear: Runnable? = null
+
+  /** Whether an incognito page was opened in this process; the start clean-up then does nothing. */
+  @Volatile
+  private var attachedThisProcess = false
+
+  /** Whether any page made a WebView in this process, so the shared cache may be in use. */
+  @Volatile
+  private var webViewMade = false
 
   @Volatile
   private var markerWritten = false
@@ -70,19 +81,27 @@ class IncognitoWebProfile @Inject constructor(
     multi
   }
 
+  /** Called for every page, normal or incognito, when its WebView is made. */
+  @MainThread
+  fun webViewMade() {
+    webViewMade = true
+  }
+
   /**
    * Called for an incognito page right after its WebView is made, before any other use of [view].
    * Gives it the incognito profile where there is one, then calls [onReady], where the page may
-   * load. [onReady] may run after this returns, once the marker is written.
+   * load. [onReady] may run after this returns, once the marker is written; it does not run when
+   * [view] was released before that.
    */
   @MainThread
   fun attach(view: WebView, onReady: () -> Unit) {
     pendingClear?.let(main::removeCallbacks)
     pendingClear = null
     attachedThisProcess = true
+    webViewMade = true
     openViews += view
     if (!supported) {
-      writeMarker(SHARED)
+      writeMarker(SHARED) {}
       onReady()
       return
     }
@@ -99,17 +118,16 @@ class IncognitoWebProfile @Inject constructor(
       }
     }
     api.useProfile(view, PROFILE_NAME)
-    val ready = {
-      if (clearFirst) api.clearProfile(PROFILE_NAME, onReady) else onReady()
+    val ready = ready@{
+      // A page closed while its marker was written loads nothing into its destroyed view.
+      if (view !in openViews) return@ready
+      if (clearFirst) api.clearProfile(PROFILE_NAME) { if (view in openViews) onReady() } else onReady()
     }
     if (markerWritten) {
       ready()
     } else {
       // The marker is on disk before the page loads, so a kill at any point leaves it.
-      scope.launch {
-        writeMarkerNow(PROFILE)
-        main.post(ready)
-      }
+      writeMarker(PROFILE) { main.post(ready) }
     }
   }
 
@@ -142,19 +160,23 @@ class IncognitoWebProfile @Inject constructor(
   fun cleanUpAtStart() {
     if (attachedThisProcess) return
     scope.launch {
-      val marker = markerFile()
-      if (!marker.exists()) return@launch
-      val kind = runCatching { marker.readText() }.getOrDefault(PROFILE)
-      if (kind == SHARED) {
-        File(context.cacheDir, WEB_VIEW_CACHE).deleteRecursively()
-        marker.delete()
-        return@launch
+      markerLock.withLock {
+        val marker = markerFile()
+        if (!marker.exists()) return@launch
+        val kind = runCatching { marker.readText() }.getOrDefault(PROFILE)
+        if (kind == SHARED) {
+          // A page using the shared cache keeps it; the marker then stays for the next start.
+          if (webViewMade) return@launch
+          WEB_VIEW_CACHES.forEach { File(context.cacheDir, it).deleteRecursively() }
+          deleteMarkerLocked()
+          return@launch
+        }
       }
       main.post {
         if (attachedThisProcess) return@post
         try {
           if (supported) api.deleteProfile(PROFILE_NAME)
-          scope.launch { marker.delete() }
+          scope.launch { markerLock.withLock { deleteMarkerLocked() } }
         } catch (e: IllegalStateException) {
           // Loaded after all: the marker stays for the next start.
           Timber.w(e, "Incognito profile could not be deleted at start")
@@ -163,18 +185,27 @@ class IncognitoWebProfile @Inject constructor(
     }
   }
 
-  private fun writeMarker(kind: String) {
-    if (markerWritten) return
-    scope.launch { writeMarkerNow(kind) }
+  /** Deletes the marker unless an incognito page opened since, whose marker must stay. */
+  private fun deleteMarkerLocked() {
+    if (attachedThisProcess) return
+    markerFile().delete()
+    markerWritten = false
   }
 
-  private fun writeMarkerNow(kind: String) {
-    runCatching {
-      val marker = markerFile()
-      marker.parentFile?.mkdirs()
-      marker.writeText(kind)
-      markerWritten = true
-    }.onFailure { Timber.e(it) }
+  private fun writeMarker(kind: String, then: () -> Unit) {
+    scope.launch {
+      markerLock.withLock {
+        if (!markerWritten) {
+          runCatching {
+            val marker = markerFile()
+            marker.parentFile?.mkdirs()
+            marker.writeText(kind)
+            markerWritten = true
+          }.onFailure { Timber.e(it) }
+        }
+      }
+      then()
+    }
   }
 
   @VisibleForTesting
@@ -186,7 +217,11 @@ class IncognitoWebProfile @Inject constructor(
     private const val MARKER_NAME = "incognito"
     @VisibleForTesting internal const val PROFILE = "profile"
     @VisibleForTesting internal const val SHARED = "shared"
-    /** Where the WebView keeps its HTTP cache, under the app's cache folder. */
-    @VisibleForTesting internal const val WEB_VIEW_CACHE = "WebView"
+
+    /**
+     * Where the WebView keeps its HTTP cache under the app's cache folder: current WebViews use
+     * `WebView`, older ones `org.chromium.android_webview`.
+     */
+    @VisibleForTesting internal val WEB_VIEW_CACHES = listOf("WebView", "org.chromium.android_webview")
   }
 }

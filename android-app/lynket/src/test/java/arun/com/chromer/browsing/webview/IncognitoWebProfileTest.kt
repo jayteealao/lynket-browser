@@ -19,6 +19,7 @@ import arun.com.chromer.util.debug.DebugHooks
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -175,15 +176,64 @@ class IncognitoWebProfileTest {
     api.supported = false
     val profile = profile()
     profile.markerFile().apply { parentFile?.mkdirs(); writeText(IncognitoWebProfile.SHARED) }
-    val cached = File(File(application.cacheDir, IncognitoWebProfile.WEB_VIEW_CACHE), "Default/HTTP Cache/entry")
-      .apply { parentFile?.mkdirs(); writeText("page") }
+    val cached = IncognitoWebProfile.WEB_VIEW_CACHES.map { folder ->
+      File(File(application.cacheDir, folder), "Default/HTTP Cache/entry").apply { parentFile?.mkdirs(); writeText("page") }
+    }
 
     profile.cleanUpAtStart()
     idle()
 
-    assertThat(cached.exists()).isFalse()
+    cached.forEach { assertThat(it.exists()).isFalse() }
     assertThat(profile.markerFile().exists()).isFalse()
     assertThat(api.calls).isEmpty()
+  }
+
+  @Test
+  fun theSharedCacheStaysWhileANormalPageMayUseIt() {
+    api.supported = false
+    val profile = profile()
+    profile.markerFile().apply { parentFile?.mkdirs(); writeText(IncognitoWebProfile.SHARED) }
+    val cached = File(File(application.cacheDir, "WebView"), "entry").apply { parentFile?.mkdirs(); writeText("page") }
+
+    profile.webViewMade()
+    profile.cleanUpAtStart()
+    idle()
+
+    assertThat(cached.exists()).isTrue()
+    assertThat(profile.markerFile().exists()).isTrue()
+  }
+
+  @Test
+  fun aPageOpenedWhileTheStartDeletesKeepsItsMarker() {
+    val dispatcher = StandardTestDispatcher()
+    val profile = IncognitoWebProfile(application, api, Optional.empty(), CoroutineScope(dispatcher))
+    profile.markerFile().apply { parentFile?.mkdirs(); writeText(IncognitoWebProfile.PROFILE) }
+
+    profile.cleanUpAtStart()
+    dispatcher.scheduler.advanceUntilIdle()
+    // The delete of the old profile ran on the main thread; the marker delete waits on the scope.
+    idle()
+    assertThat(api.calls).containsExactly("delete $name")
+    var ready = false
+    profile.attach(WebView(application)) { ready = true }
+    dispatcher.scheduler.advanceUntilIdle()
+    idle()
+
+    assertThat(ready).isTrue()
+    assertThat(profile.markerFile().exists()).isTrue()
+  }
+
+  @Test
+  fun aPageClosedBeforeItsMarkerIsWrittenLoadsNothing() {
+    val profile = profile()
+    var ready = false
+    val view = WebView(application)
+    profile.attach(view) { ready = true }
+
+    profile.release(view)
+    idle()
+
+    assertThat(ready).isFalse()
   }
 
   @Test
