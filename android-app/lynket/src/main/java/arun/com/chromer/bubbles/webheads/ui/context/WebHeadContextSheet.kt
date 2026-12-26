@@ -71,6 +71,9 @@ interface WebHeadContextActions {
   fun copyAll()
   fun shareAll(format: ShareAllFormat)
   fun dismiss()
+
+  /** Whether the head of [website] is incognito; its favicon then stays out of the image disk cache. */
+  fun isIncognito(website: Website): Boolean = false
 }
 
 /**
@@ -143,7 +146,7 @@ private fun WebsiteRow(website: Website, actions: WebHeadContextActions) {
       .padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    FaviconTile(website)
+    FaviconTile(website, actions.isIncognito(website))
     Column(modifier = Modifier.weight(1f).padding(horizontal = 16.dp)) {
       Text(
         text = label,
@@ -180,8 +183,8 @@ private fun WebsiteRow(website: Website, actions: WebHeadContextActions) {
 }
 
 @Composable
-private fun FaviconTile(website: Website) {
-  SiteAvatar(Utils.getFirstLetter(website.preferredUrl()), website.faviconUrl)
+private fun FaviconTile(website: Website, incognito: Boolean) {
+  SiteAvatar(Utils.getFirstLetter(website.preferredUrl()), website.faviconUrl, incognito = incognito)
 }
 
 /** Picks how the links are shared; a tap on a format shares at once, so the rows are buttons. */

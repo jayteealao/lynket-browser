@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
+import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
@@ -121,7 +122,7 @@ fun ImageViewerScreen(url: String, onClose: () -> Unit, onShare: () -> Unit, mod
       val zoomIn = stringResource(R.string.image_zoom_in)
       val zoomOut = stringResource(R.string.image_zoom_out)
       SubcomposeAsyncImage(
-        model = url,
+        model = rememberImageModel(url),
         contentDescription = stringResource(R.string.reader_article_image),
         contentScale = ContentScale.FillWidth,
         modifier = Modifier

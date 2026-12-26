@@ -695,7 +695,10 @@ constructor(
 
             @Suppress("RECEIVER_NULLABILITY_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
             val type = getTabType(it.baseIntent.component!!.className)
-            TabsManager.Tab(url, type, taskId = DocumentUtils.taskIdOf(it))
+            val taskId = DocumentUtils.taskIdOf(it)
+            // Read as the task search reads the mode: the mark, or a task made incognito by the setting.
+            val incognito = it.baseIntent.isMarkedIncognito() || taskId in incognitoTasks
+            TabsManager.Tab(url, type, taskId = taskId, incognito = incognito)
           }.filter { it.type != OTHER }
           .toMutableList()
       } catch (e: Exception) {

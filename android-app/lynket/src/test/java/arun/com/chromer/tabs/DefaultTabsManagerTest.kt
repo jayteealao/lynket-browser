@@ -157,6 +157,9 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   @Disk
   lateinit var websiteCache: WebsiteStore
 
+  @Inject
+  lateinit var incognitoTasks: IncognitoTasks
+
   /** Toolbar colour follows the website, and the site's colour is stored, so a lookup would find it. */
   private fun siteColourStored() {
     clearPreferences()
@@ -591,6 +594,23 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
     assertThat(tabs.finishTab(application, active[1])).isTrue()
     assertThat(shadowOf(second).isFinishedAndRemoved).isTrue()
     assertThat(shadowOf(first).isFinishedAndRemoved).isFalse()
+  }
+
+  @Test
+  fun anActiveTabSaysWhetherItIsIncognito() {
+    appTasks(
+      Triple(11, url, CustomTabActivity::class.java),
+      Triple(12, url, WebViewActivity::class.java),
+      Triple(13, url, WebViewActivity::class.java),
+      restored = setOf(12),
+    )
+    incognitoTasks.add(13)
+
+    val active = runBlocking { tabs.getActiveTabs() }.associateBy { it.taskId }
+
+    assertThat(active.getValue(11).incognito).isFalse()
+    assertThat(active.getValue(12).incognito).isTrue()
+    assertThat(active.getValue(13).incognito).isTrue()
   }
 
   @Test

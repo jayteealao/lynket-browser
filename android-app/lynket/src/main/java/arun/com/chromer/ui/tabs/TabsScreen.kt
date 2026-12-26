@@ -279,7 +279,7 @@ private fun TabRow(tab: Tab, first: Boolean, last: Boolean, actions: TabsActions
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open)) { actions.onOpen(tab) }
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
-          SiteAvatar(title, tab.website?.faviconUrl)
+          SiteAvatar(title, tab.website?.faviconUrl, incognito = tab.incognito)
           Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             TabAddressLine(typeLabel(tab), displayAddress(tab.url))

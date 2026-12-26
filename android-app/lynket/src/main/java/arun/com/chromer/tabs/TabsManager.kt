@@ -67,13 +67,14 @@ interface TabsManager {
 
   /**
    * A browsing tab. [taskId] is its Android task, so two tabs of one address stay apart; it is
-   * [NO_TASK_ID] when the tab was not read from a task.
+   * [NO_TASK_ID] when the tab was not read from a task. [incognito] says the tab is an incognito page.
    */
   data class Tab(
     val url: String,
     @param:TabType var type: Int,
     var website: Website? = null,
     val taskId: Int = NO_TASK_ID,
+    val incognito: Boolean = false,
   ) {
     fun getTargetActivityName(): String = when (type) {
       WEB_VIEW -> WebViewActivity::class.java.name

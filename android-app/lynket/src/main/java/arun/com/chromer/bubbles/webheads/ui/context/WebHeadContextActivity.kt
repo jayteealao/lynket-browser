@@ -116,6 +116,8 @@ class WebHeadContextActivity : BaseActivity(), WebHeadContextActions {
     eventBus.tryEmit(Event.WebHeadEvent.CloseRequested(website.url))
   }
 
+  override fun isIncognito(website: Website): Boolean = rows.firstOrNull { it.website.url == website.url }?.incognito ?: false
+
   override fun close(website: Website) {
     websites.removeAll { it.url == website.url }
     requestClose(website)

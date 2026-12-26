@@ -103,6 +103,7 @@ import arun.com.chromer.ui.browsing.rememberHideOnScrollState
 import arun.com.chromer.ui.components.skeletonAlpha
 import arun.com.chromer.ui.components.skeletonPulse
 import arun.com.chromer.ui.theme.readableContentColor
+import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImage
 
 /** Widest the reader column grows on medium and expanded windows (visual contract). */
@@ -310,7 +311,7 @@ private fun ArticleContent(
     if (article.imageUrl.isNotBlank() && WebUrl.hasWebScheme(article.imageUrl)) {
       item(key = "header-image") {
         AsyncImage(
-          model = article.imageUrl,
+          model = rememberImageModel(article.imageUrl),
           contentDescription = stringResource(R.string.reader_article_image),
           contentScale = ContentScale.Crop,
           modifier = Modifier

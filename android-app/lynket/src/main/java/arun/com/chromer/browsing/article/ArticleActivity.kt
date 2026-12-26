@@ -57,7 +57,9 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.reader.ReaderScreen
+import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.ui.theme.ChromerTheme
+import arun.com.chromer.util.image.LocalIncognitoImages
 import arun.com.chromer.ui.theme.ThemeMode
 import arun.com.chromer.ui.theme.themeSettings
 import dagger.hilt.android.AndroidEntryPoint
@@ -113,7 +115,7 @@ class ArticleActivity : BrowsingActivity() {
         var saved by remember { mutableIntStateOf(preferences.articleTextSizeIncrement()) }
         val surface = MaterialTheme.colorScheme.surface
         val accent = websiteColour?.takeIf { canUseAsAccentColour(it, surface) }?.let(::Color) ?: MaterialTheme.colorScheme.primary
-        CompositionLocalProvider(LocalUriHandler provides readerLinks) {
+        CompositionLocalProvider(LocalUriHandler provides readerLinks, LocalIncognitoImages provides incognito) {
           ReaderScreen(
             state = state,
             menuItems = menuItems,
@@ -191,7 +193,9 @@ class ArticleActivity : BrowsingActivity() {
 
   private fun openImage(imageUrl: String) {
     try {
-      startActivity(Intent(this, ImageViewActivity::class.java).setData(Uri.parse(imageUrl)))
+      startActivity(
+        Intent(this, ImageViewActivity::class.java).setData(Uri.parse(imageUrl)).apply { if (incognito) markIncognito() }
+      )
     } catch (e: Exception) {
       Timber.w(e, "Could not open the image viewer")
       Toast.makeText(this, R.string.unsupported_link, Toast.LENGTH_LONG).show()
