@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Abilities</title>
+<style>a, button, label { display: block; font-size: 24px; padding: 20px 16px; } input { font-size: 20px; margin: 8px 16px; }</style>
+</head>
+<body>
+<a id="file" href="/file">File link</a>
+<a id="blob" href="#">Blob link</a>
+<label>Any file <input id="pick" type="file"></label>
+<label>PDF only <input id="pick-pdf" type="file" accept=".pdf"></label>
+<label>Several files <input id="pick-many" type="file" multiple></label>
+<button id="full">Fullscreen</button>
+<script>
+var blob = new Blob(["Lynket blob check"], { type: "text/plain" });
+var blobLink = document.getElementById("blob");
+blobLink.href = URL.createObjectURL(blob);
+blobLink.download = "lynket-blob.txt";
+["pick", "pick-pdf", "pick-many"].forEach(function (id) {
+  document.getElementById(id).addEventListener("change", function (e) {
+    var files = e.target.files;
+    document.title = files.length ? "picked " + Array.prototype.map.call(files, function (f) { return f.name; }).join(",") : "picked none";
+  });
+});
+document.getElementById("full").addEventListener("click", function () {
+  document.documentElement.requestFullscreen().catch(function () { document.title = "fullscreen refused"; });
+});
+document.addEventListener("fullscreenchange", function () {
+  document.title = document.fullscreenElement ? "fullscreen on" : "fullscreen off";
+});
+</script>
+</body>
+</html>
