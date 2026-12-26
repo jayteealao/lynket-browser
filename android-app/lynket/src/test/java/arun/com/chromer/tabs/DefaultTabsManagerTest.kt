@@ -40,7 +40,9 @@ import arun.com.chromer.bubbles.system.BubbleGate
 import arun.com.chromer.bubbles.system.BubbleRefusal
 import arun.com.chromer.bubbles.system.BubbleRefusedActivity
 import arun.com.chromer.bubbles.webheads.WebHeadService
+import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.data.website.stores.WebsiteStore
 import arun.com.chromer.MainActivity
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
@@ -144,6 +146,69 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
         AmpResolverActivity::class.java
       ).component
     )
+  }
+
+  @Inject
+  @Disk
+  lateinit var websiteCache: WebsiteStore
+
+  /** Toolbar colour follows the website, and the site's colour is stored, so a lookup would find it. */
+  private fun siteColourStored() {
+    clearPreferences()
+    preferences.browsingMode(BrowsingMode.SlideOver)
+    runBlocking {
+      userPreferencesRepository.setValues(
+        mapOf(
+          Preferences.TOOLBAR_COLOR_PREF to true,
+          Preferences.DYNAMIC_COLOR to true,
+          Preferences.DYNAMIC_COLOR_WEB to true,
+          Preferences.DYNAMIC_COLOR_APP to false,
+        )
+      )
+      websiteCache.saveWebsiteColor("www.example.com", STORED_SITE_COLOUR)
+    }
+  }
+
+  private fun Intent.toolbarColour() = getIntExtra(Constants.EXTRA_KEY_TOOLBAR_COLOR, 0)
+
+  @Test
+  fun aNormalTabTakesTheStoredSiteColour() {
+    siteColourStored()
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(STORED_SITE_COLOUR)
+  }
+
+  @Test
+  fun anIncognitoTabLooksUpNoSiteColour() {
+    siteColourStored()
+
+    tabs.openUrl(application, Website(url).apply { themeColor = "#0B6E4F" }, fromApp = false, incognito = true)
+
+    assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(preferences.toolbarColor())
+  }
+
+  @Test
+  fun anIncognitoArticleLooksUpNoSiteColour() {
+    siteColourStored()
+    preferences.articleMode(true)
+
+    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+
+    val started = awaitNextStartedActivity(shadowOf(application))
+    assertThat(started.component?.className).isEqualTo(ArticleActivity::class.java.name)
+    assertThat(started.toolbarColour()).isEqualTo(preferences.toolbarColor())
+  }
+
+  @Test
+  fun aTabWhileIncognitoIsOnLooksUpNoSiteColour() {
+    siteColourStored()
+    preferences.fullIncognitoMode(true)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    assertThat(awaitNextStartedActivity(shadowOf(application)).toolbarColour()).isEqualTo(preferences.toolbarColor())
   }
 
   @Test
@@ -766,5 +831,9 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
       ).component
     )
     assert(shadowApp.nextStartedService.dataString == url)
+  }
+
+  private companion object {
+    const val STORED_SITE_COLOUR = 0xFF0B6E4F.toInt()
   }
 }

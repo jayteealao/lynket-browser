@@ -415,7 +415,7 @@ constructor(
         if (isIncognito) {
           markIncognito()
         }
-        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource))
+        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, isIncognito))
       }
       context.startActivity(intent)
     }
@@ -465,7 +465,7 @@ constructor(
       }.apply {
         data = website.preferredUri()
         putExtra(EXTRA_KEY_WEBSITE, website)
-        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource))
+        putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource, isIncognito))
         if (isIncognito) {
           markIncognito()
         }
@@ -609,7 +609,7 @@ constructor(
     }
 
     // One read of the site colour serves the bubble's colour and its page's bars.
-    val site = siteColour(website)
+    val site = siteColour(website, isIncognito)
     val opened = openBubble(
       mode,
       website,
@@ -617,7 +617,7 @@ constructor(
       fromAmp,
       isIncognito,
       context,
-      color = customizedWebsiteColor(website, linkSource, site),
+      color = customizedWebsiteColor(website, linkSource, isIncognito, site),
       siteColor = if (isIncognito) NO_COLOR else site,
     )
     if (!opened) {
@@ -717,12 +717,14 @@ constructor(
   /**
    * The toolbar colour from the person's settings; the app colour comes from [linkSource], the app
    * this link came from, so a link opened inside Lynket never takes an earlier link's app colour.
+   * An [incognito] link takes no site colour.
    */
   @ColorInt
   private fun customizedWebsiteColor(
     website: Website,
     linkSource: LinkSource,
-    @ColorInt siteColour: Int = siteColour(website),
+    incognito: Boolean,
+    @ColorInt siteColour: Int = siteColour(website, incognito),
   ): Int {
     if (preferences.isColoredToolbar()) {
       if (preferences.dynamicToolbar()) {
@@ -746,9 +748,13 @@ constructor(
   }
 
 
-  /** The site's own colour when the person's toolbar colour follows the site, else none. */
+  /**
+   * The site's own colour when the person's toolbar colour follows the site, else none. An
+   * [incognito] link has none: its colour is neither looked up nor stored.
+   */
   @ColorInt
-  private fun siteColour(website: Website): Int {
+  private fun siteColour(website: Website, incognito: Boolean): Int {
+    if (incognito) return NO_COLOR
     if (!preferences.isColoredToolbar() || !preferences.dynamicToolbar() || !preferences.dynamicToolbarOnWeb()) return NO_COLOR
     return if (website.themeColor() != NO_COLOR) {
       website.themeColor()
