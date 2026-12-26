@@ -179,6 +179,10 @@ class WebViewFileChooserTest {
     assertThat(pdf.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).asList().containsExactly("application/pdf")
     assertThat(pdf.hasExtra(Intent.EXTRA_ALLOW_MULTIPLE)).isFalse()
 
+    // An entry no type names (an unknown extension, a bare word) leaves the picker open to any file.
+    assertThat(genericPicker(params(arrayOf(".pdf,.abc"), WebChromeClient.FileChooserParams.MODE_OPEN)).hasExtra(Intent.EXTRA_MIME_TYPES)).isFalse()
+    assertThat(genericPicker(params(arrayOf(".pdf", "pdf"), WebChromeClient.FileChooserParams.MODE_OPEN)).hasExtra(Intent.EXTRA_MIME_TYPES)).isFalse()
+
     val many = genericPicker(params(arrayOf(""), WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE))
     assertThat(many.hasExtra(Intent.EXTRA_MIME_TYPES)).isFalse()
     assertThat(many.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)).isTrue()

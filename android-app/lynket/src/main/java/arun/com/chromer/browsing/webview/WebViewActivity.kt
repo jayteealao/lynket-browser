@@ -622,13 +622,21 @@ internal fun pickedFiles(resultCode: Int, data: Intent?, ownPackage: String): Ar
  * types), and several files when the field takes several.
  */
 internal fun genericPicker(params: WebChromeClient.FileChooserParams?): Intent {
-  val types = params?.acceptTypes.orEmpty()
+  val entries = params?.acceptTypes.orEmpty()
+    .flatMap { it.split(',') }
     .map { it.trim().lowercase() }
     .filter { it.isNotEmpty() }
-    .mapNotNull { type -> if (type.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(type.drop(1)) else type }
-    .distinct()
+  val types = entries.map { entry ->
+    when {
+      entry.startsWith(".") -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(entry.drop(1))
+      '/' in entry -> entry
+      else -> null
+    }
+  }
   return Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").apply {
-    if (types.isNotEmpty() && "*/*" !in types) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+    // A type that cannot be named would leave out a file the page asks for: then any file.
+    val named = types.filterNotNull().distinct()
+    if (named.isNotEmpty() && types.none { it == null } && "*/*" !in named) putExtra(Intent.EXTRA_MIME_TYPES, named.toTypedArray())
     if (params?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
   }
 }
