@@ -29,6 +29,7 @@ import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.appdetect.LinkSource
 import arun.com.chromer.browsing.amp.AmpResolverActivity
 import arun.com.chromer.browsing.amp.openFoundAmpPage
+import arun.com.chromer.browsing.article.ArticleActivity
 import arun.com.chromer.browsing.backgroundloading.BackgroundLoadingStrategy
 import arun.com.chromer.browsing.backgroundloading.BackgroundLoadingStrategyFactory
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
@@ -514,6 +515,52 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
 
     assertThat(shadowOf(incognitoTab).hasMovedToFront()).isTrue()
     assertThat(shadowApp.nextStartedActivity).isNull()
+  }
+
+  /** Incognito turned on the way the tile does it: only the full incognito setting, History left as it is. */
+  private fun incognitoFromTheTile() {
+    clearPreferences()
+    preferences.browsingMode(BrowsingMode.SlideOver)
+    preferences.fullIncognitoMode(true)
+  }
+
+  @Test
+  fun withIncognitoFromTheTileALinkInArticleModeOpensAnIncognitoArticle() {
+    incognitoFromTheTile()
+    preferences.articleMode(true)
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    val started = awaitNextStartedActivity(shadowApp)
+    assertThat(started.component?.className).isEqualTo(ArticleActivity::class.java.name)
+    assertThat(started.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
+  }
+
+  @Test
+  fun withIncognitoFromTheTileALinkInAmpModeOpensAnIncognitoAmpLookup() {
+    incognitoFromTheTile()
+    preferences.ampMode(true)
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    val started = awaitNextStartedActivity(shadowApp)
+    assertThat(started.component?.className).isEqualTo(AmpResolverActivity::class.java.name)
+    assertThat(started.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
+  }
+
+  @Test
+  fun withIncognitoFromTheTileAnArticleOpenedWithoutTheFlagIsIncognito() {
+    incognitoFromTheTile()
+    val shadowApp = shadowOf(application)
+    shadowApp.clearNextStartedActivities()
+
+    tabs.openArticle(application, Website(url))
+
+    val started = shadowApp.nextStartedActivity
+    assertThat(started?.component?.className).isEqualTo(ArticleActivity::class.java.name)
+    assertThat(started?.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)).isTrue()
   }
 
   /** openUrl() starts the service from a background coroutine, so wait for it (bounded). */

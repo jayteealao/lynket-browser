@@ -143,11 +143,13 @@ constructor(
     if (!fromApp) {
       clearNonBrowsingActivities()
     }
+    // App-wide incognito (the tile) makes every link incognito, on every path below.
+    val isIncognito = preferences.fullIncognitoMode() || incognito
     // In web heads or native bubble mode the link opens in a bubble, unless a web head sent it.
     val mode = preferences.browsingMode()
     Timber.d("Open %s: mode=%s", website.url, mode)
     if (mode != BrowsingMode.SlideOver && !fromWebHeads) {
-      openWebHeads(context, website, fromMinimize = fromAmp, fromAmp = false, incognito = incognito, linkSource = linkSource)
+      openWebHeads(context, website, fromMinimize = fromAmp, fromAmp = false, incognito = isIncognito, linkSource = linkSource)
       return
     }
 
@@ -167,7 +169,7 @@ constructor(
           smart = true,
           fromNewTab = fromNewTab,
           activityNames = null,
-          incognito = incognito,
+          incognito = isIncognito,
           linkSource = linkSource,
           fromWebHead = fromWebHeads,
         )
@@ -180,7 +182,7 @@ constructor(
           // task, which it removes when it finishes (finishAndRemoveTask), and the resolver would
           // go with it before it can open the page.
           addFlags(FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
-          if (incognito) {
+          if (isIncognito) {
             putExtra(EXTRA_KEY_INCOGNITO, true)
           }
           // The resolver opens the page later; it passes the app colour source on.
@@ -195,7 +197,7 @@ constructor(
 
     if (preferences.articleMode()) {
       // Launch article mode
-      openArticle(context, website, newTab = false, incognito = incognito, linkSource = linkSource)
+      openArticle(context, website, newTab = false, incognito = isIncognito, linkSource = linkSource)
       return
     }
     // If everything failed then launch normally in browsing activity.
@@ -205,7 +207,7 @@ constructor(
       smart = true,
       fromNewTab = fromNewTab,
       activityNames = null,
-      incognito = incognito,
+      incognito = isIncognito,
       linkSource = linkSource,
       fromWebHead = fromWebHeads,
     )
@@ -393,6 +395,8 @@ constructor(
     incognito: Boolean,
     linkSource: LinkSource,
   ) {
+    // App-wide incognito makes an article incognito too, whoever opened it.
+    val isIncognito = preferences.fullIncognitoMode() || incognito
     if (!reOrderTabByUrl(context, website, listOf(ArticleActivity::class.java.name))) {
       val intent = Intent(context, ArticleActivity::class.java).apply {
         data = website.preferredUri()
@@ -403,7 +407,7 @@ constructor(
           addFlags(FLAG_ACTIVITY_NEW_DOCUMENT)
           addFlags(FLAG_ACTIVITY_MULTIPLE_TASK)
         }
-        if (incognito) {
+        if (isIncognito) {
           putExtra(EXTRA_KEY_INCOGNITO, true)
         }
         putExtra(EXTRA_KEY_TOOLBAR_COLOR, customizedWebsiteColor(website, linkSource))
