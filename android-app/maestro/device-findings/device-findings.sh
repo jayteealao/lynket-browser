@@ -20,9 +20,9 @@
 #                   that cannot scroll must end inside the web view, on screen.
 #   undo            three History rows; the second swiped away, Undo, 5 s, a rotation, 3 s. PASS
 #                   when the row shows after both waits and the history store still holds it.
-#   voice           the stub recogniser of the debug build (opaque, then translucent); a Custom
-#                   Tab, New tab, the mic (voice.yaml). PASS when the recognised address opens with
-#                   both.
+#   voice           the stub recogniser of the debug build (opaque, then translucent), each case
+#                   from a fresh install with no open tab; a Custom Tab, New tab, the mic
+#                   (voice.yaml). PASS when the recognised address opens with each case run.
 #   close-motion    Settings in front, a link in a Custom Tab (Slide Right), Back at a tenfold
 #                   animation scale with frames taken on the device; close-frames.py FAILs when a
 #                   frame is nearly all the dark window of the hand-off screen.
@@ -34,7 +34,8 @@
 # settings it changed (navigation mode, rotation, animation scale, browser role, stub state).
 #
 # Usage: maestro/device-findings/device-findings.sh <serial> <evidence-dir> <mode>   (from android-app/)
-# Env: APK_BEFORE, APK_AFTER (at least one), RESIZE_LIMIT (default 6).
+# Env: APK_BEFORE, APK_AFTER (at least one), RESIZE_LIMIT (default 6), VOICE_STUBS (the voice
+# cases: VoiceStubActivity and/or VoiceStubTranslucent; default both).
 set -uo pipefail
 
 USAGE="usage: device-findings.sh <serial> <evidence-dir> <back-swipe|chooser-source|resize|undo|voice|close-motion|retry-bars>"
@@ -628,8 +629,7 @@ mode_undo() {
 }
 
 mode_voice() {
-  local stub failures="" log_name
-  seed_prefs webhead_enabled_pref=false native_bubbles_preference=false
+  local stub failures="" log_name first=1
   chrome_without_first_run
   # Other recognisers on the phone (Google's speech services) are turned off for the run, so the
   # mic goes straight to the stub with no "Open with" dialog in between; on again on exit.
@@ -639,7 +639,16 @@ mode_voice() {
     a shell pm disable-user --user 0 "$other" >/dev/null 2>&1 && VOICE_OFF="$VOICE_OFF $other"
   done
   cond "other recognisers turned off for the run:${VOICE_OFF:- none}"
-  for stub in VoiceStubActivity VoiceStubTranslucent; do
+  # VOICE_STUBS picks the cases (default: both). Each case starts from a fresh install with no
+  # open tab of the app: a tab left by the case before would be brought to front for the same
+  # address instead of a new one, and its page is gone once Chrome is stopped between the cases.
+  for stub in ${VOICE_STUBS:-VoiceStubActivity VoiceStubTranslucent}; do
+    if [ -z "$first" ]; then
+      install_variant "$VARIANT_APK" || { failures="$failures; $stub: the fresh install failed"; continue; }
+    fi
+    first=""
+    seed_prefs webhead_enabled_pref=false native_bubbles_preference=false
+    cond "$stub: a fresh install, no open tab of the app"
     if [ "$stub" = VoiceStubActivity ]; then stub_switch opaque; else stub_switch translucent; fi
     sleep 1
     a shell pm resolve-activity -a android.speech.action.RECOGNIZE_SPEECH 2>/dev/null | tr -d '\r' > "$OUT/voice-$VARIANT-$stub-resolve.txt" || true
@@ -658,7 +667,7 @@ mode_voice() {
     a shell input keyevent KEYCODE_HOME
     sleep 2
   done
-  if [ -z "$failures" ]; then verdict PASS "New tab opened the recognised address with an opaque and a translucent recogniser"; else verdict FAIL "${failures#; }"; fi
+  if [ -z "$failures" ]; then verdict PASS "New tab opened the recognised address with each recogniser run (${VOICE_STUBS:-VoiceStubActivity VoiceStubTranslucent})"; else verdict FAIL "${failures#; }"; fi
 }
 
 mode_close_motion() {
@@ -749,6 +758,7 @@ mode_retry_bars() {
 
 run_variant() {  # $1 = before|after, $2 = APK
   VARIANT="$1"
+  VARIANT_APK="$2"
   LOG_NAME="$MODE-$VARIANT"
   CHECK_NAME="$MODE $VARIANT"
   RESULT=""
