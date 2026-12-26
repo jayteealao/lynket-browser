@@ -54,7 +54,7 @@ class ArticlePreloaderTest {
   )
 
   @Test
-  fun aSuspendingPreloadReadsTheNetworkOnceAndStoresTheArticle() = runBlocking {
+  fun aSuspendingPreloadReadsTheNetworkOnceAndStoresTheArticle() = runBlocking<Unit> {
     assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isTrue()
 
     assertThat(network.reads).isEqualTo(1)
@@ -78,7 +78,7 @@ class ArticlePreloaderTest {
   }
 
   @Test
-  fun twoPreloadsOfOneAddressAtOnceReadItOnce() = runBlocking {
+  fun twoPreloadsOfOneAddressAtOnceReadItOnce() = runBlocking<Unit> {
     network.gate = CompletableDeferred()
 
     val first = async(Dispatchers.IO) { preloader.preloadArticleSuspend(Uri.parse(url)) }
@@ -94,7 +94,7 @@ class ArticlePreloaderTest {
   }
 
   @Test
-  fun aPreloadAfterAFinishedOneReadsAgain() = runBlocking {
+  fun aPreloadAfterAFinishedOneReadsAgain() = runBlocking<Unit> {
     preloader.preloadArticleSuspend(Uri.parse(url))
     cache.article = null
 
@@ -104,7 +104,7 @@ class ArticlePreloaderTest {
   }
 
   @Test
-  fun aPageWithNoArticleIsNoSuccess() = runBlocking {
+  fun aPageWithNoArticleIsNoSuccess() = runBlocking<Unit> {
     network.article = null
 
     assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isFalse()

@@ -39,7 +39,7 @@ class DefaultWebArticleRepositoryTest {
   )
 
   @Test
-  fun anIncognitoArticleIsShownAndNotStored() = runBlocking {
+  fun anIncognitoArticleIsShownAndNotStored() = runBlocking<Unit> {
     val read = repository.getWebArticle(url, incognito = true).first()
 
     assertThat(read.title).isEqualTo("A story")
@@ -47,7 +47,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun aNormalArticleIsStoredOnce() = runBlocking {
+  fun aNormalArticleIsStoredOnce() = runBlocking<Unit> {
     val read = repository.getWebArticle(url, incognito = false).first()
 
     assertThat(read.title).isEqualTo("A story")
@@ -55,7 +55,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun aNormalArticleReadWhileIncognitoIsOnIsNotStored() = runBlocking {
+  fun aNormalArticleReadWhileIncognitoIsOnIsNotStored() = runBlocking<Unit> {
     settings.value = UserPreferences(fullIncognitoMode = true)
 
     repository.getWebArticle(url, incognito = false).first()
@@ -64,7 +64,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun anArticleWhoseReadOutlivesTheSwitchToIncognitoIsNotStored() = runBlocking {
+  fun anArticleWhoseReadOutlivesTheSwitchToIncognitoIsNotStored() = runBlocking<Unit> {
     network.onRead = { settings.value = UserPreferences(fullIncognitoMode = true) }
 
     repository.getWebArticle(url, incognito = false).first()
@@ -73,7 +73,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun aRedirectedArticleIsStoredUnderTheAddressItIsReadBy() = runBlocking {
+  fun aRedirectedArticleIsStoredUnderTheAddressItIsReadBy() = runBlocking<Unit> {
     network.article = WebArticle("https://example.com/final").apply { title = "A story" }
 
     repository.getWebArticle(url, incognito = false).first()
@@ -82,7 +82,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun anArticleReadDuringADeleteOfTheStoredArticlesIsNotStoredAfterIt() = runBlocking {
+  fun anArticleReadDuringADeleteOfTheStoredArticlesIsNotStoredAfterIt() = runBlocking<Unit> {
     network.onRead = { runBlocking { repository.clearCache() } }
 
     repository.getWebArticle(url, incognito = false).first()
@@ -91,7 +91,7 @@ class DefaultWebArticleRepositoryTest {
   }
 
   @Test
-  fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking {
+  fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking<Unit> {
     cache.article = WebArticle(url).apply { title = "Kept" }
 
     assertThat(repository.getWebArticle(url, incognito = true).first().title).isEqualTo("Kept")
