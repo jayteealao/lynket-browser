@@ -284,10 +284,8 @@
   <string name="feature_requires_lollipop">Esta função requer o Android Lollipop</string>
   <string name="article_loading_failed">Não foi possível extrair o artigo.</string>
   <string name="full_incognito_mode">Navegação anônima</string>
-  <string name="full_incognito_mode_explanation">Para um modo anônimo efetivo, o Lynket vai alterar para Webview para renderizar páginas. Registros não serão gravados em lugar nenhum.</string>
   <string name="per_app_settings">Configurações por app</string>
   <string name="per_app_settings_explanation">Configure o navegador secundário e o modo anônimo por app individualmente.</string>
-  <string name="provider_web_view_incognito_reason">Necessário para o modo anônimo. Desative o modo anônimo para escolher outro provedor.</string>
   <string name="text_size">Tamanho do texto</string>
   <string name="save_size_dialog_title">Salvar tamanho</string>
   <string name="save_size_dialog_content">Gostaria de salvar este tamanho?</string>

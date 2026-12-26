@@ -284,10 +284,8 @@
   <string name="feature_requires_lollipop">Ova značajka zahtijeva Android Lollipop</string>
   <string name="article_loading_failed">Nije moguće izlučiti članak.</string>
   <string name="full_incognito_mode">Anonimno pregledavanje</string>
-  <string name="full_incognito_mode_explanation">Za potpuno anonimno pregledavanje Lynket će se prebaciti na Webview za renderanje stranica. Unosi se neće zapisivati.</string>
   <string name="per_app_settings">Postavke za pojedinačne aplik.</string>
   <string name="per_app_settings_explanation">Postavite sekundarni preglednik i anonimni način za pojedinačne aplikacije.</string>
-  <string name="provider_web_view_incognito_reason">Potrebno za anonimni način. Isključite anonimni način za odabir drugog pružatelja.</string>
   <string name="text_size">Veličina teksta</string>
   <string name="save_size_dialog_title">Spremi veličinu</string>
   <string name="save_size_dialog_content">Želite li spremiti ovu veličinu?</string>
