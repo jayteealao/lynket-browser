@@ -114,14 +114,18 @@ class WebViewBarsState {
   var scrollTick by mutableIntStateOf(0)
     private set
 
+  /** The page's last scroll position in px. */
+  private var lastY = 0
+
   /**
    * Brings the top bar to rest whole, shown or hidden, as the bottom bar does: the page under it is
-   * resized only when the bar rests, so a bar left half-way would resize it at every pause.
+   * resized only when the bar rests, so a bar left half-way would resize it at every pause. Near
+   * the top of the page, where the page has scrolled less than the bar's height, it shows.
    */
   suspend fun settleTop() {
     val limit = top.heightOffsetLimit
     if (limit >= 0f || limit == -Float.MAX_VALUE) return
-    val target = if (top.collapsedFraction > 0.5f) limit else 0f
+    val target = if (lastY < -limit || top.collapsedFraction <= 0.5f) 0f else limit
     if (top.heightOffset == target) return
     animate(top.heightOffset, target, animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)) { value, _ ->
       top.heightOffset = value
@@ -131,6 +135,7 @@ class WebViewBarsState {
   /** The page scrolled from [oldY] to [y] px. */
   fun onPageScroll(y: Int, oldY: Int) {
     scrollTick++
+    lastY = y
     if (y <= 0) {
       top.heightOffset = 0f
       bottom.show()
