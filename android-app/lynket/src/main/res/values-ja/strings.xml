@@ -281,7 +281,6 @@
   <string name="feature_requires_lollipop">この機能を利用するには Android 6.0 以上が必要です</string>
   <string name="article_loading_failed">記事を抽出することができませんでした。</string>
   <string name="full_incognito_mode">シークレットモード</string>
-  <string name="full_incognito_mode_explanation">完全なシークレットモードのために Lynket はページのレンダーに WebView を使用します。これにより作業がどこにも記録されなくなります。</string>
   <string name="choose_provider">プロバイダを選択</string>
   <string name="webViewNotRecommended">ご利用の Android のバージョンでは、安定性とセキュリティの観点から WebView をおすすめできません。</string>
   <string name="webViewPros">携帯電話に埋め込まれているレンダリングエンジン</string>
