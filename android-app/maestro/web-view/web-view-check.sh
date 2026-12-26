@@ -277,11 +277,13 @@ cookie_sent() {
   log "cookies of $1 since the mark: $(echo "$lines" | tr '\n' '|')"
   echo "$lines" | grep -qF -- "$2" && ! echo "$lines" | grep -qF -- "$3"
 }
-# PASS when no request of $1 since the mark sent the cookie $2.
+# PASS when the /read page itself is on screen (the app's own details read logs the path too)
+# and no request of $1 since the mark sent the cookie $2.
 cookie_absent() {
-  local lines; lines="$(since "$1")"
-  log "cookies of $1 since the mark: $(echo "$lines" | tr '\n' '|')"
-  [ -n "$lines" ] && ! echo "$lines" | grep -qF -- "$2"
+  local lines shown; lines="$(since "$1")"
+  shown="$(wait_title 'Cookie read' 10 'Cookie ')"
+  log "cookies of $1 since the mark: $(echo "$lines" | tr '\n' '|'); page on screen: '$shown'"
+  [ "$shown" = "Cookie read" ] && [ -n "$lines" ] && ! echo "$lines" | grep -qF -- "$2"
 }
 
 setup_run() {
