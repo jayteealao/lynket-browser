@@ -20,7 +20,15 @@
 
 package arun.com.chromer.browsing.webview
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.pm.PackageManager
+import android.webkit.CookieManager
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -130,6 +138,19 @@ open class WebViewActivity : BrowsingActivity() {
   private val webBackCallback = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() {
       webView?.goBack()
+    }
+  }
+
+  /** A download that waits for storage access (Android 7 to 9). */
+  private var pendingDownload: Pair<DownloadManager.Request, String>? = null
+
+  private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val (request, name) = pendingDownload ?: return@registerForActivityResult
+    pendingDownload = null
+    if (granted) {
+      enqueue(request, name)
+    } else {
+      Toast.makeText(this, R.string.web_view_download_needs_storage, Toast.LENGTH_SHORT).show()
     }
   }
 
@@ -317,7 +338,41 @@ open class WebViewActivity : BrowsingActivity() {
     val sharesData = incognito && !incognitoWebProfile.supported
     view.settings.domStorageEnabled = !sharesData
     if (sharesData) view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
+    view.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+      startDownload(url, userAgent, contentDisposition, mimeType)
+    }
     view.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY -> bars.onPageScroll(scrollY, oldScrollY) }
+  }
+
+  /**
+   * Saves a file the page offers in Downloads through the system's downloads. An incognito page
+   * sends no cookie, as the system keeps a download's headers in its own list.
+   */
+  private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
+    val cookies = if (incognito) null else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    val request = downloadRequest(url, userAgent, contentDisposition, mimeType, cookies)
+    if (request == null) {
+      Toast.makeText(this, R.string.web_view_download_not_supported, Toast.LENGTH_SHORT).show()
+      return
+    }
+    val needsStorage = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+      ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+    val name = fileName(url, contentDisposition, mimeType)
+    if (needsStorage) {
+      pendingDownload = request to name
+      storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+      return
+    }
+    enqueue(request, name)
+  }
+
+  private fun enqueue(request: DownloadManager.Request, name: String) {
+    Toast.makeText(this, getString(R.string.web_view_download_started, name), Toast.LENGTH_SHORT).show()
+    val downloads = getSystemService(DownloadManager::class.java) ?: return
+    // The system's downloads write their list on disk.
+    lifecycleScope.launch(Dispatchers.IO) {
+      runCatching { downloads.enqueue(request) }.onFailure { Timber.e(it) }
+    }
   }
 
   /** Opens a link that is not the WebView's own: in the same page, in another app, or a message. */
