@@ -95,7 +95,17 @@ class WebHeadContextActivity : BaseActivity(), WebHeadContextActions {
 
   override fun open(website: Website) {
     finish()
-    tabsManager.openUrl(this, website, true, true, false, false, false)
+    // The head's own mode and AMP state: an incognito head opens incognito.
+    val row = rows.firstOrNull { it.website.url == website.url }
+    tabsManager.openUrl(
+      this,
+      row?.website ?: website,
+      fromApp = true,
+      fromWebHeads = true,
+      fromNewTab = false,
+      fromAmp = row?.fromAmp ?: false,
+      incognito = row?.incognito ?: false,
+    )
     if (Preferences.get(this).webHeadsCloseOnOpen()) {
       requestClose(website)
     }

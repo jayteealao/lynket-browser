@@ -16,7 +16,10 @@ import android.os.Looper
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.bubbles.webheads.WebHeadRow
 import arun.com.chromer.bubbles.webheads.WebHeadRows
+import arun.com.chromer.browsing.webview.WebViewActivity
+import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
@@ -164,5 +167,37 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(sheet.isFinishing).isTrue()
+  }
+
+  /** The next tab started from the list (it opens from a background coroutine; bounded wait). */
+  private fun nextTab(): Intent {
+    val shadowApp = shadowOf(application)
+    val deadline = System.currentTimeMillis() + 5_000
+    while (System.currentTimeMillis() < deadline) {
+      shadowOf(Looper.getMainLooper()).idle()
+      generateSequence { shadowApp.nextStartedActivity }
+        .firstOrNull { it.component?.className == WebViewActivity::class.java.name }
+        ?.let { return it }
+      Thread.sleep(10)
+    }
+    throw AssertionError("No tab started")
+  }
+
+  @Test
+  fun anIncognitoHeadOpenedFromTheListOpensIncognitoAndANormalOneNormally() {
+    preferences.browsingMode(BrowsingMode.SlideOver)
+    preferences.useWebView(true)
+    rows.publish(listOf(row(siteA, incognito = true), row(siteB)))
+    val intent = Intent(application, WebHeadContextActivity::class.java)
+
+    Robolectric.buildActivity(WebHeadContextActivity::class.java, intent).create().get().open(siteA)
+    val incognitoTab = nextTab()
+    assertThat(incognitoTab.dataString).isEqualTo(siteA.url)
+    assertThat(incognitoTab.isMarkedIncognito()).isTrue()
+
+    Robolectric.buildActivity(WebHeadContextActivity::class.java, intent).create().get().open(siteB)
+    val normalTab = nextTab()
+    assertThat(normalTab.dataString).isEqualTo(siteB.url)
+    assertThat(normalTab.isMarkedIncognito()).isFalse()
   }
 }
