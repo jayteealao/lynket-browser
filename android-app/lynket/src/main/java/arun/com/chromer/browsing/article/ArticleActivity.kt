@@ -101,7 +101,7 @@ class ArticleActivity : BrowsingActivity() {
     slideInFromTheBottom()
 
     viewModel.initTextSize(preferences.articleTextSizeIncrement())
-    viewModel.load(url)
+    viewModel.load(url, incognito)
     val settings = preferences.themeSettings()
     val menuItems = menuDelegate.menuItems()
     val bottomBarItems = menuDelegate.bottomBarItems()

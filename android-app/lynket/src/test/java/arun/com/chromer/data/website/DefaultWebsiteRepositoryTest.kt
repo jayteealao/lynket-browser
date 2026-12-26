@@ -1,5 +1,6 @@
 package arun.com.chromer.data.website
 
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.util.Pair
@@ -23,6 +24,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.util.Collections
 
 /**
@@ -30,6 +34,8 @@ import java.util.Collections
  * A lookup also tells a fetched page from one that no store and no network fetch gave. While
  * incognito is on, even a normal read stores nothing.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class DefaultWebsiteRepositoryTest {
 
   private val url = "https://example.com/page"
@@ -64,6 +70,26 @@ class DefaultWebsiteRepositoryTest {
 
     delay(SETTLE_MS)
     assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun a_normal_colour_is_stored_for_its_host() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+
+    repository.saveWebColor(url)
+
+    assertThat(cache.colourSaves).containsExactly("example.com")
+  }
+
+  @Test
+  fun a_colour_whose_read_outlives_the_switch_to_incognito_is_not_stored() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+    network.onRead = { settings.value = UserPreferences(fullIncognitoMode = true) }
+
+    val colour = repository.saveWebColor(url)
+
+    assertThat(colour.color).isEqualTo(NO_COLOR)
+    assertThat(cache.colourSaves).isEmpty()
   }
 
   @Test
@@ -330,9 +356,11 @@ class DefaultWebsiteRepositoryTest {
     val firstSave = CompletableDeferred<Unit>()
     val colourSaves: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile var reads = 0
+    @Volatile var onRead: () -> Unit = {}
 
     override fun getWebsite(url: String): Flow<Website?> {
       reads++
+      onRead()
       return failure?.let { error -> flow { throw error } } ?: flowOf(website)
     }
 

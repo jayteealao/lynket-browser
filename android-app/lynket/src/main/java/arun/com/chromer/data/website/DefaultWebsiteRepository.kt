@@ -165,17 +165,10 @@ internal constructor(
     val webSite = getWebsiteWithoutHistory(url).first()
     val host = Uri.parse(webSite.url).host ?: ""
 
-    return if (webSite.themeColor() != NO_COLOR) {
-      val color = webSite.themeColor()
-      cacheStore.saveWebsiteColor(host, color)
-    } else {
-      val color = getWebsiteIconAndColor(webSite).second
-      if (color != NO_COLOR) {
-        cacheStore.saveWebsiteColor(host, color)
-      } else {
-        WebColor("", NO_COLOR)
-      }
-    }
+    val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite).second
+    // Read again after the fetch: incognito may have been turned on while the page was read.
+    if (color == NO_COLOR || fullIncognitoOn()) return WebColor("", NO_COLOR)
+    return cacheStore.saveWebsiteColor(host, color)
   }
 
   override suspend fun clearCache() {

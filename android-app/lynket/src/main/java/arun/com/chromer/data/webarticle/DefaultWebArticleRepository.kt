@@ -23,9 +23,11 @@ package arun.com.chromer.data.webarticle
 
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.common.qualifiers.Network
+import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.webarticle.model.WebArticle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import timber.log.Timber
@@ -41,26 +43,21 @@ import javax.inject.Singleton
 @Singleton
 class DefaultWebArticleRepository @Inject constructor(
     @Network private val articleNetworkStore: WebArticleStore,
-    @Disk private val articleCacheStore: WebArticleStore
+    @Disk private val articleCacheStore: WebArticleStore,
+    private val preferencesRepository: UserPreferencesRepository,
 ) : WebArticleRepository {
 
-    override fun getWebArticle(url: String): Flow<WebArticle> = flow {
-        // Try to get from cache first
+    override fun getWebArticle(url: String, incognito: Boolean): Flow<WebArticle> = flow {
         val cachedArticle = articleCacheStore.getWebArticle(url)
-
         if (cachedArticle != null) {
-            Timber.d("Cache hit for %s", url)
+            Timber.d("Cache hit for article")
             emit(cachedArticle)
-        } else {
-            Timber.d("Cache miss for %s", url)
-            // Fetch from network
-            val networkArticle = articleNetworkStore.getWebArticle(url)
-
-            if (networkArticle != null) {
-                // Save to cache and emit
-                val savedArticle = articleCacheStore.saveWebArticle(networkArticle)
-                emit(savedArticle)
-            }
+            return@flow
         }
+        Timber.d("Cache miss for article")
+        val networkArticle = articleNetworkStore.getWebArticle(url) ?: return@flow
+        // Read after the fetch, right before the write: incognito may have been turned on meanwhile.
+        val stores = !incognito && !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
+        emit(if (stores) articleCacheStore.saveWebArticle(networkArticle) else networkArticle)
     }.flowOn(Dispatchers.IO)
 }

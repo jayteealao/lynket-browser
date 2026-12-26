@@ -51,7 +51,7 @@ class ArticlePreloader @Inject constructor(
     fun preloadArticle(uri: Uri, listener: ArticlePreloadListener?) {
         scope.launch {
             val success = try {
-                webArticleRepository.getWebArticle(uri.toString())
+                webArticleRepository.getWebArticle(uri.toString(), incognito = false)
                 true
             } catch (e: Exception) {
                 false
@@ -72,7 +72,7 @@ class ArticlePreloader @Inject constructor(
      */
     suspend fun preloadArticleSuspend(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            webArticleRepository.getWebArticle(uri.toString())
+            webArticleRepository.getWebArticle(uri.toString(), incognito = false)
             true
         } catch (e: Exception) {
             false

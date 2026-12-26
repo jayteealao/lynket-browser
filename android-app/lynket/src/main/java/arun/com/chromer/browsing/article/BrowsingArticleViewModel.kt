@@ -85,16 +85,21 @@ constructor(
     field = savedStateHandle.getMutableStateFlow<Int?>(KEY_TEXT_SIZE, null)
 
   private var url: String? = null
+  private var incognito = false
   private var job: Job? = null
 
-  /** Loads [url] unless it is loaded or loading already (for example after recreation). */
-  fun load(url: String) {
+  /**
+   * Loads [url] unless it is loaded or loading already (for example after recreation). An
+   * [incognito] article is read without being stored.
+   */
+  fun load(url: String, incognito: Boolean) {
     if (this.url == url) return
     this.url = url
+    this.incognito = incognito
     extract(url)
   }
 
-  /** Extracts the article again (the error state's Retry). */
+  /** Extracts the article again (the error state's Retry), in the mode it was loaded in. */
   fun retry() {
     url?.let(::extract)
   }
@@ -116,7 +121,7 @@ constructor(
     state.value = ReaderState.Loading
     job = viewModelScope.launch {
       val article = try {
-        webArticleRepository.getWebArticle(url).firstOrNull()
+        webArticleRepository.getWebArticle(url, incognito).firstOrNull()
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {

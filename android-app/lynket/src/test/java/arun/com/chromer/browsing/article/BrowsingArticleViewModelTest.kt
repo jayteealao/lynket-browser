@@ -22,6 +22,7 @@ import arun.com.chromer.search.provider.SearchProviders
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
@@ -65,9 +66,9 @@ class BrowsingArticleViewModelTest {
 
   @Test
   fun anArticleLoadsIntoContent() = runTest(dispatcher) {
-    val repo = mockk<WebArticleRepository> { every { getWebArticle(url) } returns flowOf(article("<p>One</p><h2>Two</h2>")) }
+    val repo = mockk<WebArticleRepository> { every { getWebArticle(url, false) } returns flowOf(article("<p>One</p><h2>Two</h2>")) }
     val vm = vm(repo)
-    vm.load(url)
+    vm.load(url, incognito = false)
     assertThat(vm.state.value).isEqualTo(ReaderState.Loading)
     advanceUntilIdle()
     val content = (vm.state.value as ReaderState.Content).article
@@ -78,18 +79,18 @@ class BrowsingArticleViewModelTest {
 
   @Test
   fun noArticleIsTheErrorState() = runTest(dispatcher) {
-    val repo = mockk<WebArticleRepository> { every { getWebArticle(url) } returns emptyFlow() }
+    val repo = mockk<WebArticleRepository> { every { getWebArticle(url, false) } returns emptyFlow() }
     val vm = vm(repo)
-    vm.load(url)
+    vm.load(url, incognito = false)
     advanceUntilIdle()
     assertThat(vm.state.value).isEqualTo(ReaderState.Error)
   }
 
   @Test
   fun anArticleWithoutTextIsTheErrorState() = runTest(dispatcher) {
-    val repo = mockk<WebArticleRepository> { every { getWebArticle(url) } returns flowOf(article("<div><img src='a.png'></div>")) }
+    val repo = mockk<WebArticleRepository> { every { getWebArticle(url, false) } returns flowOf(article("<div><img src='a.png'></div>")) }
     val vm = vm(repo)
-    vm.load(url)
+    vm.load(url, incognito = false)
     advanceUntilIdle()
     assertThat(vm.state.value).isEqualTo(ReaderState.Error)
   }
@@ -98,13 +99,13 @@ class BrowsingArticleViewModelTest {
   fun aFailingExtractionIsTheErrorStateAndRetryRunsItAgain() = runTest(dispatcher) {
     var calls = 0
     val repo = mockk<WebArticleRepository> {
-      every { getWebArticle(url) } answers {
+      every { getWebArticle(url, false) } answers {
         calls++
         if (calls == 1) flow { throw IllegalStateException("parse") } else flowOf(article("<p>Back</p>"))
       }
     }
     val vm = vm(repo)
-    vm.load(url)
+    vm.load(url, incognito = false)
     advanceUntilIdle()
     assertThat(vm.state.value).isEqualTo(ReaderState.Error)
 
@@ -118,13 +119,34 @@ class BrowsingArticleViewModelTest {
   @Test
   fun loadingTheSameAddressAgainDoesNotExtractAgain() = runTest(dispatcher) {
     var calls = 0
-    val repo = mockk<WebArticleRepository> { every { getWebArticle(url) } answers { calls++; flowOf(article("<p>One</p>")) } }
+    val repo = mockk<WebArticleRepository> { every { getWebArticle(url, false) } answers { calls++; flowOf(article("<p>One</p>")) } }
     val vm = vm(repo)
-    vm.load(url)
+    vm.load(url, incognito = false)
     advanceUntilIdle()
-    vm.load(url)
+    vm.load(url, incognito = false)
     advanceUntilIdle()
     assertThat(calls).isEqualTo(1)
+  }
+
+  @Test
+  fun anIncognitoArticleIsAskedForIncognitoAndRetryKeepsTheMode() = runTest(dispatcher) {
+    var calls = 0
+    val repo = mockk<WebArticleRepository> {
+      every { getWebArticle(url, true) } answers {
+        calls++
+        if (calls == 1) emptyFlow() else flowOf(article("<p>Back</p>"))
+      }
+    }
+    val vm = vm(repo)
+    vm.load(url, incognito = true)
+    advanceUntilIdle()
+    assertThat(vm.state.value).isEqualTo(ReaderState.Error)
+
+    vm.retry()
+    advanceUntilIdle()
+    assertThat(vm.state.value).isInstanceOf(ReaderState.Content::class.java)
+    verify(exactly = 2) { repo.getWebArticle(url, true) }
+    verify(exactly = 0) { repo.getWebArticle(any(), false) }
   }
 
   @Test

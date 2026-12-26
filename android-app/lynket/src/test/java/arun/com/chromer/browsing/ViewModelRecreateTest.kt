@@ -113,14 +113,14 @@ class ViewModelRecreateTest {
       siteName = "Example"
       elements = Jsoup.parse("<p>One</p>").body().children()
     }
-    val repo = mockk<WebArticleRepository> { every { getWebArticle(url) } returns flowOf(article) }
+    val repo = mockk<WebArticleRepository> { every { getWebArticle(url, false) } returns flowOf(article) }
     viewModelScenario {
       BrowsingArticleViewModel(repo, providers, createSavedStateHandle(), dispatcher)
     }.use { scenario ->
       val first = scenario.viewModel
       first.initTextSize(4)
       first.setTextSize(7)
-      first.load(url)
+      first.load(url, incognito = false)
       advanceUntilIdle()
       assertThat(first.state.value).isInstanceOf(ReaderState.Content::class.java)
 

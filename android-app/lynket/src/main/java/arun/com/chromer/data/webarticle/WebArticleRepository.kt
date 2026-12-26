@@ -30,5 +30,9 @@ import kotlinx.coroutines.flow.Flow
  * Repository interface for fetching web articles.
  */
 interface WebArticleRepository {
-    fun getWebArticle(url: String): Flow<WebArticle>
+    /**
+     * The article of [url]: the stored copy, or the one read from the network. A network article is
+     * stored only for a normal link while incognito is off; an [incognito] read stores nothing.
+     */
+    fun getWebArticle(url: String, incognito: Boolean): Flow<WebArticle>
 }

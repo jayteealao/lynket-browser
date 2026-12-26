@@ -1,0 +1,100 @@
+/*
+ *  Lynket
+ *
+ *  Copyright (C) 2026 Arunkumar
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+package arun.com.chromer.data.webarticle
+
+import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
+import arun.com.chromer.data.webarticle.model.WebArticle
+import com.google.common.truth.Truth.assertThat
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+
+/**
+ * The reader stores a normal article and never an incognito one, nor any article read while
+ * incognito is on, also when incognito was turned on while the article was being read.
+ */
+class DefaultWebArticleRepositoryTest {
+
+  private val url = "https://example.com/story"
+  private val settings = MutableStateFlow(UserPreferences())
+  private val network = FakeStore().apply { article = WebArticle(url).apply { title = "A story" } }
+  private val cache = FakeStore()
+  private val repository = DefaultWebArticleRepository(
+    network,
+    cache,
+    mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings },
+  )
+
+  @Test
+  fun anIncognitoArticleIsShownAndNotStored() = runBlocking {
+    val read = repository.getWebArticle(url, incognito = true).first()
+
+    assertThat(read.title).isEqualTo("A story")
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun aNormalArticleIsStoredOnce() = runBlocking {
+    val read = repository.getWebArticle(url, incognito = false).first()
+
+    assertThat(read.title).isEqualTo("A story")
+    assertThat(cache.saves.map { it.url }).containsExactly(url)
+  }
+
+  @Test
+  fun aNormalArticleReadWhileIncognitoIsOnIsNotStored() = runBlocking {
+    settings.value = UserPreferences(fullIncognitoMode = true)
+
+    repository.getWebArticle(url, incognito = false).first()
+
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun anArticleWhoseReadOutlivesTheSwitchToIncognitoIsNotStored() = runBlocking {
+    network.onRead = { settings.value = UserPreferences(fullIncognitoMode = true) }
+
+    repository.getWebArticle(url, incognito = false).first()
+
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking {
+    cache.article = WebArticle(url).apply { title = "Kept" }
+
+    assertThat(repository.getWebArticle(url, incognito = true).first().title).isEqualTo("Kept")
+    assertThat(network.reads).isEqualTo(0)
+  }
+
+  private class FakeStore : WebArticleStore {
+    var article: WebArticle? = null
+    var onRead: () -> Unit = {}
+    var reads = 0
+    val saves = mutableListOf<WebArticle>()
+
+    override suspend fun getWebArticle(url: String): WebArticle? {
+      reads++
+      onRead()
+      return article
+    }
+
+    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle {
+      saves += webSite
+      return webSite
+    }
+  }
+}
