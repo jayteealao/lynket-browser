@@ -26,7 +26,7 @@ import arun.com.chromer.browsing.customtabs.callbackBroadcast
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.shared.Privacy
-import arun.com.chromer.tabs.putPrivacy
+import arun.com.chromer.tabs.putStatedPrivacy
 import arun.com.chromer.ui.theme.ThemeMode
 import arun.com.chromer.ui.theme.chromerColorScheme
 import arun.com.chromer.ui.theme.themeSettings
@@ -95,7 +95,7 @@ object BottomBarManager {
   fun getOnClickPendingIntent(context: Context, url: String, privacy: Privacy): PendingIntent {
     val broadcastIntent = Intent(context, BottomBarReceiver::class.java)
       .putExtra(Constants.EXTRA_KEY_ORIGINAL_URL, url)
-      .putPrivacy(privacy)
+      .putStatedPrivacy(privacy)
     return callbackBroadcast(context, Random().nextInt(), broadcastIntent)
   }
 }

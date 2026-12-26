@@ -56,6 +56,15 @@ fun Intent.putPrivacy(privacy: Privacy): Intent = apply {
   if (privacy.isIncognito) markIncognito()
 }
 
+/**
+ * Writes the privacy and says it either way: an incognito link gets the mark, a normal one the
+ * extra set to false. For the intents of a tab's own actions and of a bubble launch, which said
+ * "normal" in the extra before the category was written.
+ */
+fun Intent.putStatedPrivacy(privacy: Privacy): Intent = apply {
+  if (privacy.isIncognito) markIncognito() else putExtra(EXTRA_KEY_INCOGNITO, false)
+}
+
 /** The privacy of the link of this intent, read from the category or the extra. */
 fun Intent.privacy(): Privacy = Privacy.of(isMarkedIncognito())
 

@@ -66,6 +66,18 @@ class IncognitoMarkTest {
   }
 
   @Test
+  fun aStatedPrivacyWritesTheMarkOrANormalExtra() {
+    val incognito = Intent(Intent.ACTION_VIEW).putStatedPrivacy(Privacy.Incognito)
+    assertThat(incognito.hasCategory(CATEGORY_INCOGNITO)).isTrue()
+    assertThat(incognito.privacy()).isEqualTo(Privacy.Incognito)
+
+    val normal = Intent(Intent.ACTION_VIEW).putStatedPrivacy(Privacy.Normal)
+    assertThat(normal.categories).isNull()
+    assertThat(normal.getBooleanExtra(EXTRA_KEY_INCOGNITO, true)).isFalse()
+    assertThat(normal.privacy()).isEqualTo(Privacy.Normal)
+  }
+
+  @Test
   fun aSavedStateWithTheExtraReadsIncognito() {
     assertThat(SavedStateHandle(mapOf(EXTRA_KEY_INCOGNITO to true)).privacy()).isEqualTo(Privacy.Incognito)
   }

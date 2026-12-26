@@ -34,7 +34,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_AMP
 import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
 import arun.com.chromer.shared.Privacy
-import arun.com.chromer.tabs.putPrivacy
+import arun.com.chromer.tabs.putStatedPrivacy
 import arun.com.chromer.util.debug.DebugHooks
 import timber.log.Timber
 import java.util.Optional
@@ -72,7 +72,7 @@ constructor(
       addFlags(FLAG_ACTIVITY_NEW_TASK)
       putExtra(EXTRA_KEY_MINIMIZE, fromMinimize)
       putExtra(EXTRA_KEY_FROM_AMP, fromAmp)
-      putPrivacy(privacy)
+      putStatedPrivacy(privacy)
     }
     try {
       if (debugHooks.webHeadStartRefused(ctx)) {

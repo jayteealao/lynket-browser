@@ -50,6 +50,7 @@ import arun.com.chromer.bubbles.bubbleNotificationId
 import arun.com.chromer.bubbles.conversationIdOfNotification
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.putPrivacy
+import arun.com.chromer.tabs.putStatedPrivacy
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.image.WebsiteIconLoader
 import dev.arunkumar.android.common.dpToPx
@@ -374,6 +375,7 @@ constructor(
       Intent(application, EmbeddableWebViewActivity::class.java)
         .setAction(Intent.ACTION_VIEW)
         .setData(Uri.parse(url))
+        .putStatedPrivacy(Privacy.Normal)
     }
     val shortcut = ShortcutInfoCompat.Builder(application, id)
       .setShortLabel(label)

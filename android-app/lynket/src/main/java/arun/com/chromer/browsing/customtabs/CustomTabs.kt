@@ -60,6 +60,7 @@ import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shared.Constants.EXTRA_KEY_ORIGINAL_URL
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.tabs.putPrivacy
+import arun.com.chromer.tabs.putStatedPrivacy
 import arun.com.chromer.util.Utils
 import timber.log.Timber
 import java.util.Random
@@ -374,7 +375,7 @@ class CustomTabs @Inject constructor(
         moreMenuActivity.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
         moreMenuActivity.putExtra(EXTRA_KEY_ORIGINAL_URL, url)
         // The options of an incognito tab keep the page incognito (article view).
-        moreMenuActivity.putPrivacy(Privacy.of(incognito))
+        moreMenuActivity.putStatedPrivacy(privacy)
         // One pending intent per mode: an updated pending intent replaces the extras of every equal one,
         // so a shared one would give each open tab's options the mode of the newest tab.
         val request = if (incognito) OPTIONS_REQUEST_INCOGNITO else OPTIONS_REQUEST_NORMAL
@@ -392,7 +393,7 @@ class CustomTabs @Inject constructor(
             val minimizeIntent = Intent(act, MinimizeBroadcastReceiver::class.java)
             minimizeIntent.putExtra(EXTRA_KEY_ORIGINAL_URL, url)
             // A minimized incognito tab stays incognito: no normal web head preloads it.
-            minimizeIntent.putPrivacy(Privacy.of(incognito))
+            minimizeIntent.putStatedPrivacy(privacy)
             val pendingMin = callbackBroadcast(act, Random().nextInt(), minimizeIntent)
             builder!!.addMenuItem(act.getString(R.string.minimize), pendingMin)
         }
