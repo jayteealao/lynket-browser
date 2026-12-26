@@ -232,7 +232,7 @@ class BrowsingDialogViewModelsTest {
     val placeholder = mockk<Bitmap>()
     val repo = mockk<WebsiteRepository> {
       every { getWebsiteWithoutSaving(url) } returns flowOf(site())
-      every { getWebsiteIconWithPlaceholderAndColor(any(), true) } returns android.util.Pair(placeholder, 0)
+      every { getWebsiteIconWithPlaceholderAndColor(any(), Privacy.Incognito) } returns android.util.Pair(placeholder, 0)
     }
     val vm = ShortcutCreatorViewModel(SavedStateHandle(), repo).apply { ioDispatcher = dispatcher }
     assertThat(vm.canCreate(vm.state.value, "x")).isFalse()
@@ -250,7 +250,7 @@ class BrowsingDialogViewModelsTest {
   fun aTypedNameIsKeptAcrossRecreation() = runTest(dispatcher) {
     val repo = mockk<WebsiteRepository> {
       every { getWebsiteWithoutSaving(url) } returns flowOf(site())
-      every { getWebsiteIconWithPlaceholderAndColor(any(), true) } returns android.util.Pair(mockk<Bitmap>(), 0)
+      every { getWebsiteIconWithPlaceholderAndColor(any(), Privacy.Incognito) } returns android.util.Pair(mockk<Bitmap>(), 0)
     }
     val state = SavedStateHandle()
     ShortcutCreatorViewModel(state, repo).onNameChange("Verge")
@@ -275,7 +275,7 @@ class BrowsingDialogViewModelsTest {
     assertThat(vm.state.value).isInstanceOf(ShortcutState.Ready::class.java)
     verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
     verify(exactly = 0) { repo.getWebsiteWithoutHistory(any(), privacy = any()) }
-    verify(exactly = 1) { repo.getWebsiteIconWithPlaceholderAndColor(any(), true) }
-    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), false) }
+    verify(exactly = 1) { repo.getWebsiteIconWithPlaceholderAndColor(any(), Privacy.Incognito) }
+    verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), Privacy.Normal) }
   }
 }

@@ -11,6 +11,7 @@
 
 package arun.com.chromer.util.image
 
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
 import android.content.Context
 import android.graphics.Bitmap
@@ -73,14 +74,14 @@ object WebsiteIconLoader {
     Color.parseColor("#BDE4A8")
   )
 
-  private fun request(context: Context, url: String, circleCrop: Boolean, incognito: Boolean): ImageRequest =
+  private fun request(context: Context, url: String, circleCrop: Boolean, privacy: Privacy): ImageRequest =
     ImageRequest.Builder(context)
       .data(url)
       .size(largestIconPx(context))
       .precision(Precision.INEXACT)
       .allowHardware(false)
       .apply { if (circleCrop) transformations(CircleCropTransformation()) }
-      .keepOnDiskUnless(incognito)
+      .keepOnDiskUnless(privacy)
       .build()
 
   /**
@@ -94,11 +95,11 @@ object WebsiteIconLoader {
     url: String?,
     circleCrop: Boolean = false,
     imageLoader: ImageLoader = context.imageLoader,
-    incognito: Boolean = false,
+    privacy: Privacy,
   ): Bitmap? {
     if (url.isNullOrEmpty() || !WebUrl.hasWebScheme(url)) return null
     return try {
-      (imageLoader.executeBlocking(request(context, url, circleCrop, incognito)) as? SuccessResult)
+      (imageLoader.executeBlocking(request(context, url, circleCrop, privacy)) as? SuccessResult)
         ?.image
         ?.toBitmap()
     } catch (e: Exception) {
@@ -112,11 +113,11 @@ object WebsiteIconLoader {
     context: Context,
     url: String?,
     imageLoader: ImageLoader = context.imageLoader,
-    incognito: Boolean = false,
+    privacy: Privacy,
   ): Bitmap? {
     if (url.isNullOrEmpty() || !WebUrl.hasWebScheme(url)) return null
     return try {
-      (imageLoader.execute(request(context, url, circleCrop = false, incognito = incognito)) as? SuccessResult)
+      (imageLoader.execute(request(context, url, circleCrop = false, privacy = privacy)) as? SuccessResult)
         ?.image
         ?.toBitmap()
     } catch (e: Exception) {
@@ -134,16 +135,16 @@ object WebsiteIconLoader {
     context: Context,
     website: Website,
     imageLoader: ImageLoader = context.imageLoader,
-    incognito: Boolean = false,
-  ): Bitmap? = withPlaceholder(website, favicon(context, website.faviconUrl, imageLoader = imageLoader, incognito = incognito))
+    privacy: Privacy,
+  ): Bitmap? = withPlaceholder(website, favicon(context, website.faviconUrl, imageLoader = imageLoader, privacy = privacy))
 
   /** Suspending form of [iconWithPlaceholder]. */
   suspend fun loadIconWithPlaceholder(
     context: Context,
     website: Website,
     imageLoader: ImageLoader = context.imageLoader,
-    incognito: Boolean = false,
-  ): Bitmap? = withPlaceholder(website, loadFavicon(context, website.faviconUrl, imageLoader, incognito))
+    privacy: Privacy,
+  ): Bitmap? = withPlaceholder(website, loadFavicon(context, website.faviconUrl, imageLoader, privacy))
 
   private fun withPlaceholder(website: Website, favicon: Bitmap?): Bitmap? = try {
     if (isValidFavicon(favicon)) {

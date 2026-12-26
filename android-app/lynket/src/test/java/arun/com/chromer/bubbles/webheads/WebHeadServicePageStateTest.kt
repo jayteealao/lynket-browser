@@ -25,6 +25,7 @@ import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import io.mockk.every
@@ -231,8 +232,8 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
     // The lookups come back through the main thread, so it is idled while the icon reads are awaited.
     val bothAsked = {
       runCatching {
-        verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
-        verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
+        verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, Privacy.Incognito) }
+        verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, Privacy.Normal) }
       }.isSuccess
     }
     val deadline = System.currentTimeMillis() + 5_000
@@ -240,9 +241,9 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
       Thread.sleep(10)
       idle()
     }
-    verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, true) }
-    verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, false) }
-    verify(exactly = 0) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, false) }
+    verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, Privacy.Incognito) }
+    verify { repository.getWebsiteRoundIconAndColor(match { it.url == B }, Privacy.Normal) }
+    verify(exactly = 0) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, Privacy.Normal) }
   }
 
   private companion object {

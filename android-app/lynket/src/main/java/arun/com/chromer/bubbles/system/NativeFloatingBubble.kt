@@ -335,7 +335,7 @@ constructor(
   /** The site read, with its icon and colour, of a normal bubble. */
   private suspend fun withDetails(initial: BubbleLoadData): BubbleLoadData = try {
     val website = websiteRepository.getWebsite(initial.website.url, Privacy.of(initial.incognito)).firstOrNull() ?: initial.website
-    val iconData = websiteIconsProvider.getBubbleIconAndColor(website)
+    val iconData = websiteIconsProvider.getBubbleIconAndColor(website, Privacy.of(initial.incognito))
     initial.copy(
       website = website,
       icon = iconData.icon,

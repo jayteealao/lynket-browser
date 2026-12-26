@@ -27,6 +27,7 @@ import android.util.Pair
 import androidx.annotation.ColorInt
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -43,9 +44,9 @@ interface WebsiteStore {
 
     suspend fun saveWebsiteColor(host: String, @ColorInt color: Int): WebColor
 
-    fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int>
+    fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int>
 
-    fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean = false): Pair<Drawable, Int>
+    fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int>
 
-    fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean = false): Pair<Bitmap, Int>
+    fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int>
 }

@@ -401,13 +401,13 @@ class DefaultWebsiteRepositoryTest {
       return WebColor(host, color)
     }
 
-    override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> =
+    override fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> =
       throw UnsupportedOperationException()
 
-    override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> =
+    override fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int> =
       throw UnsupportedOperationException()
 
-    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> =
+    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> =
       throw UnsupportedOperationException()
   }
 

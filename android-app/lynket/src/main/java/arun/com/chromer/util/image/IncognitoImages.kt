@@ -14,6 +14,7 @@ package arun.com.chromer.util.image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import arun.com.chromer.shared.Privacy
 import coil3.compose.LocalPlatformContext
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -22,8 +23,8 @@ import coil3.request.ImageRequest
  * Images of an incognito page, head or article are kept in memory only: their requests neither read
  * nor write the image disk cache. A normal request keeps the loader's disk cache.
  */
-fun ImageRequest.Builder.keepOnDiskUnless(incognito: Boolean): ImageRequest.Builder = apply {
-  if (incognito) diskCachePolicy(CachePolicy.DISABLED)
+fun ImageRequest.Builder.keepOnDiskUnless(privacy: Privacy): ImageRequest.Builder = apply {
+  if (privacy.isIncognito) diskCachePolicy(CachePolicy.DISABLED)
 }
 
 /** Whether the images drawn below belong to an incognito page; false unless a screen provides it. */
@@ -37,5 +38,5 @@ val LocalIncognitoImages = staticCompositionLocalOf { false }
 fun rememberImageModel(data: Any?, incognito: Boolean = LocalIncognitoImages.current): Any? {
   if (!incognito || data == null) return data
   val context = LocalPlatformContext.current
-  return remember(data, context) { ImageRequest.Builder(context).data(data).keepOnDiskUnless(true).build() }
+  return remember(data, context) { ImageRequest.Builder(context).data(data).keepOnDiskUnless(Privacy.Incognito).build() }
 }

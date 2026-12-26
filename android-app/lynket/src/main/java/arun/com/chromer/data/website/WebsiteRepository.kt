@@ -81,9 +81,9 @@ interface WebsiteRepository {
 
   suspend fun clearCache()
 
-  fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int>
+  fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int>
 
-  fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean = false): Pair<Drawable, Int>
+  fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int>
 
-  fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean = false): Pair<Bitmap, Int>
+  fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int>
 }

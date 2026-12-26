@@ -43,6 +43,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import arun.com.chromer.shared.Privacy
 
 /**
  * Cache store to get/put [Website] objects to disk cache.
@@ -131,15 +132,15 @@ class WebsiteDiskStore @Inject constructor(
         }
     }
 
-    override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> {
+    override fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
         return EMPTY_ICON_COLOR_PAIR
     }
 
-    override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> {
+    override fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int> {
         return EMPTY_DRAWABLE_PAIR
     }
 
-    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> {
+    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
         return EMPTY_ICON_COLOR_PAIR
     }
 

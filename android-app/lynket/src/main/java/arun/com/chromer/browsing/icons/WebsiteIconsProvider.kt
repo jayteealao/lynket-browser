@@ -22,6 +22,7 @@ package arun.com.chromer.browsing.icons
 
 import android.graphics.Bitmap
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 
 data class WebsiteIconData(
   val website: Website,
@@ -31,5 +32,5 @@ data class WebsiteIconData(
 
 interface WebsiteIconsProvider {
 
-  suspend fun getBubbleIconAndColor(website: Website): WebsiteIconData
+  suspend fun getBubbleIconAndColor(website: Website, privacy: Privacy): WebsiteIconData
 }

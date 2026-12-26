@@ -15,6 +15,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.Utils
 import coil3.ImageLoader
 import coil3.Uri
@@ -97,7 +98,7 @@ class FaviconDecodeSizeTest {
 
   @Test
   fun a_1024_px_favicon_decodes_at_the_largest_use() {
-    val icon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 1024)))!!
+    val icon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 1024)), privacy = Privacy.Normal)!!
 
     assertThat(px).isEqualTo((108 * context.resources.displayMetrics.density).roundToInt())
     assertThat(px).isLessThan(1024)
@@ -108,7 +109,8 @@ class FaviconDecodeSizeTest {
   @Test
   fun a_1024_px_favicon_decodes_at_the_largest_use_with_bitmap_factory() {
     val icon = WebsiteIconLoader.favicon(
-      context, url, imageLoader = loader(png(1024, 1024), BitmapFactoryDecoder.Factory())
+      context, url, imageLoader = loader(png(1024, 1024), BitmapFactoryDecoder.Factory()),
+      privacy = Privacy.Normal
     )!!
 
     assertThat(icon.width).isAtMost(px)
@@ -120,7 +122,8 @@ class FaviconDecodeSizeTest {
   @Test
   fun the_round_web_head_icon_decodes_at_the_largest_use() {
     val icon = WebsiteIconLoader.favicon(
-      context, url, circleCrop = true, imageLoader = loader(png(1024, 1024))
+      context, url, circleCrop = true, imageLoader = loader(png(1024, 1024)),
+      privacy = Privacy.Normal
     )!!
 
     assertThat(icon.width).isAtMost(px)
@@ -129,7 +132,7 @@ class FaviconDecodeSizeTest {
 
   @Test
   fun the_bubble_icon_decodes_at_the_largest_use() = runTest {
-    val icon = WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(png(1024, 1024)))!!
+    val icon = WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(png(1024, 1024)), privacy = Privacy.Normal)!!
 
     assertThat(icon.width).isAtMost(px)
     assertThat(icon.height).isAtMost(px)
@@ -137,7 +140,7 @@ class FaviconDecodeSizeTest {
 
   @Test
   fun a_wide_favicon_keeps_its_shape_inside_the_largest_use() {
-    val icon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 512)))!!
+    val icon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 512)), privacy = Privacy.Normal)!!
 
     assertThat(icon.width).isEqualTo(px)
     assertThat(abs(icon.height - px / 2)).isAtMost(1)
@@ -145,17 +148,17 @@ class FaviconDecodeSizeTest {
 
   @Test
   fun a_tiny_favicon_is_not_upscaled_and_still_becomes_the_placeholder() {
-    val favicon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(16, 16)))!!
+    val favicon = WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(16, 16)), privacy = Privacy.Normal)!!
     assertThat(favicon.width).isEqualTo(16)
     assertThat(favicon.height).isEqualTo(16)
 
-    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(png(16, 16)))!!
+    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(png(16, 16)), privacy = Privacy.Normal)!!
     assertThat(icon.width).isEqualTo(Utils.dpToPx(56.0))
   }
 
   @Test
   fun the_request_asks_for_the_largest_use_without_upscaling() = runTest {
-    WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 1024)))
+    WebsiteIconLoader.favicon(context, url, imageLoader = loader(png(1024, 1024)), privacy = Privacy.Normal)
 
     val request = requests.single()
     assertThat(request.sizeResolver.size()).isEqualTo(Size(px, px))

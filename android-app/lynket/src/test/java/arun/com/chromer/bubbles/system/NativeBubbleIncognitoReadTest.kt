@@ -57,7 +57,7 @@ class NativeBubbleIncognitoReadTest {
   }
 
   private val icons = mockk<WebsiteIconsProvider> {
-    coEvery { getBubbleIconAndColor(any()) } answers {
+    coEvery { getBubbleIconAndColor(any(), privacy = any()) } answers {
       WebsiteIconData(firstArg(), Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), 0)
     }
   }
@@ -109,7 +109,7 @@ class NativeBubbleIncognitoReadTest {
     // One post, with the Lynket icon: nothing an incognito bubble shows comes from the site.
     assertThat(posts).hasSize(1)
     assertThat(posts.single().icon).isNull()
-    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any()) }
+    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any(), privacy = any()) }
   }
 
   @Test
@@ -117,7 +117,7 @@ class NativeBubbleIncognitoReadTest {
     bubble().openBubble(Website(url), false, false, Privacy.Normal, null, 0)
     dispatcher.scheduler.advanceUntilIdle()
 
-    coVerify { icons.getBubbleIconAndColor(any()) }
+    coVerify { icons.getBubbleIconAndColor(any(), privacy = any()) }
   }
 
   @Test

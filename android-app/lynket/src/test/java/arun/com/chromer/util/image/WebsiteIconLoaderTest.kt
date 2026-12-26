@@ -15,6 +15,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.Utils
 import coil3.ImageLoader
 import coil3.asImage
@@ -72,7 +73,7 @@ class WebsiteIconLoaderTest {
   fun aValidFaviconIsReturnedAsLoadedWithSoftwareBitmaps() {
     val favicon = bitmap(64)
 
-    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(favicon))
+    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(favicon), privacy = Privacy.Normal)
 
     assertThat(icon).isSameInstanceAs(favicon)
     val request = requests.single()
@@ -82,7 +83,7 @@ class WebsiteIconLoaderTest {
 
   @Test
   fun aTinyFaviconBecomesThePlaceholderInTheThemeColour() {
-    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website("#FF0000"), loader(bitmap(16)))!!
+    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website("#FF0000"), loader(bitmap(16)), privacy = Privacy.Normal)!!
 
     val size = Utils.dpToPx(56.0)
     assertThat(icon.width).isEqualTo(size)
@@ -92,7 +93,7 @@ class WebsiteIconLoaderTest {
 
   @Test
   fun aFailingFaviconBecomesThePlaceholderAndDoesNotThrow() {
-    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(null))
+    val icon = WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(null), privacy = Privacy.Normal)
 
     assertThat(icon).isNotNull()
     assertThat(icon!!.width).isEqualTo(Utils.dpToPx(56.0))
@@ -100,13 +101,13 @@ class WebsiteIconLoaderTest {
 
   @Test
   fun aFailingFaviconAloneGivesNull() {
-    assertThat(WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(null))).isNull()
-    assertThat(WebsiteIconLoader.favicon(context, null, imageLoader = loader(bitmap(64)))).isNull()
+    assertThat(WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(null), privacy = Privacy.Normal)).isNull()
+    assertThat(WebsiteIconLoader.favicon(context, null, imageLoader = loader(bitmap(64)), privacy = Privacy.Normal)).isNull()
   }
 
   @Test
   fun theRoundIconAsksForACircleCrop() {
-    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", circleCrop = true, imageLoader = loader(bitmap(64)))
+    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", circleCrop = true, imageLoader = loader(bitmap(64)), privacy = Privacy.Normal)
 
     assertThat(requests.single().transformations.single()).isInstanceOf(CircleCropTransformation::class.java)
   }
@@ -115,19 +116,19 @@ class WebsiteIconLoaderTest {
   fun theSuspendingFormMatchesTheBlockingForm() = runTest {
     val favicon = bitmap(64)
 
-    assertThat(WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(favicon))).isSameInstanceAs(favicon)
+    assertThat(WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(favicon), privacy = Privacy.Normal)).isSameInstanceAs(favicon)
   }
 
   @Test
   fun anIncognitoFaviconSkipsTheDiskCacheAndANormalOneKeepsIt() = runTest {
-    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)), incognito = true)
-    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)), incognito = true)
-    WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(bitmap(64)), incognito = true)
+    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)), privacy = Privacy.Incognito)
+    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)), privacy = Privacy.Incognito)
+    WebsiteIconLoader.iconWithPlaceholder(context, website(), loader(bitmap(64)), privacy = Privacy.Incognito)
     assertThat(requests.map { it.diskCachePolicy }).containsExactly(CachePolicy.DISABLED, CachePolicy.DISABLED, CachePolicy.DISABLED)
 
     requests.clear()
-    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)))
-    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)))
+    WebsiteIconLoader.favicon(context, "https://example.com/favicon.png", imageLoader = loader(bitmap(64)), privacy = Privacy.Normal)
+    WebsiteIconLoader.loadIconWithPlaceholder(context, website(), loader(bitmap(64)), privacy = Privacy.Normal)
     assertThat(requests.map { it.diskCachePolicy }).containsExactly(CachePolicy.ENABLED, CachePolicy.ENABLED)
   }
 }

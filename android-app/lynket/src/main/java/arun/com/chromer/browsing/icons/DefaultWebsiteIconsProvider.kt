@@ -30,6 +30,7 @@ import android.graphics.Color.parseColor
 import android.graphics.Paint
 import androidx.palette.graphics.Palette
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.ColorUtil
 import arun.com.chromer.util.image.WebsiteIconLoader
 import kotlinx.coroutines.Dispatchers
@@ -55,8 +56,8 @@ constructor(private val application: Application) : WebsiteIconsProvider {
 
   private val randomColor get() = placeholderColors.random()
 
-  override suspend fun getBubbleIconAndColor(website: Website): WebsiteIconData = withContext(Dispatchers.IO) {
-    val websiteIcon = checkNotNull(WebsiteIconLoader.loadIconWithPlaceholder(application, website)) {
+  override suspend fun getBubbleIconAndColor(website: Website, privacy: Privacy): WebsiteIconData = withContext(Dispatchers.IO) {
+    val websiteIcon = checkNotNull(WebsiteIconLoader.loadIconWithPlaceholder(application, website, privacy = privacy)) {
       "No icon for ${website.url}"
     }
     val palette = Palette.from(websiteIcon).clearFilters().generate()

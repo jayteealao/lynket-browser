@@ -33,6 +33,7 @@ import androidx.palette.graphics.Palette
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.ColorUtil
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.image.WebsiteIconLoader
@@ -98,14 +99,14 @@ class WebsiteNetworkStore @Inject constructor(
         return WebColor(host, Constants.NO_COLOR)
     }
 
-    override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> {
+    override fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
         if (TextUtils.isEmpty(website.faviconUrl)) {
             return Pair(null, Constants.NO_COLOR)
         }
         var color = Constants.NO_COLOR
         var icon: Bitmap? = null
         try {
-            icon = checkNotNull(WebsiteIconLoader.favicon(context, website.faviconUrl))
+            icon = checkNotNull(WebsiteIconLoader.favicon(context, website.faviconUrl, privacy = privacy))
             val palette = Palette.from(icon).generate()
             color = ColorUtil.getBestColorFromPalette(palette)
         } catch (e: Exception) {
@@ -114,14 +115,14 @@ class WebsiteNetworkStore @Inject constructor(
         return Pair(icon, color)
     }
 
-    override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> {
+    override fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int> {
         if (TextUtils.isEmpty(website.faviconUrl)) {
             return Pair(null, Constants.NO_COLOR)
         }
         var color = Constants.NO_COLOR
         var icon: Bitmap? = null
         try {
-            icon = checkNotNull(WebsiteIconLoader.favicon(context, website.faviconUrl, circleCrop = true, incognito = incognito))
+            icon = checkNotNull(WebsiteIconLoader.favicon(context, website.faviconUrl, circleCrop = true, privacy = privacy))
             val palette = Palette.from(icon).clearFilters().generate()
             color = ColorUtil.getBestColorFromPalette(palette)
         } catch (e: Exception) {
@@ -134,11 +135,11 @@ class WebsiteNetworkStore @Inject constructor(
         }
     }
 
-    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> {
+    override fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
         var color = Constants.NO_COLOR
         var icon: Bitmap? = null
         try {
-            icon = checkNotNull(WebsiteIconLoader.iconWithPlaceholder(context, website, incognito = incognito))
+            icon = checkNotNull(WebsiteIconLoader.iconWithPlaceholder(context, website, privacy = privacy))
             val palette = Palette.from(icon).generate()
             color = ColorUtil.getBestColorFromPalette(palette)
         } catch (e: Exception) {

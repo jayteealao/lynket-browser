@@ -117,8 +117,8 @@ constructor(
           setTaskDescription(TaskDescriptionCompat(label, null, currentToolbarColor))
         }
         .filter { !it.privacy.isIncognito }
-        .map { (website) ->
-          val iconColor = websiteRepository.getWebsiteIconWithPlaceholderAndColor(website)
+        .map { (website, privacy) ->
+          val iconColor = websiteRepository.getWebsiteIconWithPlaceholderAndColor(website, privacy)
           val selectedToolbarColor = when {
             !preferences.dynamiceToolbarEnabledAndWebEnabled() -> currentToolbarColor
             website.themeColor() != Constants.NO_COLOR -> website.themeColor()

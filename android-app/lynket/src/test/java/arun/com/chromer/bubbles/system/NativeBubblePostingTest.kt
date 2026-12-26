@@ -123,7 +123,7 @@ class NativeBubblePostingTest {
   }
 
   private val icons = mockk<WebsiteIconsProvider> {
-    coEvery { getBubbleIconAndColor(any()) } coAnswers {
+    coEvery { getBubbleIconAndColor(any(), privacy = any()) } coAnswers {
       delay(iconDelayMs)
       if (failingIconLoads > 0) {
         failingIconLoads--
@@ -299,7 +299,7 @@ class NativeBubblePostingTest {
     assertThat(posts.single().withIcon).isFalse()
     verify(exactly = 0) { repo.getWebsiteWithoutSaving(any()) }
     verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
-    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any()) }
+    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any(), privacy = any()) }
   }
 
   @Test
@@ -1037,7 +1037,7 @@ class NativeBubblePostingTest {
     assertThat(posts.map { it.url }).containsExactly(ONE)
     assertThat(postedData.single().incognito).isTrue()
     verify(exactly = 0) { repo.getWebsite(any(), privacy = any()) }
-    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any()) }
+    coVerify(exactly = 0) { icons.getBubbleIconAndColor(any(), privacy = any()) }
   }
 
   private fun assertTheReturnFailedQuietly() {
@@ -1429,7 +1429,7 @@ class NativeBubblePostingTest {
     advanceUntilIdle()
     val first = stored()
 
-    coEvery { icons.getBubbleIconAndColor(any()) } coAnswers {
+    coEvery { icons.getBubbleIconAndColor(any(), privacy = any()) } coAnswers {
       WebsiteIconData(firstArg(), Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888), Color.GREEN)
     }
     bubble.open(URL, color = Color.RED)

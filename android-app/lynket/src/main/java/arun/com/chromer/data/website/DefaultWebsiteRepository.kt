@@ -173,7 +173,7 @@ internal constructor(
     val webSite = getWebsiteWithoutHistory(url, privacy).first()
     val host = Uri.parse(webSite.url).host ?: ""
 
-    val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite).second
+    val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite, privacy).second
     // Read again after the fetch: incognito may have been turned on while the page was read.
     if (color == NO_COLOR || fullIncognitoOn() || generation.get() != startedIn) return WebColor("", NO_COLOR)
     return cacheStore.saveWebsiteColor(host, color)
@@ -184,15 +184,15 @@ internal constructor(
     cacheStore.clearCache()
   }
 
-  override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> {
-    return webNetworkStore.getWebsiteIconAndColor(website)
+  override fun getWebsiteIconAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
+    return webNetworkStore.getWebsiteIconAndColor(website, privacy)
   }
 
-  override fun getWebsiteRoundIconAndColor(website: Website, incognito: Boolean): Pair<Drawable, Int> {
-    return webNetworkStore.getWebsiteRoundIconAndColor(website, incognito)
+  override fun getWebsiteRoundIconAndColor(website: Website, privacy: Privacy): Pair<Drawable, Int> {
+    return webNetworkStore.getWebsiteRoundIconAndColor(website, privacy)
   }
 
-  override fun getWebsiteIconWithPlaceholderAndColor(website: Website, incognito: Boolean): Pair<Bitmap, Int> {
-    return webNetworkStore.getWebsiteIconWithPlaceholderAndColor(website, incognito)
+  override fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
+    return webNetworkStore.getWebsiteIconWithPlaceholderAndColor(website, privacy)
   }
 }

@@ -17,6 +17,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import arun.com.chromer.data.website.WebsiteRepository
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +64,7 @@ class ShortcutCreatorViewModel @Inject constructor(
       val website = runCatching { websiteRepository.getWebsiteWithoutSaving(url).first() }
         .onFailure { Timber.e(it, "Shortcut site lookup failed for %s", WebUrl.hostForLog(url)) }
         .getOrNull() ?: Website(url)
-      val icon = withContext(ioDispatcher) { websiteRepository.getWebsiteIconWithPlaceholderAndColor(website, incognito = true).first }
+      val icon = withContext(ioDispatcher) { websiteRepository.getWebsiteIconWithPlaceholderAndColor(website, Privacy.Incognito).first }
       name.compareAndSet(null, website.safeLabel())
       state.value = ShortcutState.Ready(website, icon)
     }
