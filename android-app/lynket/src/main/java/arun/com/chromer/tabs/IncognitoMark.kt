@@ -65,6 +65,15 @@ fun Intent.putStatedPrivacy(privacy: Privacy): Intent = apply {
   if (privacy.isIncognito) markIncognito() else putExtra(EXTRA_KEY_INCOGNITO, false)
 }
 
+/**
+ * Takes the mark off this intent, category and extra. For an intent a web page wrote, which must
+ * not carry Lynket's own mark into another app or screen.
+ */
+fun Intent.dropIncognitoMark(): Intent = apply {
+  removeCategory(CATEGORY_INCOGNITO)
+  removeExtra(EXTRA_KEY_INCOGNITO)
+}
+
 /** The privacy of the link of this intent, read from the category or the extra. */
 fun Intent.privacy(): Privacy = Privacy.of(isMarkedIncognito())
 

@@ -21,6 +21,7 @@
 package arun.com.chromer.browsing.webview
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.graphics.Color as AndroidColor
@@ -256,10 +257,19 @@ open class WebViewActivity : BrowsingActivity() {
         loadTracker.mainFrameError(error?.errorCode ?: ERROR_UNKNOWN, request.url.toString())
       }
 
-      // A link the page follows, or a redirect of the page, is the page's own address from now on.
+      // A web link the page follows, or a redirect of the page, is the page's own address from now
+      // on. Any other link never reaches the WebView, which cannot load it, so the page stays; it
+      // opens only when the person tapped it in the page itself.
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-        if (request?.isForMainFrame == true) mainFrameAddress = request.url.toString()
-        return super.shouldOverrideUrlLoading(view, request)
+        request ?: return false
+        val url = request.url.toString()
+        val link = pageLink(url, packageName)
+        if (link == PageLink.Web) {
+          if (request.isForMainFrame) mainFrameAddress = url
+          return false
+        }
+        if (request.isForMainFrame && request.hasGesture()) openPageLink(link)
+        return true
       }
 
       // A page whose certificate is not trusted never loads, and there is no way to continue past
@@ -308,6 +318,33 @@ open class WebViewActivity : BrowsingActivity() {
     view.settings.domStorageEnabled = !sharesData
     if (sharesData) view.settings.cacheMode = WebSettings.LOAD_NO_CACHE
     view.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY -> bars.onPageScroll(scrollY, oldScrollY) }
+  }
+
+  /** Opens a link that is not the WebView's own: in the same page, in another app, or a message. */
+  private fun openPageLink(link: PageLink) {
+    when (link) {
+      PageLink.Web -> Unit
+      is PageLink.LoadHere -> loadInPage(link.url)
+      is PageLink.OtherApp -> try {
+        startActivity(link.intent)
+      } catch (e: ActivityNotFoundException) {
+        link.fallbackUrl?.let(::loadInPage) ?: noAppForLink()
+      } catch (e: RuntimeException) {
+        // A SecurityException or a FileUriExposedException: the link is not for us to open.
+        Timber.w("App link refused: %s", e.javaClass.simpleName)
+        noAppForLink()
+      }
+      PageLink.Refused -> noAppForLink()
+    }
+  }
+
+  private fun loadInPage(url: String) {
+    mainFrameAddress = url
+    webView?.loadUrl(url)
+  }
+
+  private fun noAppForLink() {
+    Toast.makeText(this, R.string.web_view_no_app_for_link, Toast.LENGTH_SHORT).show()
   }
 
   /**
