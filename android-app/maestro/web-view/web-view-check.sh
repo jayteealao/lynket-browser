@@ -526,7 +526,9 @@ mode_abilities() {
   tap_text "Fullscreen" || nope "no fullscreen button"
   sleep 3
   shot "abilities-fullscreen-$RUN"
-  if [ -z "$(title)" ]; then pass "fullscreen covers the bars"; else nope "the bars still show in fullscreen"; fi
+  # The page's fullscreenchange event fires only once the web view gave the page the whole window
+  # (the bars stay in the view tree behind the full screen view, so their nodes do not tell).
+  check "$(wait_title 'fullscreen on' 10)" "fullscreen on" "the page is in fullscreen (see the screenshot)"
   # Android explains full screen the first time, over the app; its "Got it" would take the Back.
   tap_text "Got it" && { log "dismissed Android's full screen hint"; sleep 1; } || true
   a shell input keyevent KEYCODE_BACK
