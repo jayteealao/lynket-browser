@@ -191,6 +191,33 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   }
 
   @Test
+  fun articleModeWithAggressiveLoadingReadsANormalArticleAhead() {
+    webHeadsWithAggressiveLoading(webView = true)
+    preferences.articleMode(true)
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false)
+
+    awaitNextStartedService(shadowApp)
+    verify(exactly = 1) { articleLoading.prepare(url) }
+  }
+
+  @Test
+  fun articleModeWithAggressiveLoadingNeverReadsAnIncognitoArticleAhead() {
+    webHeadsWithAggressiveLoading(webView = true)
+    preferences.articleMode(true)
+    val shadowApp = shadowOf(application)
+
+    tabs.openUrl(application, Website(url), fromApp = false, incognito = true)
+    awaitNextStartedService(shadowApp)
+    preferences.fullIncognitoMode(true)
+    tabs.openUrl(application, Website("https://other.example/"), fromApp = false)
+    awaitNextStartedService(shadowApp)
+
+    verify(exactly = 0) { articleLoading.prepare(any()) }
+  }
+
+  @Test
   fun webHeadsModeWithAggressiveLoadingLoadsThePageInACustomTab() {
     webHeadsWithAggressiveLoading(webView = false)
     mockkObject(CustomTabs.Companion)

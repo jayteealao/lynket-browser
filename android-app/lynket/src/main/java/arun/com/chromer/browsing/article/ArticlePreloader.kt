@@ -24,16 +24,20 @@ package arun.com.chromer.browsing.article
 import android.net.Uri
 import androidx.annotation.MainThread
 import arun.com.chromer.data.webarticle.WebArticleRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Preloads web articles in the background using Kotlin Coroutines.
+ * Preloads the article of a normal link in the background, so the reader opens it from the store.
+ * An incognito link is never preloaded: its callers skip it, and the read here stores a normal one.
  */
 @Singleton
 class ArticlePreloader @Inject constructor(
@@ -43,38 +47,26 @@ class ArticlePreloader @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
-     * Preload article with callback-based API for backward compatibility.
-     *
-     * @param uri The URI of the article to preload
-     * @param listener Callback invoked on the main thread when preload completes
+     * Preloads the article of [uri] and calls [listener] on the main thread with whether an article
+     * was read and stored.
      */
     fun preloadArticle(uri: Uri, listener: ArticlePreloadListener?) {
         scope.launch {
-            val success = try {
-                webArticleRepository.getWebArticle(uri.toString(), incognito = false)
-                true
-            } catch (e: Exception) {
-                false
-            }
-
-            // Invoke listener on main thread
+            val success = preloadArticleSuspend(uri)
             withContext(Dispatchers.Main) {
                 listener?.onComplete(success)
             }
         }
     }
 
-    /**
-     * Preload article using suspend function API.
-     *
-     * @param uri The URI of the article to preload
-     * @return true if preload was successful, false otherwise
-     */
+    /** Preloads the article of [uri]; true when an article was read and stored. */
     suspend fun preloadArticleSuspend(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         try {
-            webArticleRepository.getWebArticle(uri.toString(), incognito = false)
-            true
+            webArticleRepository.getWebArticle(uri.toString(), incognito = false).firstOrNull() != null
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            Timber.e(e, "Article preload failed")
             false
         }
     }

@@ -632,7 +632,8 @@ constructor(
     // If this command was not issued for minimizing, then attempt aggressive loading.
     if (preferences.aggressiveLoading() && !fromMinimize) {
       when {
-        preferences.articleMode() -> backgroundLoadingStrategyFactory[ARTICLE].prepare(url)
+        // An incognito article is never read ahead: the read would store it.
+        preferences.articleMode() -> if (!isIncognito) backgroundLoadingStrategyFactory[ARTICLE].prepare(url)
         else -> {
           if (shouldUseWebView) {
             backgroundLoadingStrategyFactory[WEB_VIEW].prepare(url)

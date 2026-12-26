@@ -1,0 +1,98 @@
+/*
+ *  Lynket
+ *
+ *  Copyright (C) 2026 Arunkumar
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+package arun.com.chromer.browsing.article
+
+import android.app.Application
+import android.net.Uri
+import android.os.Looper
+import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
+import arun.com.chromer.data.webarticle.DefaultWebArticleRepository
+import arun.com.chromer.data.webarticle.WebArticleStore
+import arun.com.chromer.data.webarticle.model.WebArticle
+import com.google.common.truth.Truth.assertThat
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.Collections
+
+/** A preload really reads the article of a normal link and stores it, and says when there is none. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class ArticlePreloaderTest {
+
+  private val url = "https://example.com/story"
+  private val network = FakeStore().apply { article = WebArticle(url).apply { title = "A story" } }
+  private val cache = FakeStore()
+  private val preloader = ArticlePreloader(
+    DefaultWebArticleRepository(
+      network,
+      cache,
+      mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns flowOf(UserPreferences()) },
+    ),
+  )
+
+  @Test
+  fun aSuspendingPreloadReadsTheNetworkOnceAndStoresTheArticle() = runBlocking {
+    assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isTrue()
+
+    assertThat(network.reads).isEqualTo(1)
+    assertThat(cache.saves.map { it.url }).containsExactly(url)
+  }
+
+  @Test
+  fun aPreloadWithAListenerStoresTheArticleAndReportsSuccess() {
+    val results = Collections.synchronizedList(mutableListOf<Boolean>())
+
+    preloader.preloadArticle(Uri.parse(url)) { results += it }
+    val deadline = System.currentTimeMillis() + 5_000
+    while (results.isEmpty() && System.currentTimeMillis() < deadline) {
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
+      Thread.yield()
+    }
+
+    assertThat(results).containsExactly(true)
+    assertThat(network.reads).isEqualTo(1)
+    assertThat(cache.saves.map { it.url }).containsExactly(url)
+  }
+
+  @Test
+  fun aPageWithNoArticleIsNoSuccess() = runBlocking {
+    network.article = null
+
+    assertThat(preloader.preloadArticleSuspend(Uri.parse(url))).isFalse()
+    assertThat(cache.saves).isEmpty()
+  }
+
+  private class FakeStore : WebArticleStore {
+    @Volatile var article: WebArticle? = null
+    @Volatile var reads = 0
+    val saves: MutableList<WebArticle> = Collections.synchronizedList(mutableListOf())
+
+    override suspend fun getWebArticle(url: String): WebArticle? {
+      reads++
+      return article
+    }
+
+    override suspend fun saveWebArticle(webSite: WebArticle): WebArticle {
+      saves += webSite
+      return webSite
+    }
+  }
+}

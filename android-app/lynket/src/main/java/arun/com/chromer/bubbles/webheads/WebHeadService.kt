@@ -382,7 +382,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     if (userColour != ContextCompat.getColor(this, R.color.web_head_color)) {
       head.colour = Color(userColour)
     }
-    preLoadForArticle(url)
+    preLoadForArticle(head)
     doExtraction(head, isIncognito)
     publishRows()
   }
@@ -590,11 +590,14 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     }
   }
 
-  private fun preLoadForArticle(url: String) {
-    if (Preferences.get(this).articleMode()) {
-      articlePreloader.preloadArticle(Uri.parse(url)) { success ->
-        Timber.d("Url %s preloaded, result: %b", url, success)
-      }
+  /** Whether the head's article is read and stored ahead of a tap: in article mode, never for an incognito head. */
+  @VisibleForTesting
+  internal fun preloadsArticle(head: WebHeadState): Boolean = !head.incognito && Preferences.get(this).articleMode()
+
+  private fun preLoadForArticle(head: WebHeadState) {
+    if (!preloadsArticle(head)) return
+    articlePreloader.preloadArticle(Uri.parse(head.url)) { success ->
+      Timber.d("Head article preloaded: %b", success)
     }
   }
 

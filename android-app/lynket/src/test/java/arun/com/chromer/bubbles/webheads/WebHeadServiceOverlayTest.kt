@@ -21,6 +21,7 @@ import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.compose.ui.graphics.Color
 import arun.com.chromer.LynketRobolectricSuite
+import arun.com.chromer.browsing.article.ArticlePreloader
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_BUBBLE_REFUSAL
@@ -28,7 +29,10 @@ import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.BindValue
 import dagger.hilt.android.testing.HiltAndroidTest
+import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +54,10 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
   @Inject
   lateinit var eventBus: EventBus
+
+  @BindValue
+  @JvmField
+  val articlePreloader: ArticlePreloader = mockk(relaxed = true)
 
   private val collectorScope = CoroutineScope(Dispatchers.Unconfined)
 
@@ -392,6 +400,29 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
     preferences.browsingMode(BrowsingMode.WebHeads)
     preferences.aggressiveLoading(true)
     assertThat(service.preloads(heads["https://b.example"]!!)).isFalse()
+  }
+
+  @Test
+  fun in_article_mode_only_a_normal_head_reads_its_article_ahead() {
+    clearPreferences()
+    preferences.articleMode(true)
+    ShadowSettings.setCanDrawOverlays(true)
+    val controller = Robolectric.buildService(
+      WebHeadService::class.java,
+      intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true),
+    ).create().startCommand(0, 1)
+    controller.withIntent(intentFor("https://b.example")).startCommand(0, 2)
+    shadowOf(Looper.getMainLooper()).idle()
+    val service = controller.get()
+    val heads = service.controller!!
+
+    assertThat(service.preloadsArticle(heads["https://a.example"]!!)).isFalse()
+    assertThat(service.preloadsArticle(heads["https://b.example"]!!)).isTrue()
+    verify(exactly = 0) { articlePreloader.preloadArticle(Uri.parse("https://a.example"), any()) }
+    verify(exactly = 1) { articlePreloader.preloadArticle(Uri.parse("https://b.example"), any()) }
+
+    preferences.articleMode(false)
+    assertThat(service.preloadsArticle(heads["https://b.example"]!!)).isFalse()
   }
 
   @Test
