@@ -69,8 +69,8 @@ constructor(
   /** A page to read, with the privacy of the page that asks. */
   private data class PageRequest(val url: String, val privacy: Privacy)
 
-  /** A page read, with its privacy, for the task description. */
-  private data class PageRead(val website: Website, val privacy: Privacy)
+  /** A page read, with the request that read it, for the task description. */
+  private data class PageRead(val website: Website, val request: PageRequest)
 
   private val websiteQueue = MutableSharedFlow<PageRequest>(extraBufferCapacity = Int.MAX_VALUE)
   private val taskDescriptionQueue = MutableSharedFlow<PageRead>(extraBufferCapacity = Int.MAX_VALUE)
@@ -109,29 +109,34 @@ constructor(
           if (request != latest) return@collect
           website.tryEmit(result)
           if (result is Result.Success) {
-            taskDescriptionQueue.tryEmit(PageRead(result.data!!, request.privacy))
+            taskDescriptionQueue.tryEmit(PageRead(result.data!!, request))
           }
         }
     }
 
     // Set task descriptions
     viewModelScope.launch {
+      // An earlier page's description is dropped before and after its icon read, so it never
+      // replaces the description of the page on screen.
       taskDescriptionQueue
-        .onEach { (website, privacy) ->
+        .filter { it.request == latest }
+        .onEach { (website, request) ->
+          val privacy = request.privacy
           // First update with basic info. An incognito page is only "Incognito mode" in Recents:
           // no title, no icon.
           val label = if (privacy.isIncognito) application.getString(R.string.incognito_mode) else website.safeLabel()
           setTaskDescription(TaskDescriptionCompat(label, null, currentToolbarColor))
         }
-        .filter { !it.privacy.isIncognito }
-        .map { (website, privacy) ->
+        .filter { !it.request.privacy.isIncognito }
+        .map { (website, request) ->
+          val privacy = request.privacy
           val iconColor = websiteRepository.getWebsiteIconWithPlaceholderAndColor(website, privacy)
           val selectedToolbarColor = when {
             !preferences.dynamiceToolbarEnabledAndWebEnabled() -> currentToolbarColor
             website.themeColor() != Constants.NO_COLOR -> website.themeColor()
             else -> iconColor.second
           }
-          TaskDescriptionCompat(
+          request to TaskDescriptionCompat(
             website.safeLabel(),
             iconColor.first,
             selectedToolbarColor
@@ -139,7 +144,7 @@ constructor(
         }
         .flowOn(Dispatchers.IO)
         .catch { e -> Timber.e(e) }
-        .collect { setTaskDescription(it) }
+        .collect { (request, task) -> if (request == latest) setTaskDescription(task) }
     }
   }
 

@@ -186,4 +186,35 @@ class BrowsingViewModelTest {
     verify(exactly = 1) { repo.getWebsite(a, privacy = any()) }
     verify(exactly = 1) { repo.getWebsite(b, privacy = any()) }
   }
+
+  @Test
+  fun anEarlierPagesSlowIconNeverSetsTheDescriptionOfTheNewerPage() = runTest {
+    val a = "https://example.com/a"
+    val b = "https://example.com/b"
+    val green = 0xFF00FF00.toInt()
+    val iconRead = java.util.concurrent.CountDownLatch(1)
+    val iconStarted = java.util.concurrent.CountDownLatch(1)
+    val repo = mockk<WebsiteRepository> {
+      every { getWebsite(a, privacy = any()) } returns flowOf(Website(a).apply { title = "A" })
+      every { getWebsite(b, privacy = any()) } returns flow { throw java.io.IOException("offline") }
+      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } answers {
+        iconStarted.countDown()
+        iconRead.await()
+        android.util.Pair(null, green)
+      }
+    }
+    val dynamic = mockk<Preferences> { every { dynamiceToolbarEnabledAndWebEnabled() } returns true }
+    val vm = BrowsingViewModel(application, dynamic, repo)
+
+    vm.loadWebSiteDetails(a, Privacy.Normal)
+    assertThat(iconStarted.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue()
+    vm.loadWebSiteDetails(b, Privacy.Normal)
+    iconRead.countDown()
+    Thread.sleep(300)
+
+    assertThat(vm.toolbarColor.replayCache.last()).isNotEqualTo(green)
+    @Suppress("DEPRECATION") // sdlc-debt: TaskDescription.getPrimaryColor is the only public read of the colour; check the TaskDescriptionCompat the view model builds instead, then drop this suppression
+    val colours = vm.activityDescription.replayCache.map { it.primaryColor }
+    assertThat(colours).doesNotContain(green)
+  }
 }
