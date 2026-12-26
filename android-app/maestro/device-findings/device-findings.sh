@@ -405,10 +405,6 @@ mode_chooser_source() {
   # sends the link (its own package is never a link source), with Settings in front before it.
   a shell am force-stop "$PKG"
   a shell input keyevent KEYCODE_HOME
-  # Chrome on again for the chooser: with Lynket as its only target, Android 14 skips the chooser's
-  # screen and hands the link straight over, so the chooser never comes to the front.
-  a shell pm enable com.android.chrome >/dev/null 2>&1 || true
-  cond "Chrome on again for the system chooser, so it lists two targets"
   a shell am start -W -a android.settings.SETTINGS >/dev/null
   sleep 3
   a logcat -c
@@ -424,6 +420,9 @@ mode_chooser_source() {
   if [ -n "$pick" ] || [ "${chooser%%/*}" = "$PKG" ]; then
     # shellcheck disable=SC2086
     [ -n "$pick" ] && a shell input tap $pick
+    # With one target (Android 14 leaves the sending app's own package out), the chooser shows no
+    # screen and hands the link straight over: the source is logged, but the run shows nothing
+    # about the chooser, so it is not counted.
     [ -n "$pick" ] || log "system chooser: no screen; the link went straight to the app ($chooser)"
     # A cold start of the app on a busy emulator can take a while: wait for the line, up to 20 s.
     local _
@@ -444,8 +443,9 @@ mode_chooser_source() {
   fi
   local failures=""
   [ -z "$open_with" ] || [ "$open_with" = com.android.settings ] || failures="$failures; Open with ($dialog): $open_with taken as the source"
-  [ -z "$via" ] || [ "$via" = com.android.settings ] || failures="$failures; system chooser ($chooser): $via taken as the source"
+  [ -z "$pick" ] || [ -z "$via" ] || [ "$via" = com.android.settings ] || failures="$failures; system chooser ($chooser): $via taken as the source"
   if [ -n "$failures" ]; then verdict FAIL "${failures#; }"
+  elif [ -z "$pick" ]; then verdict FAIL "not run: the system chooser showed no screen to pick Lynket in (source ${via:-not logged}; Open with: ${open_with:-not reached})"
   elif [ -z "$via" ]; then verdict FAIL "not run: the link did not reach the app through the system chooser (Open with: ${open_with:-not reached})"
   else verdict PASS "Settings was the link source past the Open with dialog (${open_with:-not reached}) and the system chooser (${via:-not reached})"; fi
 }
