@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import java.net.URLEncoder
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,13 +43,14 @@ data class SearchProvider(
   val iconUri: Uri,
   val searchUrlPrefix: String
 ) {
+  /** A web address as it is, else a search for [text], encoded so the engine gets it unchanged. */
   fun getSearchUrl(text: String): String {
     return if (WEB_URL.matcher(text).matches()) {
       when {
         !text.lowercase(Locale.getDefault()).matches("^\\w+://.*".toRegex()) -> "http://$text"
         else -> text
       }
-    } else searchUrlPrefix + text.replace(" ", "+")
+    } else searchUrlPrefix + URLEncoder.encode(text, "UTF-8")
   }
 }
 
