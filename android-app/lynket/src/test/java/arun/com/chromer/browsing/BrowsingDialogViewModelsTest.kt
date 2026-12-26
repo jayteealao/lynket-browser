@@ -70,7 +70,7 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aPageWithAnAmpVersionIsFound() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsite(url) } returns flowOf(site(amp = "$url/amp")) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site(amp = "$url/amp")) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
     vm.start(url, incognito = false)
     assertThat(vm.state.value).isEqualTo(AmpState.Loading(url))
@@ -80,7 +80,7 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aPageWithoutAmpOnlineIsNotFound() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsite(url) } returns flowOf(site()) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
     vm.start(url, incognito = false)
     advanceUntilIdle()
@@ -92,7 +92,7 @@ class BrowsingDialogViewModelsTest {
     val network = FakeNetwork(online = false)
     var calls = 0
     val repo = mockk<WebsiteRepository> {
-      every { getWebsite(url) } answers { calls++; if (network.online) flowOf(site(amp = "$url/amp")) else flowOf(site()) }
+      every { getWebsiteWithoutHistory(url) } answers { calls++; if (network.online) flowOf(site(amp = "$url/amp")) else flowOf(site()) }
     }
     val vm = AmpResolverViewModel(repo, network)
     vm.start(url, incognito = false)
@@ -112,7 +112,7 @@ class BrowsingDialogViewModelsTest {
 
   @Test
   fun aFailingLookupOnlineOpensTheNormalPage() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsite(url) } returns flow { throw IllegalStateException("parse") } }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flow { throw IllegalStateException("parse") } }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
     vm.start(url, incognito = false)
     advanceUntilIdle()
@@ -132,13 +132,24 @@ class BrowsingDialogViewModelsTest {
   }
 
   @Test
+  fun aNormalLookupReadsTheCacheOnlyAndRecordsNoVisit() = runTest(dispatcher) {
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
+    val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
+    vm.start(url, incognito = false)
+    advanceUntilIdle()
+    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url) }
+    verify(exactly = 0) { repo.getWebsite(any()) }
+    assertThat(vm.state.value).isInstanceOf(AmpState.NotFound::class.java)
+  }
+
+  @Test
   fun aSecondStartAfterRecreationKeepsTheResult() = runTest(dispatcher) {
-    val repo = mockk<WebsiteRepository> { every { getWebsite(url) } returns flowOf(site()) }
+    val repo = mockk<WebsiteRepository> { every { getWebsiteWithoutHistory(url) } returns flowOf(site()) }
     val vm = AmpResolverViewModel(repo, FakeNetwork(online = true))
     vm.start(url, incognito = false)
     advanceUntilIdle()
     vm.start(url, incognito = false)
-    verify(exactly = 1) { repo.getWebsite(url) }
+    verify(exactly = 1) { repo.getWebsiteWithoutHistory(url) }
   }
 
   // New tab

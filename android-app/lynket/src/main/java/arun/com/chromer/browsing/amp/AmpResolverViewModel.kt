@@ -78,7 +78,8 @@ class AmpResolverViewModel @Inject constructor(
     state.value = AmpState.Loading(url)
     lookup = viewModelScope.launch {
       val website = runCatching {
-        if (incognito) websiteRepository.getWebsiteWithoutSaving(url).first() else websiteRepository.getWebsite(url).first()
+        // Neither read records a visit: the tab that opens next records the one visit of the link.
+        if (incognito) websiteRepository.getWebsiteWithoutSaving(url).first() else websiteRepository.getWebsiteWithoutHistory(url).first()
       }.onFailure { Timber.e(it, "AMP lookup failed for %s", WebUrl.hostForLog(url)) }.getOrNull()
       state.value = when {
         website != null && website.hasAmp() -> AmpState.Found(website)

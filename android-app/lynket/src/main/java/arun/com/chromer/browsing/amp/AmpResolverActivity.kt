@@ -46,6 +46,9 @@ class AmpResolverActivity : BrowsingActivity() {
 
   private val viewModel: AmpResolverViewModel by viewModels()
 
+  // The tab that opens after the lookup records the visit; this screen records none.
+  override val loadsPageDetails = false
+
   /** The app the link came from, so the page keeps that app's toolbar colour. */
   private val linkSource: LinkSource
     get() = intent?.getStringExtra(EXTRA_KEY_LINK_SOURCE_APP)

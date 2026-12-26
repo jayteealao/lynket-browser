@@ -117,6 +117,13 @@ abstract class BrowsingActivity : BaseActivity() {
     BubbleRefusedActivity.showIfRefused(this)
   }
 
+  /**
+   * Whether this screen reads the details of its page (title, icon, colour), which records a visit
+   * in normal mode. A screen that only passes the link on to the tab that shows it reads none, so
+   * one open records one visit: the tab's.
+   */
+  protected open val loadsPageDetails: Boolean = true
+
   /** Whether this screen may open [url]; checked in [onCreate] before anything loads. */
   protected open fun acceptsLink(url: String): Boolean = true
 
@@ -141,6 +148,7 @@ abstract class BrowsingActivity : BaseActivity() {
     event.url.equals(getCurrentUrl(), ignoreCase = true) && event.incognito == incognito
 
   private fun observeViewModel(savedInstanceState: Bundle?) {
+    if (!loadsPageDetails) return
     browsingViewModel.apply {
       isIncognito = incognito
       // Collected from create to destroy, also while the activity is in the background.
