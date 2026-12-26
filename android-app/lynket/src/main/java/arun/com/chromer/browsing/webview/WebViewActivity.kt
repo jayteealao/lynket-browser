@@ -172,6 +172,9 @@ open class WebViewActivity : BrowsingActivity() {
     }
   }
 
+  /** The page's fullscreen view, such as a video. */
+  private var fullscreen: PageFullscreen? = null
+
   /** The page's file field that waits for a pick; it is answered exactly once. */
   private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
 
@@ -235,6 +238,8 @@ open class WebViewActivity : BrowsingActivity() {
     mainFrameAddress = url
     if (profileReady) load()
     onBackPressedDispatcher.addCallback(this, webBackCallback)
+    // Added after the page's own Back, so Back leaves fullscreen first.
+    fullscreen = PageFullscreen(this)
 
     noticeDismissed = savedInstanceState?.getBoolean(KEY_NOTICE_DISMISSED) == true
     // Without separate profiles, an incognito page shares cookies with normal pages: it says so.
@@ -364,6 +369,16 @@ open class WebViewActivity : BrowsingActivity() {
       override fun onProgressChanged(view: WebView?, newProgress: Int) {
         super.onProgressChanged(view, newProgress)
         page = page.copy(progress = newProgress)
+      }
+
+      override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+        callback ?: return
+        val shown = fullscreen
+        if (view == null || shown == null) callback.onCustomViewHidden() else shown.show(view, callback)
+      }
+
+      override fun onHideCustomView() {
+        fullscreen?.hide()
       }
 
       // A file field: an earlier field still waiting gets nothing, then the picker opens.
@@ -527,6 +542,7 @@ open class WebViewActivity : BrowsingActivity() {
 
   override fun onDestroy() {
     answerFileChooser(null)
+    fullscreen?.hide()
     webView?.let { view ->
       (view.parent as? ViewGroup)?.removeView(view)
       if (incognito) incognitoWebProfile.release(view)
