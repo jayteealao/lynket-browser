@@ -25,6 +25,12 @@ git -C "$repo_root" worktree add --detach "$wt" "$BASE_COMMIT" >/dev/null
 rm -rf "$wt/android-app/lynket/src/debug"
 cp -R "$app_root/lynket/src/debug" "$wt/android-app/lynket/src/debug"
 cp "$app_root/local.properties" "$wt/android-app/local.properties"
+# A debug switch that the old code has no hook for is left out of the copied hooks.
+hooks="$wt/android-app/lynket/src/main/java/arun/com/chromer/util/debug/DebugHooks.kt"
+file_hooks="$wt/android-app/lynket/src/debug/java/arun/com/chromer/debug/FileDebugHooks.kt"
+if [ -f "$hooks" ] && [ -f "$file_hooks" ] && ! grep -q "fun webProfilesOff" "$hooks"; then
+  sed -i '/override fun webProfilesOff/,+1d' "$file_hooks"
+fi
 
 mkdir -p "$(dirname "$out")"
 log="${out%.apk}-build.log"
