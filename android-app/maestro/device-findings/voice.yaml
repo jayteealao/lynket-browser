@@ -8,6 +8,9 @@ appId: arun.com.chromer.debug
 - extendedWaitUntil:
     visible: "Search or type URL"
     timeout: 15000
+- extendedWaitUntil:
+    visible: "Voice search"
+    timeout: 15000
 - takeScreenshot: ${OUT}/${NAME}-new-tab
 - tapOn: "Voice search"
 - runFlow:
