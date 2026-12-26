@@ -405,6 +405,10 @@ mode_chooser_source() {
   # sends the link (its own package is never a link source), with Settings in front before it.
   a shell am force-stop "$PKG"
   a shell input keyevent KEYCODE_HOME
+  # Chrome on again for the chooser: with Lynket as its only target, Android 14 skips the chooser's
+  # screen and hands the link straight over, so the chooser never comes to the front.
+  a shell pm enable com.android.chrome >/dev/null 2>&1 || true
+  cond "Chrome on again for the system chooser, so it lists two targets"
   a shell am start -W -a android.settings.SETTINGS >/dev/null
   sleep 3
   a logcat -c
@@ -417,9 +421,10 @@ mode_chooser_source() {
   pick="$(tr '>' '\n' < "$OUT/chooser-source-$VARIANT-chooser.xml" | rg -F 'text="Lynket' | head -1 |
     sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF == 4 { print int(($1 + $3) / 2), int(($2 + $4) / 2) }')"
   local via=""
-  if [ -n "$pick" ]; then
+  if [ -n "$pick" ] || [ "${chooser%%/*}" = "$PKG" ]; then
     # shellcheck disable=SC2086
-    a shell input tap $pick
+    [ -n "$pick" ] && a shell input tap $pick
+    [ -n "$pick" ] || log "system chooser: no screen; the link went straight to the app ($chooser)"
     # A cold start of the app on a busy emulator can take a while: wait for the line, up to 20 s.
     local _
     for _ in $(seq 1 20); do
