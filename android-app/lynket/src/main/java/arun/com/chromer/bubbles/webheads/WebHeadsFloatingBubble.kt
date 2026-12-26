@@ -32,13 +32,14 @@ import arun.com.chromer.R
 import arun.com.chromer.bubbles.FloatingBubble
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_AMP
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
+import arun.com.chromer.shared.Privacy
+import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.util.debug.DebugHooks
-import timber.log.Timber
 import java.util.Optional
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 
 @Singleton
@@ -71,7 +72,7 @@ constructor(
       addFlags(FLAG_ACTIVITY_NEW_TASK)
       putExtra(EXTRA_KEY_MINIMIZE, fromMinimize)
       putExtra(EXTRA_KEY_FROM_AMP, fromAmp)
-      putExtra(EXTRA_KEY_INCOGNITO, incognito)
+      putPrivacy(Privacy.of(incognito))
     }
     try {
       if (debugHooks.webHeadStartRefused(ctx)) {

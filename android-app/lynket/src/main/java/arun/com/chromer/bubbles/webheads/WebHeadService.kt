@@ -76,14 +76,15 @@ import arun.com.chromer.shared.Constants.ACTION_OPEN_CONTEXT_ACTIVITY
 import arun.com.chromer.shared.Constants.ACTION_OPEN_NEW_TAB
 import arun.com.chromer.shared.Constants.ACTION_STOP_WEBHEAD_SERVICE
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_AMP
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
 import arun.com.chromer.shared.Constants.NO_COLOR
+import arun.com.chromer.tabs.privacy
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -100,7 +101,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import javax.inject.Inject
 
 /**
  * Floating web heads. Each head and the trash is a small overlay window with Compose content;
@@ -338,7 +338,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
       Website(url),
       smart = true,
       fromNewTab = false,
-      incognito = intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false),
+      incognito = intent.privacy().isIncognito,
     )
   }
 
@@ -347,7 +347,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
     val isForMinimized = intent.getBooleanExtra(EXTRA_KEY_MINIMIZE, false)
     val isFromAmp = intent.getBooleanExtra(EXTRA_KEY_FROM_AMP, false)
-    val isIncognito = intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false)
+    val isIncognito = intent.privacy().isIncognito
 
     val urlToLoad = intent.dataString.orEmpty()
     if (TextUtils.isEmpty(urlToLoad)) {

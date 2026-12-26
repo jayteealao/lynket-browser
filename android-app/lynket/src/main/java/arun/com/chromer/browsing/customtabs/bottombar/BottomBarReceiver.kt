@@ -30,10 +30,11 @@ import arun.com.chromer.browsing.customtabs.browsingUrl
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.privacy
 import arun.com.chromer.util.Utils
 import dagger.hilt.android.AndroidEntryPoint
-import timber.log.Timber
 import javax.inject.Inject
+import timber.log.Timber
 
 @AndroidEntryPoint
 class BottomBarReceiver : BroadcastReceiver() {
@@ -50,7 +51,7 @@ class BottomBarReceiver : BroadcastReceiver() {
     val url = intent.browsingUrl()
     val orgUrl = intent.getStringExtra(Constants.EXTRA_KEY_ORIGINAL_URL)
     // An incognito tab's actions keep the page incognito.
-    incognito = intent.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)
+    incognito = intent.privacy().isIncognito
     if (url == null || clickedId == -1) {
       Timber.d("Skipped bottom bar callback")
       return

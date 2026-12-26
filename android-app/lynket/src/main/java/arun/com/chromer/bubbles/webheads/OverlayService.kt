@@ -35,12 +35,12 @@ import androidx.annotation.IntRange
 import androidx.core.app.ServiceCompat
 import arun.com.chromer.bubbles.webheads.overlay.OverlayLifecycleOwner
 import arun.com.chromer.data.website.model.Website
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.base.service.BaseService
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.privacy
 import arun.com.chromer.util.Utils
-import timber.log.Timber
 import javax.inject.Inject
+import timber.log.Timber
 
 /**
  * A foreground service that draws over other apps. It owns the lifecycle, saved state and view
@@ -164,7 +164,7 @@ abstract class OverlayService : BaseService() {
   private fun checkForOverlayPermission(intent: Intent?): Boolean {
     if (Utils.isOverlayGranted(this)) return true
     intent?.dataString?.let { url ->
-      tabsManager.openOverlayRefused(this, Website(url), intent.getBooleanExtra(EXTRA_KEY_INCOGNITO, false))
+      tabsManager.openOverlayRefused(this, Website(url), intent.privacy().isIncognito)
     }
     Timber.d("Overlay permission is off; stopping the overlay service")
     stopService()

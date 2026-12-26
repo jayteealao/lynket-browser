@@ -21,7 +21,9 @@
 package arun.com.chromer.tabs
 
 import android.content.Intent
+import androidx.lifecycle.SavedStateHandle
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.shared.Privacy
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,6 +47,23 @@ fun Intent.markIncognito(): Intent = apply {
  */
 fun Intent.isMarkedIncognito(): Boolean =
   hasCategory(CATEGORY_INCOGNITO) || getBooleanExtra(EXTRA_KEY_INCOGNITO, false)
+
+/**
+ * Writes the privacy of the link into this intent: an incognito link gets the mark, a normal one
+ * gets nothing. This file is the one place that writes the mark.
+ */
+fun Intent.putPrivacy(privacy: Privacy): Intent = apply {
+  if (privacy.isIncognito) markIncognito()
+}
+
+/** The privacy of the link of this intent, read from the category or the extra. */
+fun Intent.privacy(): Privacy = Privacy.of(isMarkedIncognito())
+
+/**
+ * The privacy of the screen that holds this handle. The handle holds the extras of the launch
+ * intent, and not its categories, so it reads the extra.
+ */
+fun SavedStateHandle.privacy(): Privacy = Privacy.of(get<Boolean>(EXTRA_KEY_INCOGNITO) == true)
 
 /**
  * The tasks of pages that are incognito although their intent has no mark: full incognito was on

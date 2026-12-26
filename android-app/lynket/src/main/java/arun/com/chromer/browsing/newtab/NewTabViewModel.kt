@@ -20,9 +20,10 @@ import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
 import arun.com.chromer.search.suggestion.items.SuggestionType
-import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.privacy
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,6 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
-import javax.inject.Inject
 
 /**
  * The New tab dialog: the typed text (kept across recreation), suggestions for it as the home
@@ -55,8 +55,8 @@ class NewTabViewModel @Inject constructor(
   val query: StateFlow<String>
     field = savedState.getMutableStateFlow(QUERY, "")
 
-  /** Whether this New tab came from an incognito page (the extra of its launch intent). */
-  private val incognito: Boolean = savedState.get<Boolean>(EXTRA_KEY_INCOGNITO) == true
+  /** Whether this New tab came from an incognito page (the mark of its launch intent). */
+  private val incognito: Boolean = savedState.privacy().isIncognito
 
   val suggestions: StateFlow<Suggestions> = query
     .debounce(SUGGESTIONS_DEBOUNCE_MS)

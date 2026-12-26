@@ -26,9 +26,10 @@ import android.content.Intent
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.privacy
 import dagger.hilt.android.AndroidEntryPoint
-import timber.log.Timber
 import javax.inject.Inject
+import timber.log.Timber
 
 @AndroidEntryPoint
 class MinimizeBroadcastReceiver : BroadcastReceiver() {
@@ -39,7 +40,7 @@ class MinimizeBroadcastReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val url = intent.getStringExtra(Constants.EXTRA_KEY_ORIGINAL_URL)
     if (url != null) {
-      val incognito = intent.getBooleanExtra(Constants.EXTRA_KEY_INCOGNITO, false)
+      val incognito = intent.privacy().isIncognito
       tabsManager.minimizeTabByUrl(url, CustomTabActivity::class.java.name, incognito)
     } else {
       Timber.e("Error minimizing")
