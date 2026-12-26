@@ -27,17 +27,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import arun.com.chromer.R
+import arun.com.chromer.tabs.privacy
 import arun.com.chromer.ui.reader.ImageViewerScreen
-import arun.com.chromer.tabs.isMarkedIncognito
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
 import arun.com.chromer.util.Utils
-import arun.com.chromer.util.image.LocalIncognitoImages
 
 /**
  * Full-size image from an article, with pinch zoom. Pass the image address with .setData(url).
@@ -57,15 +55,14 @@ class ImageViewActivity : ComponentActivity() {
     }
     setContent {
       ChromerTheme(themeMode = ThemeMode.Dark) {
-        // An image of an incognito article stays out of the image disk cache.
-        CompositionLocalProvider(LocalIncognitoImages provides intent.isMarkedIncognito()) {
-          ImageViewerScreen(
-            url = url,
-            onClose = ::finish,
-            onShare = { Utils.shareText(this, url) },
-            modifier = Modifier.semantics { testTagsAsResourceId = true },
-          )
-        }
+        ImageViewerScreen(
+          url = url,
+          // An image of an incognito article stays out of the image disk cache.
+          privacy = intent.privacy(),
+          onClose = ::finish,
+          onShare = { Utils.shareText(this, url) },
+          modifier = Modifier.semantics { testTagsAsResourceId = true },
+        )
       }
     }
   }

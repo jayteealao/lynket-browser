@@ -37,6 +37,7 @@ import arun.com.chromer.browsing.menu.BrowsingScreen
 import arun.com.chromer.browsing.menu.browsingBottomBarItems
 import arun.com.chromer.browsing.menu.browsingMenuItems
 import arun.com.chromer.bubbles.BubblePageCount
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.reader.ImageViewerScreen
 import arun.com.chromer.ui.reader.ReaderScreen
@@ -96,6 +97,7 @@ class ReaderWebViewGoldenTest {
     onKeyword = {},
     onTextSizeChange = {},
     onSaveTextSize = {},
+    privacy = Privacy.Normal,
   )
 
   @Test
@@ -120,7 +122,7 @@ class ReaderWebViewGoldenTest {
   /** The viewer with a missing image: Coil fails asynchronously, so the capture waits for its message. */
   @Test
   fun imageViewer() {
-    composeRule.setContent { ChromerTheme(themeMode = ThemeMode.Dark) { ImageViewerScreen("file:///nowhere.png", onClose = {}, onShare = {}) } }
+    composeRule.setContent { ChromerTheme(themeMode = ThemeMode.Dark) { ImageViewerScreen("file:///nowhere.png", onClose = {}, onShare = {}, privacy = Privacy.Normal) } }
     composeRule.waitUntil(10_000) { composeRule.onAllNodesWithTag("image-error").fetchSemanticsNodes().isNotEmpty() }
     composeRule.onRoot().captureRoboImage()
   }

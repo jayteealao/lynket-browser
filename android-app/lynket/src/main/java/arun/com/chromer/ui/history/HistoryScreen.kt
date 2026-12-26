@@ -104,6 +104,7 @@ import arun.com.chromer.history.HistoryDialog
 import arun.com.chromer.history.HistoryEvent
 import arun.com.chromer.history.HistoryUiState
 import arun.com.chromer.history.ModernHistoryViewModel
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.components.SiteAvatar
 import arun.com.chromer.ui.components.EmptyState
 import arun.com.chromer.ui.components.ErrorState
@@ -462,7 +463,7 @@ private fun HistoryRow(website: Website, first: Boolean, last: Boolean, actions:
             .clickable(role = Role.Button) { actions.onOpen(website) }
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
-          SiteAvatar(title, website.faviconUrl)
+          SiteAvatar(title, website.faviconUrl, privacy = Privacy.Normal)
           Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // One line, cut in the middle, so the host and the end of the path both show.

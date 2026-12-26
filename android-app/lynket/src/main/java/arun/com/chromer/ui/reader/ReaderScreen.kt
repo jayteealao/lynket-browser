@@ -11,6 +11,7 @@
 
 package arun.com.chromer.ui.reader
 
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
 import arun.com.chromer.browsing.article.ArticleBlock
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -133,6 +134,7 @@ fun ReaderScreen(
   onKeyword: (String) -> Unit,
   onTextSizeChange: (Int) -> Unit,
   onSaveTextSize: (Int) -> Unit,
+  privacy: Privacy,
   modifier: Modifier = Modifier,
 ) {
   var textSizeOpen by rememberSaveable { mutableStateOf(false) }
@@ -217,6 +219,7 @@ fun ReaderScreen(
               gutter = gutter,
               onImage = onImage,
               onKeyword = onKeyword,
+              privacy = privacy,
               modifier = Modifier
                 .nestedScroll(topBarBehavior.nestedScrollConnection)
                 .nestedScroll(bottomHide.connection)
@@ -289,6 +292,7 @@ private fun ArticleContent(
   gutter: Dp,
   onImage: (String) -> Unit,
   onKeyword: (String) -> Unit,
+  privacy: Privacy,
   modifier: Modifier = Modifier,
 ) {
   val bodyStyle = readerBodyStyle(MaterialTheme.typography.bodyLarge, increment)
@@ -311,7 +315,7 @@ private fun ArticleContent(
     if (article.imageUrl.isNotBlank() && WebUrl.hasWebScheme(article.imageUrl)) {
       item(key = "header-image") {
         AsyncImage(
-          model = rememberImageModel(article.imageUrl),
+          model = rememberImageModel(article.imageUrl, privacy),
           contentDescription = stringResource(R.string.reader_article_image),
           contentScale = ContentScale.Crop,
           modifier = Modifier

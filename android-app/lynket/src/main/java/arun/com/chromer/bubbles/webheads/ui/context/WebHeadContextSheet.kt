@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.components.SiteAvatar
 import arun.com.chromer.util.Utils
 
@@ -184,7 +185,7 @@ private fun WebsiteRow(website: Website, actions: WebHeadContextActions) {
 
 @Composable
 private fun FaviconTile(website: Website, incognito: Boolean) {
-  SiteAvatar(Utils.getFirstLetter(website.preferredUrl()), website.faviconUrl, incognito = incognito)
+  SiteAvatar(Utils.getFirstLetter(website.preferredUrl()), website.faviconUrl, privacy = Privacy.of(incognito))
 }
 
 /** Picks how the links are shared; a tap on a format shares at once, so the rows are buttons. */

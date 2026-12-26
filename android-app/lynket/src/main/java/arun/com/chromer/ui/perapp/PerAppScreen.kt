@@ -81,6 +81,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import arun.com.chromer.R
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.components.SiteAvatar
 import arun.com.chromer.ui.components.EmptyState
 import arun.com.chromer.ui.components.LoadingList
@@ -279,7 +280,7 @@ private fun AppRuleRow(
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
       ) {
         // Through the image loader, so its memory cache keeps icons while the list scrolls.
-        SiteAvatar(app.appName, remember(app.packageName) { ApplicationIcon.createUri(app.packageName) }, imageSize = 40.dp)
+        SiteAvatar(app.appName, remember(app.packageName) { ApplicationIcon.createUri(app.packageName) }, privacy = Privacy.Normal, imageSize = 40.dp)
         Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
           Text(app.appName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
           Text(

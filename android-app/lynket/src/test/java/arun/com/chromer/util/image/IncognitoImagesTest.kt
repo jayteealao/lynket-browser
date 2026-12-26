@@ -13,12 +13,12 @@ package arun.com.chromer.util.image
 
 import android.app.Application
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.browsing.article.ReaderState
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.components.SiteAvatar
 import arun.com.chromer.ui.reader.ImageViewerScreen
@@ -78,11 +78,9 @@ class IncognitoImagesTest {
   @After
   fun resetImageLoader() = SingletonImageLoader.reset()
 
-  private fun show(incognito: Boolean?, content: @Composable () -> Unit) {
+  private fun show(content: @Composable () -> Unit) {
     composeRule.setContent {
-      ChromerTheme(themeMode = ThemeMode.Light) {
-        if (incognito == null) content() else CompositionLocalProvider(LocalIncognitoImages provides incognito, content = content)
-      }
+      ChromerTheme(themeMode = ThemeMode.Light) { content() }
     }
     composeRule.waitUntil(5_000) { requests.isNotEmpty() }
   }
@@ -91,27 +89,27 @@ class IncognitoImagesTest {
 
   @Test
   fun anIncognitoRowAvatarSkipsTheDiskCache() {
-    show(incognito = null) { SiteAvatar("Example", "https://example.com/favicon.png", incognito = true) }
+    show { SiteAvatar("Example", "https://example.com/favicon.png", privacy = Privacy.Incognito) }
 
     assertThat(policies()).containsExactly(CachePolicy.DISABLED)
   }
 
   @Test
   fun aNormalRowAvatarKeepsTheDiskCache() {
-    show(incognito = null) { SiteAvatar("Example", "https://example.com/favicon.png", incognito = false) }
+    show { SiteAvatar("Example", "https://example.com/favicon.png", privacy = Privacy.Normal) }
 
     assertThat(policies()).containsExactly(CachePolicy.ENABLED)
   }
 
   @Test
   fun anAvatarInsideAnIncognitoScreenSkipsTheDiskCache() {
-    show(incognito = true) { SiteAvatar("Example", "https://example.com/favicon.png") }
+    show { SiteAvatar("Example", "https://example.com/favicon.png", privacy = Privacy.Incognito) }
 
     assertThat(policies()).containsExactly(CachePolicy.DISABLED)
   }
 
   @Composable
-  private fun Reader() {
+  private fun Reader(privacy: Privacy) {
     val text = { id: Int -> context.getString(id) }
     ReaderScreen(
       state = ReaderState.Content(sampleReaderArticle().copy(imageUrl = "https://example.com/header.png")),
@@ -128,33 +126,34 @@ class IncognitoImagesTest {
       onKeyword = {},
       onTextSizeChange = {},
       onSaveTextSize = {},
+      privacy = privacy,
     )
   }
 
   @Test
   fun anIncognitoArticleHeaderSkipsTheDiskCache() {
-    show(incognito = true) { Reader() }
+    show { Reader(Privacy.Incognito) }
 
     assertThat(policies()).containsExactly(CachePolicy.DISABLED)
   }
 
   @Test
   fun aNormalArticleHeaderKeepsTheDiskCache() {
-    show(incognito = null) { Reader() }
+    show { Reader(Privacy.Normal) }
 
     assertThat(policies()).containsExactly(CachePolicy.ENABLED)
   }
 
   @Test
   fun anIncognitoImageInTheViewerSkipsTheDiskCache() {
-    show(incognito = true) { ImageViewerScreen("https://example.com/photo.png", onClose = {}, onShare = {}) }
+    show { ImageViewerScreen("https://example.com/photo.png", privacy = Privacy.Incognito, onClose = {}, onShare = {}) }
 
     assertThat(policies()).containsExactly(CachePolicy.DISABLED)
   }
 
   @Test
   fun aNormalImageInTheViewerKeepsTheDiskCache() {
-    show(incognito = null) { ImageViewerScreen("https://example.com/photo.png", onClose = {}, onShare = {}) }
+    show { ImageViewerScreen("https://example.com/photo.png", privacy = Privacy.Normal, onClose = {}, onShare = {}) }
 
     assertThat(policies()).containsExactly(CachePolicy.ENABLED)
   }

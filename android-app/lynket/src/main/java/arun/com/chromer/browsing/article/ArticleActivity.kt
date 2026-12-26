@@ -59,7 +59,6 @@ import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.putPrivacy
 import arun.com.chromer.ui.reader.ReaderScreen
 import arun.com.chromer.ui.theme.ChromerTheme
-import arun.com.chromer.util.image.LocalIncognitoImages
 import arun.com.chromer.ui.theme.ThemeMode
 import arun.com.chromer.ui.theme.themeSettings
 import dagger.hilt.android.AndroidEntryPoint
@@ -115,7 +114,7 @@ class ArticleActivity : BrowsingActivity() {
         var saved by remember { mutableIntStateOf(preferences.articleTextSizeIncrement()) }
         val surface = MaterialTheme.colorScheme.surface
         val accent = websiteColour?.takeIf { canUseAsAccentColour(it, surface) }?.let(::Color) ?: MaterialTheme.colorScheme.primary
-        CompositionLocalProvider(LocalUriHandler provides readerLinks, LocalIncognitoImages provides incognito) {
+        CompositionLocalProvider(LocalUriHandler provides readerLinks) {
           ReaderScreen(
             state = state,
             menuItems = menuItems,
@@ -130,6 +129,8 @@ class ArticleActivity : BrowsingActivity() {
             onImage = ::openImage,
             onKeyword = ::searchKeyword,
             onTextSizeChange = viewModel::setTextSize,
+            // The images of an incognito article stay out of the image disk cache.
+            privacy = privacy,
             onSaveTextSize = { increment ->
               saved = increment
               // Saved off the main thread so the dialog closes without waiting for the disk.

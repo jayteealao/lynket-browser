@@ -62,6 +62,7 @@ import arun.com.chromer.history.HistoryUiState
 import arun.com.chromer.home.CustomTabProviderInfo
 import arun.com.chromer.home.ModernHomeViewModel.Suggestions
 import arun.com.chromer.search.suggestion.items.SuggestionItem
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.shortcuts.ShortcutState
 import arun.com.chromer.tabs.ARTICLE
 import arun.com.chromer.tabs.CUSTOM_TAB
@@ -419,10 +420,11 @@ class ThemeMatrixGoldenTest(
           onKeyword = {},
           onTextSizeChange = {},
           onSaveTextSize = {},
+          privacy = Privacy.Normal,
         )
       },
       Screen("imageViewer", capture = Capture.ImageError) {
-        ImageViewerScreen("file:///nowhere.png", onClose = {}, onShare = {})
+        ImageViewerScreen("file:///nowhere.png", onClose = {}, onShare = {}, privacy = Privacy.Normal)
       },
       Screen("webView") {
         WebViewScreen(

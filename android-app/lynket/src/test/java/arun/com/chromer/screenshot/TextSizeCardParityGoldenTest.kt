@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.browsing.article.ReaderState
 import arun.com.chromer.browsing.menu.BrowsingScreen
 import arun.com.chromer.browsing.menu.browsingBottomBarItems
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.reader.ReaderScreen
 import arun.com.chromer.ui.reader.readerMenu
@@ -72,6 +73,7 @@ class TextSizeCardParityGoldenTest {
           onKeyword = {},
           onTextSizeChange = {},
           onSaveTextSize = {},
+          privacy = Privacy.Normal,
         )
       }
     }

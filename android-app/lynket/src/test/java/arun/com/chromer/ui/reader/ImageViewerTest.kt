@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
@@ -47,7 +48,7 @@ class ImageViewerTest {
   private fun show() {
     composeRule.setContent {
       ChromerTheme(themeMode = ThemeMode.Dark) {
-        ImageViewerScreen("file:///nowhere.png", onClose = { events += "close" }, onShare = { events += "share" })
+        ImageViewerScreen("file:///nowhere.png", onClose = { events += "close" }, onShare = { events += "share" }, privacy = Privacy.Normal)
       }
     }
   }

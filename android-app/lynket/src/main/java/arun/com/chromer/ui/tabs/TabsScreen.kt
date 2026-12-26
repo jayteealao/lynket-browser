@@ -73,6 +73,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import arun.com.chromer.R
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.ARTICLE
 import arun.com.chromer.tabs.CUSTOM_TAB
 import arun.com.chromer.tabs.NO_TASK_ID
@@ -279,7 +280,7 @@ private fun TabRow(tab: Tab, first: Boolean, last: Boolean, actions: TabsActions
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.open)) { actions.onOpen(tab) }
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
-          SiteAvatar(title, tab.website?.faviconUrl, incognito = tab.incognito)
+          SiteAvatar(title, tab.website?.faviconUrl, privacy = Privacy.of(tab.incognito))
           Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             TabAddressLine(typeLabel(tab), displayAddress(tab.url))

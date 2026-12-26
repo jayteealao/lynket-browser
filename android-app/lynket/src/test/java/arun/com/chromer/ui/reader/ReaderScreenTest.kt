@@ -39,6 +39,7 @@ import arun.com.chromer.browsing.menu.BrowsingMenuItem
 import arun.com.chromer.browsing.menu.BrowsingScreen
 import arun.com.chromer.browsing.menu.browsingBottomBarItems
 import arun.com.chromer.browsing.menu.browsingMenuItems
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
@@ -114,6 +115,7 @@ class ReaderScreenTest {
         events += "size:$it"
       },
       onSaveTextSize = { events += "save:$it" },
+      privacy = Privacy.Normal,
     )
   }
 

@@ -13,7 +13,6 @@ package arun.com.chromer.util.image
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import arun.com.chromer.shared.Privacy
 import coil3.compose.LocalPlatformContext
 import coil3.request.CachePolicy
@@ -27,16 +26,13 @@ fun ImageRequest.Builder.keepOnDiskUnless(privacy: Privacy): ImageRequest.Builde
   if (privacy.isIncognito) diskCachePolicy(CachePolicy.DISABLED)
 }
 
-/** Whether the images drawn below belong to an incognito page; false unless a screen provides it. */
-val LocalIncognitoImages = staticCompositionLocalOf { false }
-
 /**
- * The model for an `AsyncImage` of [data]: [data] itself in normal mode, and a memory-only request
- * of it in [incognito] mode.
+ * The model for an `AsyncImage` of [data]: [data] itself for a normal page, and a memory-only
+ * request of it for an incognito one. Every image gives the privacy of its page, with no default.
  */
 @Composable
-fun rememberImageModel(data: Any?, incognito: Boolean = LocalIncognitoImages.current): Any? {
-  if (!incognito || data == null) return data
+fun rememberImageModel(data: Any?, privacy: Privacy): Any? {
+  if (!privacy.isIncognito || data == null) return data
   val context = LocalPlatformContext.current
   return remember(data, context) { ImageRequest.Builder(context).data(data).keepOnDiskUnless(Privacy.Incognito).build() }
 }

@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
@@ -108,7 +109,7 @@ class ImageZoom(scale: Float = IMAGE_MIN_SCALE, offset: Offset = Offset.Zero) {
  * be loaded.
  */
 @Composable
-fun ImageViewerScreen(url: String, onClose: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
+fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
   val zoom = rememberSaveable(saver = imageZoomSaver) { ImageZoom() }
   // Recomposes when zoomed flips, not on every pinch frame.
   val zoomed by remember(zoom) { derivedStateOf { zoom.zoomed } }
@@ -122,7 +123,7 @@ fun ImageViewerScreen(url: String, onClose: () -> Unit, onShare: () -> Unit, mod
       val zoomIn = stringResource(R.string.image_zoom_in)
       val zoomOut = stringResource(R.string.image_zoom_out)
       SubcomposeAsyncImage(
-        model = rememberImageModel(url),
+        model = rememberImageModel(url, privacy),
         contentDescription = stringResource(R.string.reader_article_image),
         contentScale = ContentScale.FillWidth,
         modifier = Modifier

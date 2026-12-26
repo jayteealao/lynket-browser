@@ -27,7 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import arun.com.chromer.util.image.LocalIncognitoImages
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImage
 
@@ -35,15 +35,15 @@ import coil3.compose.AsyncImage
  * The one avatar of a site or app row: the first letter of [label] on a tinted 40 dp tile, replaced
  * by the image once it loads. [image] is a favicon address or an app icon address
  * (`ApplicationIcon.createUri`); both load through the image loader and its memory cache. The
- * image of an [incognito] row is kept in memory only, never in the image disk cache.
+ * image of an incognito row is kept in memory only, never in the image disk cache.
  */
 @Composable
 fun SiteAvatar(
   label: String,
   image: Any?,
+  privacy: Privacy,
   modifier: Modifier = Modifier,
   imageSize: Dp = 24.dp,
-  incognito: Boolean = LocalIncognitoImages.current,
 ) {
   Box(
     contentAlignment = Alignment.Center,
@@ -59,7 +59,7 @@ fun SiteAvatar(
     }
     if (image != null && (image !is String || image.isNotBlank())) {
       AsyncImage(
-        model = rememberImageModel(image, incognito),
+        model = rememberImageModel(image, privacy),
         contentDescription = null,
         modifier = Modifier.size(imageSize),
         onSuccess = { loaded = true },
