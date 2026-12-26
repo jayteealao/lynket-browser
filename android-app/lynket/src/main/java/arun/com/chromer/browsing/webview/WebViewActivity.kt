@@ -94,6 +94,8 @@ open class WebViewActivity : BrowsingActivity() {
   private var swipeRefresh: SwipeRefreshLayout? = null
   private val bars = WebViewBarsState()
   private var page by mutableStateOf(WebViewPage(title = "", address = "", progress = 0))
+  /** Whether the person dismissed the shared cookies notice on this page. */
+  private var noticeDismissed by mutableStateOf(false)
   /** The bar's colour now: the site's once its details load. */
   protected var toolbarColour by mutableIntStateOf(0)
     private set
@@ -177,6 +179,10 @@ open class WebViewActivity : BrowsingActivity() {
     if (profileReady) load()
     onBackPressedDispatcher.addCallback(this, webBackCallback)
 
+    noticeDismissed = savedInstanceState?.getBoolean(KEY_NOTICE_DISMISSED) == true
+    // Without separate profiles, an incognito page shares cookies with normal pages: it says so.
+    val sharedCookiesNotice = getString(R.string.web_view_incognito_shared_cookies)
+      .takeIf { incognito && !incognitoWebProfile.supported }
     val menuItems = menuDelegate.menuItems()
     val bottomBarItems = menuDelegate.bottomBarItems()
     setContent {
@@ -190,6 +196,8 @@ open class WebViewActivity : BrowsingActivity() {
           onClose = ::finish,
           onMenuItem = { menuDelegate.handleItemSelected(it.id) },
           onRetry = ::retryFailedPage,
+          notice = sharedCookiesNotice?.takeUnless { noticeDismissed },
+          onDismissNotice = { noticeDismissed = true },
           modifier = Modifier.semantics { testTagsAsResourceId = true },
         ) { modifier ->
           AndroidView(
@@ -362,6 +370,7 @@ open class WebViewActivity : BrowsingActivity() {
     super.onSaveInstanceState(outState)
     val state = webView?.let { view -> Bundle().also { view.saveState(it) } } ?: stateAfterRendererGone
     state?.let { outState.putBundle(KEY_WEB_VIEW_STATE, it) }
+    outState.putBoolean(KEY_NOTICE_DISMISSED, noticeDismissed)
   }
 
   override fun onDestroy() {
@@ -376,6 +385,7 @@ open class WebViewActivity : BrowsingActivity() {
 
   private companion object {
     const val KEY_WEB_VIEW_STATE = "web_view_state"
+    const val KEY_NOTICE_DISMISSED = "web_view_notice_dismissed"
     const val EXTRA_RENDERER_RECOVERIES = "arun.com.chromer.extra.RENDERER_RECOVERIES"
     const val MAX_RENDERER_RECOVERIES = 2
   }

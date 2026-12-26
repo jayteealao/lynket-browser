@@ -43,6 +43,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,6 +57,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -157,9 +162,23 @@ fun WebViewScreen(
   onMenuItem: (BrowsingMenuItem) -> Unit,
   onRetry: () -> Unit = {},
   modifier: Modifier = Modifier,
+  notice: String? = null,
+  onDismissNotice: () -> Unit = {},
   content: @Composable (Modifier) -> Unit,
 ) {
   val foreground = toolbarColour.readableContentColor()
+  // A notice stays until the person dismisses it.
+  val snackbars = remember { SnackbarHostState() }
+  val dismissLabel = stringResource(R.string.web_view_notice_dismiss)
+  val dismissed by rememberUpdatedState(onDismissNotice)
+  LaunchedEffect(notice) {
+    if (notice == null) {
+      snackbars.currentSnackbarData?.dismiss()
+      return@LaunchedEffect
+    }
+    val result = snackbars.showSnackbar(notice, actionLabel = dismissLabel, duration = SnackbarDuration.Indefinite)
+    if (result == SnackbarResult.ActionPerformed) dismissed()
+  }
   val behavior = TopAppBarDefaults.enterAlwaysScrollBehavior(state = bars.top, canScroll = { true })
   // A WebView reports no fling end, so the bars settle shown or hidden once scrolling stops.
   LaunchedEffect(bars) {
@@ -177,6 +196,7 @@ fun WebViewScreen(
   Scaffold(
     modifier = modifier.fillMaxSize().testTag("webview-screen"),
     contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top).union(WindowInsets.ime),
+    snackbarHost = { SnackbarHost(snackbars, Modifier.testTag("webview-notice")) },
     topBar = {
       Column {
         TopAppBar(

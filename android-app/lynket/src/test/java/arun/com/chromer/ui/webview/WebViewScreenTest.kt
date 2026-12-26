@@ -78,6 +78,7 @@ class WebViewScreenTest {
     bars: WebViewBarsState = WebViewBarsState(),
     fontScale: Float = 1f,
     inBubble: Boolean = false,
+    notice: String? = null,
   ) {
     composeRule.setContent {
       val density = LocalDensity.current.density
@@ -91,6 +92,8 @@ class WebViewScreenTest {
             bars = bars,
             onClose = { events += "close" },
             onMenuItem = { events += context.resources.getResourceEntryName(it.id) },
+            notice = notice,
+            onDismissNotice = { events += "dismiss notice" },
           ) { modifier -> Box(modifier.background(Color.White).testTag("page")) }
         }
       }
@@ -399,5 +402,27 @@ class WebViewScreenTest {
     composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isNotIn(listOf(0f, 1f)) }
     composeRule.mainClock.advanceTimeBy(1_000)
     composeRule.runOnIdle { assertThat(bars.top.collapsedFraction).isAnyOf(0f, 1f) }
+  }
+
+  @Test
+  fun aNoticeStaysUntilDismissed() {
+    val notice = text(R.string.web_view_incognito_shared_cookies)
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100), notice = notice)
+
+    composeRule.onNodeWithText(notice).assertIsDisplayed()
+    composeRule.mainClock.advanceTimeBy(60_000)
+    composeRule.onNodeWithText(notice).assertIsDisplayed()
+
+    composeRule.onNodeWithText(text(R.string.web_view_notice_dismiss)).performClick()
+    composeRule.waitForIdle()
+    assertThat(events).containsExactly("dismiss notice")
+    composeRule.onNodeWithText(notice).assertDoesNotExist()
+  }
+
+  @Test
+  fun noNoticeShowsWithoutOne() {
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100))
+
+    composeRule.onNodeWithText(text(R.string.web_view_incognito_shared_cookies)).assertDoesNotExist()
   }
 }

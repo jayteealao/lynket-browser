@@ -17,7 +17,12 @@ import android.net.Uri
 import android.os.Looper
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import arun.com.chromer.R
 import arun.com.chromer.tabs.markIncognito
+import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -43,8 +48,14 @@ import javax.inject.Inject
 @RunWith(RobolectricTestRunner::class)
 @Config(application = HiltTestApplication::class)
 class WebViewIncognitoStorageTest {
-  @get:Rule
+  @get:Rule(order = 0)
   val hiltRule = HiltAndroidRule(this)
+
+  @get:Rule(order = 1)
+  val composeRule = createEmptyComposeRule()
+
+  @get:Rule(order = 99)
+  val accessibilityChecks = AccessibilityChecksRule(composeRule)
 
   @Inject
   lateinit var api: FakeWebProfileApi
@@ -149,5 +160,40 @@ class WebViewIncognitoStorageTest {
     assertThat(view.settings.cacheMode).isEqualTo(WebSettings.LOAD_NO_CACHE)
     assertThat(api.calls).isEmpty()
     assertThat(shadowOf(view).lastLoadedUrl).isEqualTo(link)
+  }
+
+  private val notice get() = application.getString(R.string.web_view_incognito_shared_cookies)
+
+  @Test
+  fun withoutProfilesAnIncognitoPageSaysThatCookiesAreShared() {
+    open(WebViewActivity::class.java, "https://example.com/private-old", incognito = true)
+
+    composeRule.onNodeWithText(notice).assertExists()
+  }
+
+  @Test
+  fun aNormalPageAndAnIncognitoPageWithItsProfileShowNoNotice() {
+    open(WebViewActivity::class.java, "https://example.com/normal-old", incognito = false)
+    composeRule.onNodeWithText(notice).assertDoesNotExist()
+  }
+
+  @Test
+  fun anIncognitoPageWithItsProfileShowsNoNotice() {
+    api.supported = true
+    open(WebViewActivity::class.java, "https://example.com/private", incognito = true).get().ownWebView().awaitLoad()
+    composeRule.onNodeWithText(notice).assertDoesNotExist()
+  }
+
+  @Test
+  fun aDismissedNoticeStaysGoneWhenThePageIsBuiltAgain() {
+    val controller = open(WebViewActivity::class.java, "https://example.com/private-old", incognito = true)
+    composeRule.onNodeWithText(application.getString(R.string.web_view_notice_dismiss)).performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithText(notice).assertDoesNotExist()
+
+    controller.recreate()
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithText(notice).assertDoesNotExist()
   }
 }
