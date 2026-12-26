@@ -27,6 +27,7 @@ class FakeWebProfileApi @Inject constructor() : WebProfileApi {
   var deleteThrows = false
   /** A failure of the WebView package itself, missing or being updated. */
   var packageFails = false
+  var useFails = false
   /** Whether a profile of each name exists, for [deleteProfile]'s answer. */
   val existing = mutableSetOf<String>()
   val calls = mutableListOf<String>()
@@ -49,6 +50,7 @@ class FakeWebProfileApi @Inject constructor() : WebProfileApi {
 
   override fun useProfile(view: WebView, name: String) {
     calls += "use $name"
+    if (useFails) throw IllegalStateException("page already navigated")
     loadedBeforeProfile += shadowOf(view).lastLoadedUrl != null
     existing += name
   }
@@ -63,6 +65,7 @@ class FakeWebProfileApi @Inject constructor() : WebProfileApi {
     deleteBrowsingData = true
     deleteThrows = false
     packageFails = false
+    useFails = false
     existing.clear()
     calls.clear()
     loadedBeforeProfile.clear()

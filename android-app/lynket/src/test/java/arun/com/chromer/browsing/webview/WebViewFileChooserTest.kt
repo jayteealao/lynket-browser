@@ -57,7 +57,7 @@ class WebViewFileChooserTest {
   private fun WebViewActivity.ownWebView(): WebView =
     WebViewActivity::class.java.getDeclaredField("webView").apply { isAccessible = true }.get(this) as WebView
 
-  private val params = object : WebChromeClient.FileChooserParams() {
+  private val fileParams = object : WebChromeClient.FileChooserParams() {
     override fun getMode() = MODE_OPEN
     override fun getAcceptTypes() = arrayOf("*/*")
     override fun isCaptureEnabled() = false
@@ -76,7 +76,7 @@ class WebViewFileChooserTest {
 
   private fun WebViewActivity.chooseFile(answers: Answers): Boolean {
     val view = ownWebView()
-    return shadowOf(view).webChromeClient.onShowFileChooser(view, answers, params)
+    return shadowOf(view).webChromeClient.onShowFileChooser(view, answers, fileParams)
   }
 
   @Test

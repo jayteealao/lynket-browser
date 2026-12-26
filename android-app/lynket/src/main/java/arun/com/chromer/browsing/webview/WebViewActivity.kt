@@ -22,6 +22,7 @@ package arun.com.chromer.browsing.webview
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.pm.PackageManager
 import android.webkit.CookieManager
@@ -32,6 +33,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import arun.com.chromer.di.hilt.ApplicationScope
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.webkit.ValueCallback
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.graphics.Color as AndroidColor
@@ -119,6 +123,9 @@ open class WebViewActivity : BrowsingActivity() {
   // address belongs to an image, a script or a frame, and leaves the page as it is.
   private var mainFrameAddress = ""
 
+  /** Whether this incognito page could not get its profile, so it shows the failed state. */
+  private var profileFailed = false
+
   /** Follows the page from its load start to loaded or failed, for both the tab and the bubble. */
   private val loadTracker by lazy {
     PageLoadTracker(isOnline = { networkMonitor.isOnlineNow() }, onChange = {
@@ -133,6 +140,11 @@ open class WebViewActivity : BrowsingActivity() {
 
   // Retry loads the address that failed again, so the WebView's own error page is never reloaded.
   private fun retryFailedPage() {
+    if (profileFailed) {
+      // The page never had its incognito profile: it starts anew, which tries the profile again.
+      recreate()
+      return
+    }
     val address = loadTracker.retry() ?: return
     page = page.copy(progress = 0)
     mainFrameAddress = address
@@ -158,6 +170,19 @@ open class WebViewActivity : BrowsingActivity() {
     } else {
       Toast.makeText(this, R.string.web_view_download_needs_storage, Toast.LENGTH_SHORT).show()
     }
+  }
+
+  /** The page's file field that waits for a pick; it is answered exactly once. */
+  private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+
+  private val fileChooserLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    answerFileChooser(pickedFiles(result.resultCode, result.data))
+  }
+
+  private fun answerFileChooser(files: Array<Uri>?) {
+    val callback = pendingFileCallback ?: return
+    pendingFileCallback = null
+    callback.onReceiveValue(files)
   }
 
   /** The WebView runs JavaScript, so it loads web links only (no javascript:, file:, content:). */
@@ -195,10 +220,14 @@ open class WebViewActivity : BrowsingActivity() {
       if (!restored) view.loadUrl(url)
     }
     if (incognito) {
-      incognitoWebProfile.attach(view) {
+      incognitoWebProfile.attach(view, onReady = {
         profileReady = true
         if (setUp) load()
-      }
+      }, onFailed = {
+        profileFailed = true
+        loadTracker.started(url)
+        loadTracker.mainFrameError(WebViewClient.ERROR_UNKNOWN, url)
+      })
     }
     hideFromScreenShareWhenIncognito(view)
     setupWebView(view)
@@ -335,6 +364,21 @@ open class WebViewActivity : BrowsingActivity() {
       override fun onProgressChanged(view: WebView?, newProgress: Int) {
         super.onProgressChanged(view, newProgress)
         page = page.copy(progress = newProgress)
+      }
+
+      // A file field: an earlier field still waiting gets nothing, then the picker opens.
+      override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+        answerFileChooser(null)
+        callback ?: return false
+        pendingFileCallback = callback
+        val picker = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+        try {
+          fileChooserLauncher.launch(picker)
+        } catch (e: ActivityNotFoundException) {
+          answerFileChooser(null)
+          Toast.makeText(this@WebViewActivity, R.string.web_view_no_file_picker, Toast.LENGTH_SHORT).show()
+        }
+        return true
       }
     }
     view.settings.javaScriptEnabled = true
@@ -482,6 +526,7 @@ open class WebViewActivity : BrowsingActivity() {
   }
 
   override fun onDestroy() {
+    answerFileChooser(null)
     webView?.let { view ->
       (view.parent as? ViewGroup)?.removeView(view)
       if (incognito) incognitoWebProfile.release(view)
@@ -510,4 +555,15 @@ internal fun sameAddress(a: String, b: String): Boolean {
     return if (noFragment.indexOf('/', afterScheme) < 0) "$noFragment/" else noFragment
   }
   return normal(a) == normal(b)
+}
+
+/**
+ * The files a picker returned, or null for a cancel: one address, or several from a multiple pick.
+ * The WebView's own parser needs the WebView provider, which tests do not have.
+ */
+internal fun pickedFiles(resultCode: Int, data: Intent?): Array<Uri>? {
+  if (resultCode != Activity.RESULT_OK || data == null) return null
+  val clip = data.clipData
+  if (clip != null && clip.itemCount > 0) return Array(clip.itemCount) { clip.getItemAt(it).uri }.filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
+  return data.data?.let { arrayOf(it) }
 }

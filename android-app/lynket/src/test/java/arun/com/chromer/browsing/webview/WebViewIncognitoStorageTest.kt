@@ -18,6 +18,7 @@ import android.os.Looper
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import arun.com.chromer.R
@@ -195,5 +196,16 @@ class WebViewIncognitoStorageTest {
     composeRule.waitForIdle()
 
     composeRule.onNodeWithText(notice).assertDoesNotExist()
+  }
+
+  @Test
+  fun anIncognitoPageWhoseProfileFailsShowsTheFailedPageAndLoadsNothing() {
+    api.supported = true
+    api.useFails = true
+    val activity = open(WebViewActivity::class.java, "https://example.com/private-broken", incognito = true).get()
+    idle()
+
+    assertThat(shadowOf(activity.ownWebView()).lastLoadedUrl).isNull()
+    composeRule.onNodeWithTag("webview-error", useUnmergedTree = true).assertExists()
   }
 }

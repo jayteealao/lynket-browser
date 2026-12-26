@@ -94,10 +94,11 @@ class IncognitoWebProfile @Inject constructor(
    * Called for an incognito page right after its WebView is made, before any other use of [view].
    * Gives it the incognito profile where there is one, then calls [onReady], where the page may
    * load. [onReady] may run after this returns, once the marker is written; it does not run when
-   * [view] was released before that.
+   * [view] was released before that. When the profile cannot be given, [view] loads nothing and
+   * [onFailed] runs.
    */
   @MainThread
-  fun attach(view: WebView, onReady: () -> Unit) {
+  fun attach(view: WebView, onFailed: () -> Unit = {}, onReady: () -> Unit) {
     pendingClear?.let(main::removeCallbacks)
     pendingClear = null
     attachedThisProcess = true
@@ -126,6 +127,7 @@ class IncognitoWebProfile @Inject constructor(
       // The page would load into the normal profile: it loads nothing instead.
       Timber.e(e, "Incognito profile could not be used")
       openViews -= view
+      onFailed()
       return
     }
     val ready = ready@{
@@ -184,8 +186,10 @@ class IncognitoWebProfile @Inject constructor(
       }
       main.post {
         if (attachedThisProcess) return@post
+        // With profiles off or unknown in this process the profile stays, and so does its marker.
+        if (!supported) return@post
         try {
-          if (supported) api.deleteProfile(PROFILE_NAME)
+          api.deleteProfile(PROFILE_NAME)
           scope.launch { markerLock.withLock { deleteMarkerLocked() } }
         } catch (e: Exception) {
           // Loaded after all, or the WebView is missing or updating: the marker stays for the next start.

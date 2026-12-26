@@ -260,6 +260,27 @@ class IncognitoWebProfileTest {
     idle()
 
     assertThat(profile.markerFile().exists()).isTrue()
+    // The next start, with a working WebView, deletes the profile of the killed session.
+    api.packageFails = false
+    api.existing += name
+    val nextStart = profile()
+    nextStart.cleanUpAtStart()
+    idle()
+    assertThat(api.calls).contains("delete $name")
+    assertThat(nextStart.markerFile().exists()).isFalse()
+  }
+
+  @Test
+  fun aProfileThatCannotBeUsedLoadsNothingAndSaysSo() {
+    api.useFails = true
+    var ready = false
+    var failed = false
+
+    profile().attach(WebView(application), onReady = { ready = true }, onFailed = { failed = true })
+    idle()
+
+    assertThat(ready).isFalse()
+    assertThat(failed).isTrue()
   }
 
   @Test
