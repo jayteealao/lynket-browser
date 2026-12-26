@@ -15,10 +15,13 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import arun.com.chromer.data.history.HistoryRepository
 import arun.com.chromer.home.MainDispatcherRule
+import arun.com.chromer.search.provider.SearchProviders
+import arun.com.chromer.settings.Preferences
 import arun.com.chromer.search.suggestion.items.SuggestionType
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
@@ -37,7 +40,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Without web suggestions, typed text never reaches Google; the clipboard and History rows stay. */
+/**
+ * Typed text reaches Google only with Google chosen and incognito off, and only where web
+ * suggestions are allowed; the clipboard and History rows stay.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -48,7 +54,13 @@ class SuggestionsEngineWebSuggestionsTest {
 
   private val application: Application = ApplicationProvider.getApplicationContext()
   private val history = mockk<HistoryRepository> { coEvery { search(any()) } returns emptyList() }
-  private val engine = SuggestionsEngine(application, history)
+  private var incognito = false
+  private var engineName = SearchProviders.GOOGLE
+  private val preferences = mockk<Preferences> {
+    every { fullIncognitoMode() } answers { incognito }
+    every { searchEngineChanges() } answers { flowOf(engineName) }
+  }
+  private val engine = SuggestionsEngine(application, history, preferences)
 
   @Before
   fun stubGoogle() {
@@ -78,5 +90,26 @@ class SuggestionsEngineWebSuggestionsTest {
 
     assertThat(emitted.map { it.first }).contains(SuggestionType.GOOGLE)
     coVerify(exactly = 1) { GoogleSuggestionsApi.getSuggestions("kotlin", any()) }
+  }
+
+  @Test
+  fun inIncognitoGoogleIsNeverAsked() = runTest {
+    incognito = true
+
+    val emitted = suggestionsFor("kotlin", webSuggestions = true)
+
+    assertThat(emitted.map { it.first }).doesNotContain(SuggestionType.GOOGLE)
+    assertThat(emitted.map { it.first }).contains(SuggestionType.HISTORY)
+    coVerify(exactly = 0) { GoogleSuggestionsApi.getSuggestions(any(), any()) }
+  }
+
+  @Test
+  fun withAnotherEngineGoogleIsNeverAsked() = runTest {
+    engineName = SearchProviders.DUCKDUCKGO
+
+    val emitted = suggestionsFor("kotlin", webSuggestions = true)
+
+    assertThat(emitted.map { it.first }).doesNotContain(SuggestionType.GOOGLE)
+    coVerify(exactly = 0) { GoogleSuggestionsApi.getSuggestions(any(), any()) }
   }
 }

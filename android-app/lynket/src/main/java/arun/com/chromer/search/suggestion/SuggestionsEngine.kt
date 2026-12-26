@@ -24,10 +24,12 @@ package arun.com.chromer.search.suggestion
 import android.app.Application
 import arun.com.chromer.R
 import arun.com.chromer.data.history.HistoryRepository
+import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.items.SuggestionItem
 import arun.com.chromer.search.suggestion.items.SuggestionItem.*
 import arun.com.chromer.search.suggestion.items.SuggestionType
 import arun.com.chromer.search.suggestion.items.SuggestionType.*
+import arun.com.chromer.settings.Preferences
 import arun.com.chromer.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -43,7 +45,8 @@ class SuggestionsEngine
 @Inject
 constructor(
   private var application: Application,
-  private val historyRepository: HistoryRepository
+  private val historyRepository: HistoryRepository,
+  private val preferences: Preferences,
 ) {
   private val suggestionsDebounce = 200L
 
@@ -76,15 +79,19 @@ constructor(
 
   /**
    * Converts a stream of strings into stream of list of suggestions items collated from device's
-   * clipboard, history and google suggestions. With [webSuggestions] false the text never leaves
-   * the phone: Google is not asked, and only the clipboard and History rows come.
+   * clipboard, history and google suggestions. Google is asked only with Google chosen as the
+   * search engine and incognito off, read for each query; with [webSuggestions] false (or in
+   * incognito, or with another engine) the text never leaves the phone, and only the clipboard and
+   * History rows come.
    */
   fun Flow<String>.suggestionsTransformer(webSuggestions: Boolean = true): Flow<Pair<SuggestionType, List<SuggestionItem>>> =
     this.emptyStringFilter()
       .flatMapLatest { query ->
+        val asksGoogle = webSuggestions && !preferences.fullIncognitoMode() &&
+          preferences.searchEngineChanges().first() == SearchProviders.GOOGLE
         listOfNotNull(
           deviceSuggestions().map { COPY to it },
-          if (webSuggestions) {
+          if (asksGoogle) {
             flow { emit(query) }
               .googleTransformer()
               .map { GOOGLE to it }
