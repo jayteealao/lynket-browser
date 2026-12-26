@@ -57,6 +57,17 @@ class FindUrlsTest {
   }
 
   @Test
+  fun aLinkInBracketsLeavesTheBracketOut() {
+    assertThat(Utils.findURLs("(see https://a.com/x)")).containsExactly("https://a.com/x")
+  }
+
+  @Test
+  fun aLocalAddressWithAPortIsALink() {
+    assertThat(Utils.findURLs("localhost:8080/x")).containsExactly("http://localhost:8080/x")
+    assertThat(Utils.findURLs("http://localhost:8080/x")).containsExactly("http://localhost:8080/x")
+  }
+
+  @Test
   fun plainWordsHaveNoLink() {
     assertThat(Utils.findURLs("just words")).isEmpty()
   }

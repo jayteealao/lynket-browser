@@ -79,18 +79,40 @@ object Utils {
         }
     }
 
+    /**
+     * Web links in [string]: an http or https address, a `www.` address, or `<name>.<tld>/` (also
+     * `localhost:<port>/`), each with an optional port. No other scheme is a link, and an address
+     * right after `://` or `@` (inside `ftp://…` or `mailto:…`) is not one either.
+     *
+     * Every quantifier is possessive, so each character is looked at a bounded number of times
+     * and a long run of punctuation cannot stall the caller. Punctuation at the end of a match is
+     * trimmed here instead of in the pattern.
+     */
+    private val WEB_LINK: Pattern = Pattern.compile(
+        "\\b((?:https?://" +
+            "|(?<!://)(?<!@)www\\d{0,3}[.]" +
+            "|(?<!://)(?<!@)(?<![a-z0-9.\\-])(?:[a-z0-9.\\-]+[.][a-z]{2,4}(?::\\d{1,5})?|localhost:\\d{1,5})/))" +
+            "(?:[^\\s()<>]++|\\((?:[^\\s()<>]++|\\([^\\s()<>]*+\\))*+\\))++",
+        Pattern.CASE_INSENSITIVE
+    )
+
+    /** Characters that end a sentence rather than a link. */
+    private const val LINK_END_PUNCTUATION = "`![]{};:'\".,?«»\u201C\u201D\u2018\u2019"
+
     fun findURLs(string: String?): List<String> {
         if (string == null) {
             return ArrayList()
         }
         val links = ArrayList<String>()
-        val m = Pattern.compile(
-            "\\b((?:[a-z][\\w-]+:(?:/{1,3}|[a-z0-9%])|www\\d{0,3}[.]|[a-z0-9.\\-]+[.][a-z]{2,4}/)(?:[^\\s()<>]+|\\(([^\\s()<>]+|(\\([^\\s()<>]+\\)))*\\))+(?:\\(([^\\s()<>]+|(\\([^\\s()<>]+\\)))*\\)|[^\\s`!()\\[\\]{};:'\".,<>?«»\u201C\u201D\u2018\u2019]))",
-            Pattern.CASE_INSENSITIVE
-        ).matcher(string)
+        val m = WEB_LINK.matcher(string)
 
         while (m.find()) {
-            var url = m.group()
+            val match = m.group()
+            val start = m.group(1).length
+            var end = match.length
+            while (end > start && match[end - 1] in LINK_END_PUNCTUATION) end--
+            if (end <= start) continue
+            var url = match.substring(0, end)
             if (!url.lowercase().matches(Regex("^\\w+://.*"))) {
                 url = "http://$url"
             }
