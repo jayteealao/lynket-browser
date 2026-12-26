@@ -19,6 +19,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Looper
+import android.webkit.CookieManager
 import android.webkit.WebView
 import arun.com.chromer.R
 import arun.com.chromer.tabs.markIncognito
@@ -137,13 +138,15 @@ class WebViewDownloadTest {
   }
 
   @Test
-  fun anIncognitoDownloadSendsNoCookie() {
-    val activity = open(incognito = true)
+  fun aNormalDownloadSendsTheSiteCookieAndAnIncognitoOneDoesNot() {
+    CookieManager.getInstance().setCookie("https://example.org/b.txt", "session=kept")
+    open().download("https://example.org/b.txt", "attachment; filename=\"b.txt\"", "text/plain")
+    val normal = shadowOf(requests().single())
+    assertThat(normal.requestHeaders.map { it.first to it.second }).contains("Cookie" to "session=kept")
 
-    activity.download("https://example.org/b.txt", "attachment; filename=\"b.txt\"", "text/plain")
-
-    val request = shadowOf(requests().single())
-    assertThat(request.requestHeaders.map { it.first }).doesNotContain("Cookie")
+    open(incognito = true).download("https://example.org/b.txt", "attachment; filename=\"b.txt\"", "text/plain")
+    val incognito = shadowOf(requests(expected = 2).last())
+    assertThat(incognito.requestHeaders.map { it.first }).doesNotContain("Cookie")
   }
 
   @Test
@@ -175,6 +178,25 @@ class WebViewDownloadTest {
 
     assertThat(requests()).hasSize(1)
     assertThat(awaitToast()).isEqualTo(application.getString(R.string.web_view_download_started, "c.zip"))
+  }
+
+  @Test
+  @Config(sdk = [28])
+  fun twoDownloadsDuringOnePromptAskOnceAndBothStartAfterTheGrant() {
+    val activity = open()
+
+    activity.download("https://example.org/g.zip", "attachment; filename=\"g.zip\"", "application/zip")
+    val asked = shadowOf(activity).lastRequestedPermission
+    activity.download("https://example.org/h.zip", "attachment; filename=\"h.zip\"", "application/zip")
+    shadowOf(Looper.getMainLooper()).idle()
+    // No second prompt: the request on record is still the first one.
+    assertThat(shadowOf(activity).lastRequestedPermission).isSameInstanceAs(asked)
+
+    shadowOf(application).grantPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+
+    assertThat(requests(expected = 2).map { shadowOf(it).uri.toString() })
+      .containsExactly("https://example.org/g.zip", "https://example.org/h.zip")
   }
 
   @Test

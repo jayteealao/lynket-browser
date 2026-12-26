@@ -174,6 +174,8 @@ class BrowsingViewModelTest {
       }
       assertThat(finishedA).isTrue()
       assertThat(finishedB).isTrue()
+      // A's value left its lookup before the lookup finished; it has had time to arrive.
+      Thread.sleep(300)
       expectNoEvents()
       cancelAndIgnoreRemainingEvents()
     }

@@ -159,14 +159,18 @@ open class WebViewActivity : BrowsingActivity() {
     }
   }
 
-  /** A download that waits for storage access (Android 7 to 9). */
-  private var pendingDownload: PageDownload? = null
+  /**
+   * Downloads that wait for storage access (Android 7 to 9), asked for once for all of them. They
+   * are kept across a recreation without their cookies.
+   */
+  private val pendingDownloads = mutableListOf<PageDownload>()
 
   private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    val download = pendingDownload ?: return@registerForActivityResult
-    pendingDownload = null
+    if (pendingDownloads.isEmpty()) return@registerForActivityResult
+    val downloads = pendingDownloads.toList()
+    pendingDownloads.clear()
     if (granted) {
-      enqueue(download)
+      downloads.forEach(::enqueue)
     } else {
       Toast.makeText(this, R.string.web_view_download_needs_storage, Toast.LENGTH_SHORT).show()
     }
@@ -242,6 +246,9 @@ open class WebViewActivity : BrowsingActivity() {
     fullscreen = PageFullscreen(this)
 
     noticeDismissed = savedInstanceState?.getBoolean(KEY_NOTICE_DISMISSED) == true
+    savedInstanceState?.getStringArrayList(KEY_PENDING_DOWNLOADS)?.chunked(4)?.forEach { (address, agent, disposition, type) ->
+      pendingDownloads += PageDownload(address, agent.ifEmpty { null }, disposition.ifEmpty { null }, type.ifEmpty { null }, cookies = null)
+    }
     // Without separate profiles, an incognito page shares cookies with normal pages: it says so.
     val sharedCookiesNotice = getString(R.string.web_view_incognito_shared_cookies)
       .takeIf { incognito && !incognitoWebProfile.supported }
@@ -389,7 +396,8 @@ open class WebViewActivity : BrowsingActivity() {
         val picker = params?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
         try {
           fileChooserLauncher.launch(picker)
-        } catch (e: ActivityNotFoundException) {
+        } catch (e: RuntimeException) {
+          // No picker (ActivityNotFoundException), or one Lynket may not start (SecurityException).
           answerFileChooser(null)
           Toast.makeText(this@WebViewActivity, R.string.web_view_no_file_picker, Toast.LENGTH_SHORT).show()
         }
@@ -422,8 +430,10 @@ open class WebViewActivity : BrowsingActivity() {
     val needsStorage = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
       ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
     if (needsStorage) {
-      pendingDownload = download
-      storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+      // A prompt that is open already answers for this download too.
+      val asking = pendingDownloads.isNotEmpty()
+      pendingDownloads += download
+      if (!asking) storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
       return
     }
     enqueue(download)
@@ -538,6 +548,12 @@ open class WebViewActivity : BrowsingActivity() {
     val state = webView?.let { view -> Bundle().also { view.saveState(it) } } ?: stateAfterRendererGone
     state?.let { outState.putBundle(KEY_WEB_VIEW_STATE, it) }
     outState.putBoolean(KEY_NOTICE_DISMISSED, noticeDismissed)
+    if (pendingDownloads.isNotEmpty()) {
+      outState.putStringArrayList(
+        KEY_PENDING_DOWNLOADS,
+        ArrayList(pendingDownloads.flatMap { listOf(it.url, it.userAgent.orEmpty(), it.contentDisposition.orEmpty(), it.mimeType.orEmpty()) }),
+      )
+    }
   }
 
   override fun onDestroy() {
@@ -555,6 +571,7 @@ open class WebViewActivity : BrowsingActivity() {
   private companion object {
     const val KEY_WEB_VIEW_STATE = "web_view_state"
     const val KEY_NOTICE_DISMISSED = "web_view_notice_dismissed"
+    const val KEY_PENDING_DOWNLOADS = "web_view_pending_downloads"
     const val EXTRA_RENDERER_RECOVERIES = "arun.com.chromer.extra.RENDERER_RECOVERIES"
     const val MAX_RENDERER_RECOVERIES = 2
   }
