@@ -14,6 +14,7 @@ package arun.com.chromer.browsing.webview
 import android.Manifest
 import android.app.Application
 import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -35,6 +36,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowContextImpl
 import org.robolectric.shadows.ShadowToast
 
 /**
@@ -83,6 +86,16 @@ class WebViewDownloadTest {
     return (0L..20L).mapNotNull { downloads.getRequest(it) }
   }
 
+  /** The latest message, once the download off the main thread has answered. */
+  private fun awaitToast(): String? {
+    for (i in 0 until 200) {
+      shadowOf(Looper.getMainLooper()).idle()
+      ShadowToast.getTextOfLatestToast()?.let { return it }
+      Thread.sleep(10)
+    }
+    return null
+  }
+
   @Test
   fun aFileGoesToDownloadsWithAMessage() {
     val activity = open()
@@ -95,7 +108,32 @@ class WebViewDownloadTest {
     assertThat(request.destination.toString()).endsWith("a.pdf")
     assertThat(request.destination.toString()).contains("Download")
     assertThat(request.requestHeaders.map { it.first to it.second }).contains("User-Agent" to "TestAgent")
-    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(application.getString(R.string.web_view_download_started, "a.pdf"))
+    assertThat(awaitToast()).isEqualTo(application.getString(R.string.web_view_download_started, "a.pdf"))
+  }
+
+  @Test
+  fun aPageThatClosesAtOnceStillDownloads() {
+    val controller = Robolectric.buildActivity(
+      WebViewActivity::class.java,
+      Intent(application, WebViewActivity::class.java).setData(Uri.parse("https://example.com/files")),
+    ).setup()
+
+    controller.get().download("https://example.org/e.pdf", "attachment; filename=\"e.pdf\"", "application/pdf")
+    controller.pause().stop().destroy()
+
+    assertThat(requests()).hasSize(1)
+  }
+
+  @Test
+  fun aDownloadTheSystemRefusesSaysItFailed() {
+    val activity = open()
+    val manager = downloads
+    Shadow.extract<ShadowContextImpl>(application.baseContext).setSystemService(Context.DOWNLOAD_SERVICE, null)
+
+    activity.download("https://example.org/f.pdf", "attachment; filename=\"f.pdf\"", "application/pdf")
+
+    assertThat(awaitToast()).isEqualTo(application.getString(R.string.web_view_download_failed))
+    assertThat(manager.requestCount).isEqualTo(0)
   }
 
   @Test
@@ -136,6 +174,7 @@ class WebViewDownloadTest {
     activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
 
     assertThat(requests()).hasSize(1)
+    assertThat(awaitToast()).isEqualTo(application.getString(R.string.web_view_download_started, "c.zip"))
   }
 
   @Test

@@ -16,6 +16,18 @@ import android.net.Uri
 import android.os.Environment
 import android.webkit.URLUtil
 
+/** A file a page offered, as the page described it. */
+internal class PageDownload(
+  val url: String,
+  val userAgent: String?,
+  val contentDisposition: String?,
+  val mimeType: String?,
+  val cookies: String?,
+)
+
+/** Whether the system can fetch [url]: `blob:` and `data:` addresses live only inside the page. */
+internal fun downloadable(url: String): Boolean = url.substringBefore(':', "").lowercase().let { it == "http" || it == "https" }
+
 /** The name a download is saved under, from its address, its disposition header and its type. */
 internal fun fileName(url: String, contentDisposition: String?, mimeType: String?): String =
   URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -32,8 +44,7 @@ internal fun downloadRequest(
   mimeType: String?,
   cookies: String?,
 ): DownloadManager.Request? {
-  val scheme = url.substringBefore(':', "").lowercase()
-  if (scheme != "http" && scheme != "https") return null
+  if (!downloadable(url)) return null
   val name = fileName(url, contentDisposition, mimeType)
   return DownloadManager.Request(Uri.parse(url)).apply {
     mimeType?.takeIf { it.isNotBlank() }?.let(::setMimeType)

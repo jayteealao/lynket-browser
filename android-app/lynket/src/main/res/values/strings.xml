@@ -272,6 +272,7 @@
   <string name="web_view_no_app_for_link">No app can open this link</string>
   <string name="web_view_download_started">Downloading %1$s</string>
   <string name="web_view_download_not_supported">This download is not supported</string>
+  <string name="web_view_download_failed">The download could not start</string>
   <string name="web_view_download_needs_storage">Downloads need storage access</string>
   <string name="web_view_no_file_picker">No app can pick a file</string>
   <string name="shortcut_name">Shortcut name</string>
