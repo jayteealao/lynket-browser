@@ -92,6 +92,7 @@ class WebsiteDiskStore @Inject constructor(
     override suspend fun clearCache() {
         withContext(Dispatchers.IO) {
             webSiteDiskCache?.clear()
+            colorCache.clear()
         }
     }
 

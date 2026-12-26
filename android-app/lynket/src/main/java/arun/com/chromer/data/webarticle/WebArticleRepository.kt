@@ -35,4 +35,7 @@ interface WebArticleRepository {
      * stored only for a normal link while incognito is off; an [incognito] read stores nothing.
      */
     fun getWebArticle(url: String, incognito: Boolean): Flow<WebArticle>
+
+    /** Deletes every stored article. */
+    suspend fun clearCache()
 }

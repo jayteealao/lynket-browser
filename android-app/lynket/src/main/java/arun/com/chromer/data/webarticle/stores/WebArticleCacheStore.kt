@@ -74,6 +74,11 @@ class WebArticleCacheStore @Inject constructor(
         }
     }
 
+    override suspend fun clearCache() = withContext(Dispatchers.IO) {
+        webSiteDiskCache?.clear()
+        Unit
+    }
+
     companion object {
         private const val TAG = "WebArticleCacheStore"
         // Cache size, currently set at 30 MB.

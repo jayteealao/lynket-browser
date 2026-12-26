@@ -31,4 +31,7 @@ import arun.com.chromer.data.webarticle.model.WebArticle
 interface WebArticleStore {
     suspend fun getWebArticle(url: String): WebArticle?
     suspend fun saveWebArticle(webSite: WebArticle): WebArticle
+
+    /** Deletes every stored article; a store that keeps none does nothing. */
+    suspend fun clearCache() {}
 }

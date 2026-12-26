@@ -19,6 +19,7 @@ import arun.com.chromer.data.database.entity.toEntity
 import arun.com.chromer.data.database.entity.toWebsite
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.di.hilt.IoDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -42,7 +43,8 @@ import javax.inject.Singleton
 @Singleton
 class ModernHistoryRepository @Inject constructor(
     private val historyDatabase: HistoryDatabase,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val storedPages: StoredPages = StoredPages {},
 ) {
 
     /** The most recent history rows (8), updated as history changes; empty when history cannot be read. */
@@ -117,21 +119,26 @@ class ModernHistoryRepository @Inject constructor(
 
     /**
      * Deletes every history row, and the copies of history kept on the device (the moved history
-     * file of release 2.1.3 and any database moved aside as broken), so nothing of it stays.
+     * file of release 2.1.3 and any database moved aside as broken), so nothing of it stays. The
+     * stored page details and articles are deleted too, also when the rows could not be.
      *
      * @return the number of rows deleted.
      */
     suspend fun deleteAll(): Int = withContext(ioDispatcher) {
-        try {
+        val count = try {
             val count = historyDatabase.dao().getCount()
             historyDatabase.dao().deleteAll()
             historyDatabase.deleteKeptCopies()
             Timber.d("Deleted all history: $count items")
             count
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e, "Error deleting all history")
             0
         }
+        storedPages.clear()
+        count
     }
 
     /**

@@ -60,4 +60,6 @@ class DefaultWebArticleRepository @Inject constructor(
         val stores = !incognito && !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
         emit(if (stores) articleCacheStore.saveWebArticle(networkArticle) else networkArticle)
     }.flowOn(Dispatchers.IO)
+
+    override suspend fun clearCache() = articleCacheStore.clearCache()
 }
