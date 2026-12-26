@@ -27,6 +27,8 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -142,5 +144,41 @@ class BrowsingViewModelTest {
       cancelAndIgnoreRemainingEvents()
     }
     verify(exactly = 0) { repo.getWebsiteIconWithPlaceholderAndColor(any(), any()) }
+  }
+
+  @Test
+  fun lateDetailsOfAnEarlierPageNeverReachTheNewerPage() = runTest {
+    val a = "https://example.com/a"
+    val b = "https://example.com/b"
+    val slowA = CompletableDeferred<Website>()
+    val fastB = CompletableDeferred<Website>()
+    var finishedA = false
+    var finishedB = false
+    val repo = mockk<WebsiteRepository> {
+      every { getWebsite(a, privacy = any()) } returns flow { emit(slowA.await()); finishedA = true }
+      every { getWebsite(b, privacy = any()) } returns flow { emit(fastB.await()); finishedB = true }
+      every { getWebsiteIconWithPlaceholderAndColor(any(), any()) } returns android.util.Pair(null, Constants.NO_COLOR)
+    }
+    val vm = vm(repo)
+
+    vm.website.test {
+      vm.loadWebSiteDetails(a, Privacy.Normal)
+      vm.loadWebSiteDetails(b, Privacy.Normal)
+      fastB.complete(Website(b).apply { title = "B" })
+      assertThat((awaitItem() as Result.Success).data!!.url).isEqualTo(b)
+      slowA.complete(Website(a).apply { title = "A" })
+      // Both lookups run to their end, so both visits are recorded.
+      for (i in 0 until 200) {
+        if (finishedA && finishedB) break
+        Thread.sleep(10)
+      }
+      assertThat(finishedA).isTrue()
+      assertThat(finishedB).isTrue()
+      expectNoEvents()
+      cancelAndIgnoreRemainingEvents()
+    }
+    assertThat(vm.activityDescription.replayCache.last().label).isEqualTo("B")
+    verify(exactly = 1) { repo.getWebsite(a, privacy = any()) }
+    verify(exactly = 1) { repo.getWebsite(b, privacy = any()) }
   }
 }
