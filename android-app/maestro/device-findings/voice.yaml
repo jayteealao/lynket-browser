@@ -14,7 +14,10 @@ appId: arun.com.chromer.debug
     when:
       visible: "Just once"
     commands:
-      - tapOn: "Lynket.*"
+      # With one recogniser suggested, the dialog names it in its title and has no row to pick.
+      - tapOn:
+          text: "Lynket.*"
+          optional: true
       - tapOn: "Just once"
 - extendedWaitUntil:
     visible: ".*example\\.org.*"
