@@ -22,7 +22,9 @@ package arun.com.chromer
 
 import android.app.Application
 import android.os.Build
+import android.os.Looper
 import androidx.core.app.NotificationManagerCompat
+import arun.com.chromer.browsing.webview.IncognitoWebProfile
 import arun.com.chromer.bubbles.system.BubbleReconciler
 import arun.com.chromer.bubbles.system.BubbleStackWatcher
 import arun.com.chromer.data.apps.store.AppDiskStore
@@ -62,6 +64,10 @@ open class Lynket : Application(), SingletonImageLoader.Factory {
   @Inject
   lateinit var bubbleStackWatcher: Lazy<BubbleStackWatcher>
 
+  // Lazy and at idle: the start loads no WebView unless an incognito profile was left behind.
+  @Inject
+  lateinit var incognitoWebProfile: Lazy<IncognitoWebProfile>
+
   override fun onCreate() {
     DebugHooks.from(this).installStrictModeIfRequested(this)
     super.onCreate()
@@ -82,6 +88,11 @@ open class Lynket : Application(), SingletonImageLoader.Factory {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       bubbleReconciler.get().attach(this)
       bubbleStackWatcher.get().attach(this)
+    }
+    // Incognito web data that a killed session left goes before anything else uses the WebView.
+    Looper.myQueue().addIdleHandler {
+      incognitoWebProfile.get().cleanUpAtStart()
+      false
     }
   }
 
