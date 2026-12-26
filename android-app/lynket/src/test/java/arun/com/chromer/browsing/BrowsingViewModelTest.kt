@@ -177,6 +177,11 @@ class BrowsingViewModelTest {
       expectNoEvents()
       cancelAndIgnoreRemainingEvents()
     }
+    for (i in 0 until 200) {
+      if (vm.activityDescription.replayCache.isNotEmpty()) break
+      Thread.sleep(10)
+    }
+    Thread.sleep(50)
     assertThat(vm.activityDescription.replayCache.last().label).isEqualTo("B")
     verify(exactly = 1) { repo.getWebsite(a, privacy = any()) }
     verify(exactly = 1) { repo.getWebsite(b, privacy = any()) }

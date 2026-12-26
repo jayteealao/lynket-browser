@@ -84,6 +84,10 @@ constructor(
 
   private val currentToolbarColor: Int get() = toolbarColor.replayCache.last()
 
+  /** The page on screen now: the details of any earlier page are dropped when they arrive. */
+  @Volatile
+  private var latest: PageRequest? = null
+
   init {
     toolbarColor.tryEmit(ContextCompat.getColor(application, R.color.colorPrimary))
 
@@ -95,14 +99,17 @@ constructor(
           websiteFlow(request)
             .map { Result.Success(it) as Result<Website> }
             .catch { e -> emit(Result.Failure(e)) }
-            .map { it to request.privacy }
+            .map { it to request }
             .flowOn(Dispatchers.IO)
         }
         .catch { e -> Timber.e(e) }
-        .collect { (result, privacy) ->
+        .collect { (result, request) ->
+          // Every lookup runs to its end, so each page's visit is recorded; only the page on
+          // screen gets its details.
+          if (request != latest) return@collect
           website.tryEmit(result)
           if (result is Result.Success) {
-            taskDescriptionQueue.tryEmit(PageRead(result.data!!, privacy))
+            taskDescriptionQueue.tryEmit(PageRead(result.data!!, request.privacy))
           }
         }
     }
@@ -154,6 +161,8 @@ constructor(
 
   /** Reads the details of [url]; an incognito page leaves no history row and no cache entry. */
   fun loadWebSiteDetails(url: String, privacy: Privacy) {
-    websiteQueue.tryEmit(PageRequest(url, privacy))
+    val request = PageRequest(url, privacy)
+    latest = request
+    websiteQueue.tryEmit(request)
   }
 }
