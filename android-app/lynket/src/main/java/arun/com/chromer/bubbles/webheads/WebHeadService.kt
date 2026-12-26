@@ -78,7 +78,6 @@ import arun.com.chromer.shared.Constants.ACTION_STOP_WEBHEAD_SERVICE
 import arun.com.chromer.shared.Constants.EXTRA_KEY_FROM_AMP
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import arun.com.chromer.shared.Constants.EXTRA_KEY_MINIMIZE
-import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
 import arun.com.chromer.util.Utils
@@ -121,6 +120,9 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   @Inject
   lateinit var bubbleRegistry: BubbleRegistry
+
+  @Inject
+  lateinit var webHeadRows: WebHeadRows
 
   private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -281,6 +283,8 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   private fun removeOverlay() {
     controller?.removeAll()
     bubbleRegistry.list(BrowsingMode.WebHeads).forEach { bubbleRegistry.remove(it.key) }
+    // No head is left: an open web head list closes.
+    webHeadRows.publish(emptyList())
     headWindows.values.forEach { it.remove() }
     headWindows.clear()
     trashWindow?.remove()
@@ -379,6 +383,17 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     }
     preLoadForArticle(url)
     doExtraction(head, isIncognito)
+    publishRows()
+  }
+
+  /** Publishes the open heads, newest first, for the web head list. */
+  private fun publishRows() {
+    val controller = controller ?: return
+    webHeadRows.publish(
+      bubbleRegistry.list(BrowsingMode.WebHeads).asReversed().mapNotNull { entry ->
+        controller[entry.url]?.let { WebHeadRow(it.website, it.incognito, it.fromAmp) }
+      }
+    )
   }
 
   // region Windows
@@ -468,6 +483,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     } else if (!Preferences.get(this).articleMode()) {
       preLoadUrl("")
     }
+    publishRows()
     eventBus.tryEmit(Event.WebHeadEvent.Closed(head.website.url))
   }
 
@@ -534,6 +550,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     controller?.get(webHeadUrl)?.let { head ->
       head.website = website
       warmUp(head)
+      publishRows()
       eventBus.tryEmit(Event.WebHeadEvent.WebsiteUpdated(website))
     }
   }
@@ -587,10 +604,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     preLoadUrl(urlToLoad)
   }
 
+  /** Opens the web head list, which reads the open heads that [publishRows] keeps current. */
   private fun openContextActivity() {
-    val openOrder = bubbleRegistry.list(BrowsingMode.WebHeads).asReversed()
-    val websites = ArrayList(openOrder.mapNotNull { controller?.get(it.url)?.website })
-    ContextActivityHelper.open(this, websites)
+    publishRows()
+    ContextActivityHelper.open(this)
   }
 
   override fun onCustomTabsConnected() {
@@ -624,11 +641,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   }
 
   private object ContextActivityHelper {
-    fun open(context: Context, websites: ArrayList<Website>) {
+    fun open(context: Context) {
       val intent = Intent(context, WebHeadContextActivity::class.java)
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
-      intent.putParcelableArrayListExtra(EXTRA_KEY_WEBSITE, websites)
       context.startActivity(intent)
     }
   }

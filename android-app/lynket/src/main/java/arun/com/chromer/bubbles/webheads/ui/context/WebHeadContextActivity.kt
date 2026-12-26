@@ -31,12 +31,12 @@ import android.widget.Toast.LENGTH_SHORT
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableStateListOf
-import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import arun.com.chromer.R
+import arun.com.chromer.bubbles.webheads.WebHeadRow
+import arun.com.chromer.bubbles.webheads.WebHeadRows
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
-import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.Constants.TEXT_SHARE_INTENT
 import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.tabs.TabsManager
@@ -56,45 +56,39 @@ class WebHeadContextActivity : BaseActivity(), WebHeadContextActions {
   @Inject
   lateinit var eventBus: EventBus
 
-  /** The sites on the sheet, kept in sync with the heads through the web head service's events. */
+  @Inject
+  lateinit var webHeadRows: WebHeadRows
+
+  /** The sites on the sheet: the open heads as the web head service publishes them. */
   internal val websites = mutableStateListOf<Website>()
+
+  /** The open heads, for how each site opens (its mode and whether it is an AMP page). */
+  private var rows: List<WebHeadRow> = emptyList()
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
-    val extra = IntentCompat.getParcelableArrayListExtra(intent, EXTRA_KEY_WEBSITE, Website::class.java)
-    if (extra == null) {
-      finish()
-      return
-    }
-    websites.addAll(extra)
     setContent {
       ChromerThemeFromSettings {
         WebHeadContextSheet(websites = websites, actions = this)
       }
     }
-    collectEvents()
+    collectRows()
   }
 
   /**
-   * Follows head removals and site updates from the web head service until the sheet is destroyed,
-   * also while it is behind another screen. lifecycleScope starts on Dispatchers.Main.immediate, so
-   * the collector subscribes before onCreate returns.
+   * Shows the open heads until the sheet is destroyed, also while it is behind another screen, and
+   * closes the sheet when none is left. The list comes from the service, not from the launch
+   * intent, so a sheet built again shows only the heads that are open. lifecycleScope starts on
+   * Dispatchers.Main.immediate, so the current heads are on the sheet before onCreate returns.
    */
-  private fun collectEvents() {
+  private fun collectRows() {
     lifecycleScope.launch {
-      eventBus.observe<Event.WebHeadEvent>().collect { event ->
-        when (event) {
-          is Event.WebHeadEvent.Closed -> {
-            websites.removeAll { it.url == event.url }
-            if (websites.isEmpty()) finish()
-          }
-          is Event.WebHeadEvent.WebsiteUpdated -> {
-            val index = websites.indexOfFirst { it.url == event.website.url }
-            if (index != -1) websites[index] = event.website
-          }
-          else -> Unit
-        }
+      webHeadRows.rows.collect { open ->
+        rows = open
+        websites.clear()
+        websites.addAll(open.map { it.website })
+        if (open.isEmpty()) finish()
       }
     }
   }

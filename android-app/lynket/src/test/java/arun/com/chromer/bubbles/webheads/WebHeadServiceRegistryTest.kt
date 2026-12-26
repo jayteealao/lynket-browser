@@ -14,7 +14,6 @@ package arun.com.chromer.bubbles.webheads
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
-import androidx.core.content.IntentCompat
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.bubbles.BubbleKey
 import arun.com.chromer.bubbles.BubbleRegistry
@@ -22,7 +21,6 @@ import arun.com.chromer.bubbles.webheads.ui.context.WebHeadContextActivity
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
-import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import com.google.common.truth.Truth.assertThat
@@ -49,6 +47,9 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
 
   @Inject
   lateinit var eventBus: EventBus
+
+  @Inject
+  lateinit var rows: WebHeadRows
 
   private val collectorScope = CoroutineScope(Dispatchers.Unconfined)
 
@@ -82,14 +83,17 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
     assertThat(registry.isClosedOnPurpose(webHeadKey(url))).isTrue()
   }
 
-  /** The sites that the list sheet gets when the person long presses the heads. */
+  /** The sites that the list sheet shows when the person long presses the heads: the published open heads. */
   private fun sheetSites(service: WebHeadService): List<Website> {
     service.onHeadsLongPress()
     idle()
     val sheet = generateSequence { shadowOf(application).nextStartedActivity }
-      .last { it.component?.className == WebHeadContextActivity::class.java.name }
-    return IntentCompat.getParcelableArrayListExtra(sheet, EXTRA_KEY_WEBSITE, Website::class.java)!!
+      .lastOrNull { it.component?.className == WebHeadContextActivity::class.java.name }
+    assertThat(sheet).isNotNull()
+    return rows.rows.value.map { it.website }
   }
+
+  private fun rowUrls() = rows.rows.value.map { it.website.url }
 
   private fun sheetUrls(service: WebHeadService) = sheetSites(service).map { it.url }
 
@@ -307,6 +311,22 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
     serviceWith(A, B, C).destroy()
 
     assertThat(listedUrls()).isEmpty()
+  }
+
+  @Test
+  fun a_stopped_service_leaves_no_row_for_the_list() {
+    serviceWith(A, B, C).destroy()
+
+    assertThat(rowUrls()).isEmpty()
+  }
+
+  @Test
+  fun a_closed_head_leaves_the_rows_of_the_list() {
+    serviceWith(A, B, C)
+
+    closeFromTheList(B)
+
+    assertThat(rowUrls()).containsExactly(C, A).inOrder()
   }
 
   @Test

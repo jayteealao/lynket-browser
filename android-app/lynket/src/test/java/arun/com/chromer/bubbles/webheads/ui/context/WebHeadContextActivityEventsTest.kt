@@ -14,6 +14,8 @@ package arun.com.chromer.bubbles.webheads.ui.context
 import android.content.Intent
 import android.os.Looper
 import arun.com.chromer.LynketRobolectricSuite
+import arun.com.chromer.bubbles.webheads.WebHeadRow
+import arun.com.chromer.bubbles.webheads.WebHeadRows
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.util.events.Event
@@ -29,11 +31,12 @@ import org.junit.After
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import javax.inject.Inject
 
 /**
- * The web head list sends a close request for each site it closes, and follows the head removals
- * and site updates the web head service sends. The activity is only created, not shown: an open
+ * The web head list sends a close request for each site it closes, and shows the open heads that
+ * the web head service publishes, also after it is built again. The activity is only created, not shown: an open
  * ModalBottomSheet never goes idle in Robolectric (see DialogActivitiesRecreateTest), and the
  * events do not need the sheet on screen.
  */
@@ -43,6 +46,9 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
   @Inject
   lateinit var eventBus: EventBus
 
+  @Inject
+  lateinit var rows: WebHeadRows
+
   private val collectorScope = CoroutineScope(Dispatchers.Unconfined)
 
   private val siteA = Website("https://a.example")
@@ -51,11 +57,17 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
   @After
   fun cancelCollectors() = collectorScope.cancel()
 
-  private fun createSheet(): WebHeadContextActivity {
+  private fun row(site: Website, incognito: Boolean = false) = WebHeadRow(site, incognito, fromAmp = false)
+
+  /** The open heads as the service publishes them, and the list as it was launched (with the sites in its intent, as before). */
+  private fun sheetController(vararg open: Website): ActivityController<WebHeadContextActivity> {
+    rows.publish(open.map { row(it) })
     val intent = Intent(application, WebHeadContextActivity::class.java)
-      .putParcelableArrayListExtra(EXTRA_KEY_WEBSITE, arrayListOf(siteA, siteB))
-    return Robolectric.buildActivity(WebHeadContextActivity::class.java, intent).create().get()
+      .putParcelableArrayListExtra(EXTRA_KEY_WEBSITE, arrayListOf(*open))
+    return Robolectric.buildActivity(WebHeadContextActivity::class.java, intent).create()
   }
+
+  private fun createSheet(): WebHeadContextActivity = sheetController(siteA, siteB).get()
 
   private fun closeRequests(): List<Event.WebHeadEvent.CloseRequested> {
     val events = mutableListOf<Event.WebHeadEvent.CloseRequested>()
@@ -97,8 +109,8 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
   fun aClosedEventRemovesTheRow() {
     val sheet = createSheet()
 
-    // Sent with no main-looper turn after create: the collector is already subscribed.
-    eventBus.tryEmit(Event.WebHeadEvent.Closed(siteA.url))
+    // Published with no main-looper turn after create: the collector is already subscribed.
+    rows.publish(listOf(row(siteB)))
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(sheet.websites.map { it.url }).containsExactly(siteB.url)
@@ -109,8 +121,8 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
   fun theLastClosedEventFinishesTheSheet() {
     val sheet = createSheet()
 
-    eventBus.tryEmit(Event.WebHeadEvent.Closed(siteA.url))
-    eventBus.tryEmit(Event.WebHeadEvent.Closed(siteB.url))
+    rows.publish(listOf(row(siteB)))
+    rows.publish(emptyList())
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(sheet.websites).isEmpty()
@@ -122,12 +134,35 @@ class WebHeadContextActivityEventsTest : LynketRobolectricSuite() {
     val sheet = createSheet()
     val loaded = Website(siteB.url).apply { title = "Site B" }
 
-    eventBus.tryEmit(Event.WebHeadEvent.WebsiteUpdated(loaded))
-    eventBus.tryEmit(Event.WebHeadEvent.WebsiteUpdated(Website("https://unknown.example").apply { title = "X" }))
+    rows.publish(listOf(row(siteA), row(loaded)))
     shadowOf(Looper.getMainLooper()).idle()
 
     assertThat(sheet.websites.map { it.url }).containsExactly(siteA.url, siteB.url).inOrder()
     assertThat(sheet.websites[1].title).isEqualTo("Site B")
     assertThat(sheet.websites[0].title).isNull()
+  }
+
+  @Test
+  fun aListBuiltAgainShowsOnlyTheHeadsThatAreStillOpen() {
+    val siteC = Website("https://c.example")
+    val controller = sheetController(siteA, siteB, siteC)
+
+    rows.publish(listOf(row(siteA), row(siteC)))
+    shadowOf(Looper.getMainLooper()).idle()
+    controller.recreate()
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(controller.get().websites.map { it.url }).containsExactly(siteA.url, siteC.url).inOrder()
+  }
+
+  @Test
+  fun theListClosesWhenTheServiceStopsWithHeadsOpen() {
+    val sheet = createSheet()
+
+    // A stop removes every head with no close event: the service publishes an empty list.
+    rows.publish(emptyList())
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(sheet.isFinishing).isTrue()
   }
 }
