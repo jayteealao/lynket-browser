@@ -75,7 +75,10 @@ class IncognitoWebProfile @Inject constructor(
 
   /** Whether incognito pages get their own profile on this phone. */
   val supported: Boolean by lazy {
-    val multi = api.profilesSupported() && !hooks.webProfilesOff(context)
+    // A WebView package that is missing or being updated answers with an exception: no profiles.
+    val multi = runCatching { api.profilesSupported() && !hooks.webProfilesOff(context) }
+      .onFailure { Timber.e(it, "Web profiles unknown") }
+      .getOrDefault(false)
     // A debug log line with no address; the device checks read it.
     Timber.d("Web profiles: multi=%b delete=%b", multi, multi && api.deleteBrowsingDataSupported())
     multi
@@ -112,12 +115,19 @@ class IncognitoWebProfile @Inject constructor(
       clearFirst = try {
         api.deleteProfile(PROFILE_NAME)
         false
-      } catch (e: IllegalStateException) {
+      } catch (e: Exception) {
         Timber.w(e, "Incognito profile could not be deleted; clearing it")
         true
       }
     }
-    api.useProfile(view, PROFILE_NAME)
+    try {
+      api.useProfile(view, PROFILE_NAME)
+    } catch (e: Exception) {
+      // The page would load into the normal profile: it loads nothing instead.
+      Timber.e(e, "Incognito profile could not be used")
+      openViews -= view
+      return
+    }
     val ready = ready@{
       // A page closed while its marker was written loads nothing into its destroyed view.
       if (view !in openViews) return@ready
@@ -146,7 +156,7 @@ class IncognitoWebProfile @Inject constructor(
     if (!supported) return
     val clear = Runnable {
       pendingClear = null
-      api.clearProfile(PROFILE_NAME) {}
+      runCatching { api.clearProfile(PROFILE_NAME) {} }.onFailure { Timber.e(it, "Incognito profile could not be cleared") }
     }
     pendingClear = clear
     main.post(clear)
@@ -177,8 +187,8 @@ class IncognitoWebProfile @Inject constructor(
         try {
           if (supported) api.deleteProfile(PROFILE_NAME)
           scope.launch { markerLock.withLock { deleteMarkerLocked() } }
-        } catch (e: IllegalStateException) {
-          // Loaded after all: the marker stays for the next start.
+        } catch (e: Exception) {
+          // Loaded after all, or the WebView is missing or updating: the marker stays for the next start.
           Timber.w(e, "Incognito profile could not be deleted at start")
         }
       }

@@ -248,4 +248,31 @@ class IncognitoWebProfileTest {
     assertThat(api.calls).isEmpty()
     assertThat(profile.markerFile().exists()).isTrue()
   }
+
+  @Test
+  fun aWebViewPackageThatFailsMeansNoProfilesAndKeepsTheMarker() {
+    val profile = profile()
+    profile.markerFile().apply { parentFile?.mkdirs(); writeText(IncognitoWebProfile.PROFILE) }
+    api.packageFails = true
+
+    assertThat(profile.supported).isFalse()
+    profile.cleanUpAtStart()
+    idle()
+
+    assertThat(profile.markerFile().exists()).isTrue()
+  }
+
+  @Test
+  fun aDeleteThatFailsForAnyReasonAtStartKeepsTheMarker() {
+    val profile = profile()
+    assertThat(profile.supported).isTrue()
+    profile.markerFile().apply { parentFile?.mkdirs(); writeText(IncognitoWebProfile.PROFILE) }
+    api.packageFails = true
+
+    profile.cleanUpAtStart()
+    idle()
+
+    assertThat(api.calls).containsExactly("delete $name")
+    assertThat(profile.markerFile().exists()).isTrue()
+  }
 }

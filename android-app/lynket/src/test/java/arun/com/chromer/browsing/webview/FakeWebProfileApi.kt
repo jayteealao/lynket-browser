@@ -25,19 +25,25 @@ class FakeWebProfileApi @Inject constructor() : WebProfileApi {
   var supported = false
   var deleteBrowsingData = true
   var deleteThrows = false
+  /** A failure of the WebView package itself, missing or being updated. */
+  var packageFails = false
   /** Whether a profile of each name exists, for [deleteProfile]'s answer. */
   val existing = mutableSetOf<String>()
   val calls = mutableListOf<String>()
   /** For each [useProfile], whether the view had loaded an address before it. */
   val loadedBeforeProfile = mutableListOf<Boolean>()
 
-  override fun profilesSupported(): Boolean = supported
+  override fun profilesSupported(): Boolean {
+    if (packageFails) throw RuntimeException("WebView package is updating")
+    return supported
+  }
 
   override fun deleteBrowsingDataSupported(): Boolean = deleteBrowsingData
 
   override fun deleteProfile(name: String): Boolean {
     calls += "delete $name"
     if (deleteThrows) throw IllegalStateException("profile $name is loaded")
+    if (packageFails) throw RuntimeException("WebView package is updating")
     return existing.remove(name)
   }
 
@@ -56,6 +62,7 @@ class FakeWebProfileApi @Inject constructor() : WebProfileApi {
     supported = false
     deleteBrowsingData = true
     deleteThrows = false
+    packageFails = false
     existing.clear()
     calls.clear()
     loadedBeforeProfile.clear()
