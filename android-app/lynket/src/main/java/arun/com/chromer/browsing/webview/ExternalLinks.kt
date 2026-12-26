@@ -14,7 +14,6 @@ package arun.com.chromer.browsing.webview
 import android.content.Intent
 import android.net.Uri
 import arun.com.chromer.tabs.dropIncognitoMark
-import java.net.URISyntaxException
 
 /** What a link a page follows leads to. */
 internal sealed interface PageLink {
@@ -56,12 +55,21 @@ internal fun pageLink(url: String, ownPackage: String): PageLink {
   val scheme = url.substringBefore(':', "").lowercase()
   if (scheme in WEB_VIEW_SCHEMES) return PageLink.Web
   if (scheme.isEmpty() || scheme in LOCAL_SCHEMES) return PageLink.Refused
+  // A page writes the link, so anything in it may be broken: a link that does not parse, or whose
+  // extras cannot be read, is refused.
+  return try {
+    appLink(url, scheme, ownPackage)
+  } catch (e: Exception) {
+    PageLink.Refused
+  }
+}
+
+/** Whether the WebView loads [url] itself; no other link is parsed unless the person tapped it. */
+internal fun loadedByWebView(url: String): Boolean = url.substringBefore(':', "").lowercase() in WEB_VIEW_SCHEMES
+
+private fun appLink(url: String, scheme: String, ownPackage: String): PageLink {
   val intent = if (scheme == "intent") {
-    try {
-      Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
-    } catch (e: URISyntaxException) {
-      return PageLink.Refused
-    }
+    Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
   } else {
     Intent(Intent.ACTION_VIEW, Uri.parse(url))
   }
@@ -71,18 +79,21 @@ internal fun pageLink(url: String, ownPackage: String): PageLink {
   }
   val dataScheme = intent.data?.scheme?.lowercase()
   if (dataScheme in LOCAL_SCHEMES) return PageLink.Refused
-  if (dataScheme == "http" || dataScheme == "https") {
-    if (intent.`package` == null && intent.component == null) return PageLink.LoadHere(intent.dataString!!)
-  }
   val fallback = intent.getStringExtra(FALLBACK_URL)?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
   intent.apply {
     component = null
     selector = null
-    removeFlags(GRANT_FLAGS)
+    // Intent.removeFlags needs Android 8; the app runs from Android 7.
+    flags = flags and GRANT_FLAGS.inv()
     addCategory(Intent.CATEGORY_BROWSABLE)
     dropIncognitoMark()
     extras?.keySet()?.filter { it.startsWith(ownPackage) || it.startsWith(LYNKET_NAMESPACE) }?.forEach(::removeExtra)
     categories?.filter { it.startsWith(LYNKET_NAMESPACE) }?.forEach(::removeCategory)
+  }
+  // A web address that names no app would reach a browser, Lynket included, without the page's
+  // privacy: it loads in the same page.
+  if ((dataScheme == "http" || dataScheme == "https") && intent.`package` == null) {
+    return PageLink.LoadHere(intent.dataString!!)
   }
   return PageLink.OtherApp(intent, fallback)
 }

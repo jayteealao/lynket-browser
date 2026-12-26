@@ -195,4 +195,40 @@ class WebViewExternalLinkTest {
     assertThat(activity.follow("https://example.org/next")).isFalse()
     assertThat(activity.started()).isNull()
   }
+
+  @Test
+  @Config(sdk = [24])
+  fun onAndroidSevenAMailLinkOpensItsApp() {
+    val activity = open()
+
+    assertThat(activity.follow("mailto:a@example.org")).isTrue()
+
+    assertThat(activity.started()?.dataString).isEqualTo("mailto:a@example.org")
+  }
+
+  @Test
+  fun brokenAppLinksAreRefusedWithoutACrash() {
+    val broken = listOf("i", "l", "f", "d", "b", "B", "c", "s").map { type -> "intent:#Intent;$type.x=not%20a%20value;end" } +
+      listOf("intent:#Intent;S.x;end", "intent:#Intent;component=;end", "intent:#Intent;SEL;end;end", "intent://%#Intent;end")
+    broken.forEach { link ->
+      val activity = open()
+
+      assertWithMessage("$link in a frame").that(activity.follow(link, mainFrame = false)).isTrue()
+      assertWithMessage("$link without a tap").that(activity.follow(link, gesture = false)).isTrue()
+      assertWithMessage("$link tapped").that(activity.follow(link)).isTrue()
+      val started = activity.started()
+      // A link that parses after all is handed out only stripped.
+      if (started != null) assertWithMessage("$link component").that(started.component).isNull()
+    }
+  }
+
+  @Test
+  fun aWebAppLinkWithOnlyAComponentStaysInTheIncognitoPage() {
+    val activity = open(incognito = true)
+
+    assertThat(activity.follow("intent://example.org/c#Intent;scheme=https;component=com.example/.Browser;end")).isTrue()
+
+    assertThat(activity.started()).isNull()
+    assertThat(shadowOf(activity.ownWebView()).lastLoadedUrl).isEqualTo("https://example.org/c")
+  }
 }

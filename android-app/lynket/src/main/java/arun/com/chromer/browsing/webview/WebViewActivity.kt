@@ -26,9 +26,11 @@ import android.app.DownloadManager
 import android.content.pm.PackageManager
 import android.webkit.CookieManager
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import arun.com.chromer.di.hilt.ApplicationScope
 import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.http.SslError
@@ -99,6 +101,10 @@ open class WebViewActivity : BrowsingActivity() {
   @Inject
   lateinit var incognitoWebProfile: IncognitoWebProfile
 
+  @Inject
+  @ApplicationScope
+  lateinit var appScope: CoroutineScope
+
   private var webView: WebView? = null
   private var swipeRefresh: SwipeRefreshLayout? = null
   private val bars = WebViewBarsState()
@@ -142,13 +148,13 @@ open class WebViewActivity : BrowsingActivity() {
   }
 
   /** A download that waits for storage access (Android 7 to 9). */
-  private var pendingDownload: Pair<DownloadManager.Request, String>? = null
+  private var pendingDownload: PageDownload? = null
 
   private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    val (request, name) = pendingDownload ?: return@registerForActivityResult
+    val download = pendingDownload ?: return@registerForActivityResult
     pendingDownload = null
     if (granted) {
-      enqueue(request, name)
+      enqueue(download)
     } else {
       Toast.makeText(this, R.string.web_view_download_needs_storage, Toast.LENGTH_SHORT).show()
     }
@@ -284,12 +290,11 @@ open class WebViewActivity : BrowsingActivity() {
       override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
         request ?: return false
         val url = request.url.toString()
-        val link = pageLink(url, packageName)
-        if (link == PageLink.Web) {
+        if (loadedByWebView(url)) {
           if (request.isForMainFrame) mainFrameAddress = url
           return false
         }
-        if (request.isForMainFrame && request.hasGesture()) openPageLink(link)
+        if (request.isForMainFrame && request.hasGesture()) openPageLink(pageLink(url, packageName))
         return true
       }
 
@@ -349,29 +354,40 @@ open class WebViewActivity : BrowsingActivity() {
    * sends no cookie, as the system keeps a download's headers in its own list.
    */
   private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
-    val cookies = if (incognito) null else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-    val request = downloadRequest(url, userAgent, contentDisposition, mimeType, cookies)
-    if (request == null) {
+    if (!downloadable(url)) {
       Toast.makeText(this, R.string.web_view_download_not_supported, Toast.LENGTH_SHORT).show()
       return
     }
+    val cookies = if (incognito) null else runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+    val download = PageDownload(url, userAgent, contentDisposition, mimeType, cookies)
     val needsStorage = Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
       ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-    val name = fileName(url, contentDisposition, mimeType)
     if (needsStorage) {
-      pendingDownload = request to name
+      pendingDownload = download
       storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
       return
     }
-    enqueue(request, name)
+    enqueue(download)
   }
 
-  private fun enqueue(request: DownloadManager.Request, name: String) {
-    Toast.makeText(this, getString(R.string.web_view_download_started, name), Toast.LENGTH_SHORT).show()
-    val downloads = getSystemService(DownloadManager::class.java) ?: return
-    // The system's downloads write their list on disk.
-    lifecycleScope.launch(Dispatchers.IO) {
-      runCatching { downloads.enqueue(request) }.onFailure { Timber.e(it) }
+  /**
+   * Hands [download] to the system's downloads off the main thread (the request makes the folder
+   * and the system writes its list), on the app's scope, so a page that closes at once still
+   * downloads. The message says whether it started.
+   */
+  private fun enqueue(download: PageDownload) {
+    val app = applicationContext
+    appScope.launch {
+      val started = runCatching {
+        val request = with(download) { downloadRequest(url, userAgent, contentDisposition, mimeType, cookies) }!!
+        app.getSystemService(DownloadManager::class.java)!!.enqueue(request)
+      }.onFailure { Timber.e(it, "Download refused") }.isSuccess
+      val message = if (started) {
+        app.getString(R.string.web_view_download_started, with(download) { fileName(url, contentDisposition, mimeType) })
+      } else {
+        app.getString(R.string.web_view_download_failed)
+      }
+      withContext(Dispatchers.Main) { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
     }
   }
 
