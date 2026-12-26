@@ -187,4 +187,45 @@ class WebViewFileChooserTest {
     assertThat(many.hasExtra(Intent.EXTRA_MIME_TYPES)).isFalse()
     assertThat(many.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)).isTrue()
   }
+
+  /**
+   * A field with accept=".pdf" on an older WebView: its own picker has the type ".pdf", which a
+   * picker that names real types does not take, so the field opens the picker for any file that
+   * offers PDF files.
+   */
+  @Test
+  fun aFieldWhosePickerNoAppTakesOpensThePickerForAnyFile() {
+    android.webkit.MimeTypeMap.getSingleton().let { shadowOf(it).addExtensionMimeTypeMapping("pdf", "application/pdf") }
+    // A picker app that names a real type, as document pickers do, not "*/*".
+    val picker = android.content.ComponentName("com.example.files", "com.example.files.Picker")
+    shadowOf(application.packageManager).apply {
+      addActivityIfNotPresent(picker)
+      addIntentFilterForActivity(
+        picker,
+        android.content.IntentFilter(Intent.ACTION_GET_CONTENT).apply {
+          addCategory(Intent.CATEGORY_DEFAULT)
+          addCategory(Intent.CATEGORY_OPENABLE)
+          addDataType("application/pdf")
+        },
+      )
+    }
+    val pdfField = object : WebChromeClient.FileChooserParams() {
+      override fun getMode() = MODE_OPEN
+      override fun getAcceptTypes() = arrayOf(".pdf")
+      override fun isCaptureEnabled() = false
+      override fun getTitle(): CharSequence? = null
+      override fun getFilenameHint(): String? = null
+      override fun createIntent() = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(".pdf")
+    }
+    val activity = open()
+    assertThat(pdfField.createIntent().resolveActivity(application.packageManager)).isNull()
+
+    val view = activity.ownWebView()
+    assertThat(shadowOf(view).webChromeClient.onShowFileChooser(view, Answers(), pdfField)).isTrue()
+
+    val started = shadowOf(activity).nextStartedActivityForResult.intent
+    assertThat(started.type).isEqualTo("*/*")
+    assertThat(started.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)).asList().containsExactly("application/pdf")
+    assertThat(started.resolveActivity(application.packageManager)).isEqualTo(picker)
+  }
 }
