@@ -28,6 +28,7 @@ import android.util.Pair
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.common.qualifiers.Network
 import arun.com.chromer.data.history.HistoryRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
@@ -58,7 +59,8 @@ class DefaultWebsiteRepository
 internal constructor(
   @param:Disk private val cacheStore: WebsiteStore,
   @param:Network private val webNetworkStore: WebsiteStore,
-  private val historyRepository: HistoryRepository
+  private val historyRepository: HistoryRepository,
+  private val preferencesRepository: UserPreferencesRepository,
 ) : WebsiteRepository {
 
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -113,6 +115,7 @@ internal constructor(
     if (remote != null) {
       if (saves != Saves.NOTHING) {
         scope.launch {
+          if (fullIncognitoOn()) return@launch
           cacheStore.saveWebsite(remote)
           if (saves == Saves.ALL) historyRepository.insert(remote)
         }
@@ -129,6 +132,14 @@ internal constructor(
     Timber.e(throwable)
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.flowOn(Dispatchers.IO)
+
+  /**
+   * True while incognito is on, by the tile or by the History screen: then no read stores anything,
+   * also one from a normal page that was open before incognito was turned on. Read in the coroutine
+   * of each write, so a read that started just before the switch stores nothing after it.
+   */
+  private suspend fun fullIncognitoOn(): Boolean =
+    preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
 
   /**
    * A parsed page always has a canonical address, so a page without a title has details too. A file
@@ -150,6 +161,7 @@ internal constructor(
   }
 
   override suspend fun saveWebColor(url: String): WebColor {
+    if (fullIncognitoOn()) return WebColor("", NO_COLOR)
     val webSite = getWebsiteWithoutHistory(url).first()
     val host = Uri.parse(webSite.url).host ?: ""
 

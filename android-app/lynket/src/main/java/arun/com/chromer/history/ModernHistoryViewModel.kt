@@ -63,9 +63,10 @@ sealed interface HistoryEvent {
 }
 
 /**
- * History: the History and Incognito browsing switches (turning one on turns the other off, as
- * the old screen did), the paged rows with day headers, search over every row, remove with undo,
- * bookmark, and delete all after a confirmation.
+ * History: the History and Incognito browsing switches (turning History on turns incognito off;
+ * turning incognito on leaves the History switch as it is, and nothing is recorded while incognito
+ * is on), the paged rows with day headers, search over every row, remove with undo, bookmark, and
+ * delete all after a confirmation.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
@@ -121,18 +122,10 @@ class ModernHistoryViewModel @Inject constructor(
   }
 
   fun setIncognito(on: Boolean) {
-    val changes = buildMap<String, Any?> {
-      put(Preferences.FULL_INCOGNITO_MODE, on)
-      if (on) put(Preferences.INCOGNITO_MODE, true)
-    }
     uiState.update {
-      it.copy(
-        incognito = on,
-        historyEnabled = if (on) false else it.historyEnabled,
-        dialog = if (on) HistoryDialog.IncognitoExplanation else it.dialog,
-      )
+      it.copy(incognito = on, dialog = if (on) HistoryDialog.IncognitoExplanation else it.dialog)
     }
-    write(changes, providerChanged = true)
+    write(mapOf(Preferences.FULL_INCOGNITO_MODE to on), providerChanged = true)
   }
 
   /** Writes the switches in one store edit off the main thread, then tells the provider readers. */

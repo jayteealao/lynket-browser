@@ -38,8 +38,13 @@ internal constructor(
   private val preferencesRepository: UserPreferencesRepository
 ) : HistoryRepository {
 
-  /** The History off switch (stored as incognito_mode_pref). */
-  private suspend fun historyOff(): Boolean = preferencesRepository.userPreferencesFlow.first().incognitoMode
+  /**
+   * True when nothing may be recorded: the History switch is off (stored as incognito_mode_pref), or
+   * incognito is on, by the tile or by the History screen. Read at each write, so a visit that
+   * started just before incognito was turned on is not recorded after it.
+   */
+  private suspend fun recordsNothing(): Boolean =
+    preferencesRepository.userPreferencesFlow.first().let { it.incognitoMode || it.fullIncognitoMode }
 
   override suspend fun get(website: Website): Website? {
     val saved = historyStore.get(website)
@@ -52,7 +57,7 @@ internal constructor(
   }
 
   override suspend fun insert(website: Website) {
-    if (!historyOff()) historyStore.insert(website)
+    if (!recordsNothing()) historyStore.insert(website)
   }
 
   override suspend fun search(text: String) = historyStore.search(text)

@@ -4,6 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.util.Pair
 import arun.com.chromer.data.history.HistoryRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
+import arun.com.chromer.shared.Constants.NO_COLOR
+import io.mockk.every
+import io.mockk.mockk
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
@@ -11,6 +16,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -21,7 +27,8 @@ import java.util.Collections
 
 /**
  * An incognito read leaves no history row and no cache entry; a normal read still writes both.
- * A lookup also tells a fetched page from one that no store and no network fetch gave.
+ * A lookup also tells a fetched page from one that no store and no network fetch gave. While
+ * incognito is on, even a normal read stores nothing.
  */
 class DefaultWebsiteRepositoryTest {
 
@@ -31,7 +38,45 @@ class DefaultWebsiteRepositoryTest {
   private val cache = CountingStore()
   private val network = CountingStore()
   private val history = CountingHistory()
-  private val repository = DefaultWebsiteRepository(cache, network, history)
+  private val settings = MutableStateFlow(UserPreferences())
+  private val preferences = mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings }
+  private val repository = DefaultWebsiteRepository(cache, network, history, preferences)
+
+  @Test
+  fun a_normal_read_while_incognito_is_on_stores_no_page_details() = runBlocking<Unit> {
+    settings.value = UserPreferences(fullIncognitoMode = true)
+    network.website = site
+
+    val read = repository.getWebsite(url).first()
+
+    assertThat(read.title).isEqualTo("Example page")
+    delay(SETTLE_MS)
+    assertThat(cache.saves).isEmpty()
+    assertThat(history.inserts).isEmpty()
+  }
+
+  @Test
+  fun a_read_without_history_while_incognito_is_on_stores_nothing() = runBlocking<Unit> {
+    settings.value = UserPreferences(fullIncognitoMode = true)
+    network.website = site
+
+    repository.getWebsiteWithoutHistory(url).first()
+
+    delay(SETTLE_MS)
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun a_colour_while_incognito_is_on_is_neither_fetched_nor_stored() = runBlocking<Unit> {
+    settings.value = UserPreferences(fullIncognitoMode = true)
+    network.website = site
+
+    val colour = repository.saveWebColor(url)
+
+    assertThat(colour.color).isEqualTo(NO_COLOR)
+    assertThat(network.reads).isEqualTo(0)
+    assertThat(cache.colourSaves).isEmpty()
+  }
 
   @Test
   fun an_incognito_read_from_the_network_writes_no_history_and_no_cache() = runBlocking<Unit> {
@@ -283,8 +328,13 @@ class DefaultWebsiteRepositoryTest {
     @Volatile var failure: Throwable? = null
     val saves: MutableList<Website> = Collections.synchronizedList(mutableListOf())
     val firstSave = CompletableDeferred<Unit>()
+    val colourSaves: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    @Volatile var reads = 0
 
-    override fun getWebsite(url: String): Flow<Website?> = failure?.let { error -> flow { throw error } } ?: flowOf(website)
+    override fun getWebsite(url: String): Flow<Website?> {
+      reads++
+      return failure?.let { error -> flow { throw error } } ?: flowOf(website)
+    }
 
     override suspend fun saveWebsite(website: Website): Website {
       saves += website
@@ -296,8 +346,10 @@ class DefaultWebsiteRepositoryTest {
 
     override suspend fun getWebsiteColor(url: String): WebColor = throw UnsupportedOperationException()
 
-    override suspend fun saveWebsiteColor(host: String, color: Int): WebColor =
-      throw UnsupportedOperationException()
+    override suspend fun saveWebsiteColor(host: String, color: Int): WebColor {
+      colourSaves += host
+      return WebColor(host, color)
+    }
 
     override fun getWebsiteIconAndColor(website: Website): Pair<Bitmap, Int> =
       throw UnsupportedOperationException()

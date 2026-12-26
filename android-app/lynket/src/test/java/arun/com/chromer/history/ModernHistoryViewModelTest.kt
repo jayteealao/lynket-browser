@@ -115,15 +115,16 @@ class ModernHistoryViewModelTest {
   }
 
   @Test
-  fun incognitoOnTurnsHistoryOffAndExplainsItself() = runTest(dispatcher) {
+  fun incognitoOnLeavesTheHistorySwitchAndExplainsItself() = runTest(dispatcher) {
     val vm = viewModel()
+    val historyBefore = vm.uiState.value.historyEnabled
     vm.setIncognito(true)
     advanceUntilIdle()
-    coVerify {
-      preferencesRepository.setValues(mapOf(Preferences.FULL_INCOGNITO_MODE to true, Preferences.INCOGNITO_MODE to true))
-    }
+    coVerify(exactly = 1) { preferencesRepository.setValues(mapOf(Preferences.FULL_INCOGNITO_MODE to true)) }
+    coVerify(exactly = 1) { preferencesRepository.setValues(any()) }
     verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
-    assertThat(vm.uiState.value.historyEnabled).isFalse()
+    assertThat(vm.uiState.value.incognito).isTrue()
+    assertThat(vm.uiState.value.historyEnabled).isEqualTo(historyBefore)
     assertThat(vm.uiState.value.dialog).isEqualTo(HistoryDialog.IncognitoExplanation)
     vm.dismissDialog()
     assertThat(vm.uiState.value.dialog).isEqualTo(HistoryDialog.None)
