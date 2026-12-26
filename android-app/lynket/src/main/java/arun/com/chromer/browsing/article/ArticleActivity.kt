@@ -165,14 +165,15 @@ class ArticleActivity : BrowsingActivity() {
     websiteColour = websiteThemeColor
   }
 
-  /** The page in a full browsing tab, as the legacy reader did after a failed extraction. */
-  private fun openInBrowser(url: String) {
+  /** The page in a full browsing tab, as the legacy reader did after a failed extraction; it keeps the reader's mode. */
+  internal fun openInBrowser(url: String) {
     tabsManager.openBrowsingTab(
       this,
       Website(url),
       smart = true,
       fromNewTab = false,
-      activityNames = TabsManager.FULL_BROWSING_ACTIVITIES
+      activityNames = TabsManager.FULL_BROWSING_ACTIVITIES,
+      incognito = incognito,
     )
     finish()
   }
@@ -186,10 +187,10 @@ class ArticleActivity : BrowsingActivity() {
     }
   }
 
-  /** A keyword chip searches the keyword with the selected search provider (release 2.1.3). */
-  private fun searchKeyword(keyword: String) {
+  /** A keyword chip searches the keyword with the selected search provider (release 2.1.3), in the reader's mode. */
+  internal fun searchKeyword(keyword: String) {
     lifecycleScope.launch {
-      tabsManager.openUrl(this@ArticleActivity, Website(viewModel.searchUrl(keyword)))
+      tabsManager.openUrl(this@ArticleActivity, Website(viewModel.searchUrl(keyword)), incognito = incognito)
     }
   }
 
