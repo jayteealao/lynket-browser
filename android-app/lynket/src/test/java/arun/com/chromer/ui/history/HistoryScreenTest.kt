@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.getBoundsInRoot
@@ -391,14 +392,25 @@ class HistoryScreenTest {
   @Test
   fun incognitoOnExplainsItselfAndChangesTheProvider() {
     showWithViewModel()
+    composeRule.onNodeWithTag("history-switch").assertIsOn()
     composeRule.onNodeWithTag("incognito-switch").performClick()
     composeRule.onNodeWithTag("incognito-dialog").assertExists()
     composeRule.waitForIdle()
     verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
-    coVerify {
-      preferencesRepository.setValues(mapOf(Preferences.FULL_INCOGNITO_MODE to true, Preferences.INCOGNITO_MODE to true))
-    }
-    composeRule.onNodeWithTag("history-switch").assertIsOff()
+    coVerify { preferencesRepository.setValues(mapOf(Preferences.FULL_INCOGNITO_MODE to true)) }
+    // The History switch keeps its value: nothing is recorded while incognito is on anyway.
+    composeRule.onNodeWithTag("history-switch").assertIsOn()
+  }
+
+  @Test
+  fun theIncognitoTextsSayHowLinksReallyOpen() {
+    show(flowOf(loaded(testSites)), HistoryUiState(incognito = true, dialog = HistoryDialog.IncognitoExplanation))
+    val explanation = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(arun.com.chromer.R.string.full_incognito_mode_explanation)
+
+    assertThat(explanation).contains("private tab")
+    assertThat(explanation).doesNotContain("switch to Web View")
+    assertThat(composeRule.onAllNodesWithText(explanation, substring = true).fetchSemanticsNodes()).hasSize(2)
+    assertThat(composeRule.onAllNodesWithText("switch to Web View", substring = true).fetchSemanticsNodes()).isEmpty()
   }
 
   @Test

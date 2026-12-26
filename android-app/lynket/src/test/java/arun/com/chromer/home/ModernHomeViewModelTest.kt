@@ -15,6 +15,7 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
 import app.cash.turbine.test
+import arun.com.chromer.R
 import arun.com.chromer.data.history.ModernHistoryRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
@@ -273,10 +274,32 @@ class ModernHomeViewModelTest {
         )
         coEvery { historyRepository.getRecents() } returns flowOf(emptyList())
         every { preferencesRepository.userPreferencesFlow } returns flowOf(prefs)
+        // A browser without private tabs: incognito links open in the web view.
+        every { tabsManager.shouldUseWebView(true) } returns true
 
         viewModel = createViewModel()
 
-        assertThat(viewModel.firstProviderInfo().allowChange).isFalse()
+        val info = viewModel.firstProviderInfo()
+        assertThat(info.allowChange).isFalse()
+        assertThat(info.providerReason.resource).isEqualTo(R.string.provider_web_view_incognito_reason)
+    }
+
+    @Test
+    fun `providerInfo names the browser when it opens incognito links in a private tab`() = runTest {
+        val prefs = createDefaultPreferences().copy(
+            preferredCustomTabPackage = "com.android.chrome",
+            fullIncognitoMode = true
+        )
+        coEvery { historyRepository.getRecents() } returns flowOf(emptyList())
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(prefs)
+        every { tabsManager.shouldUseWebView(true) } returns false
+
+        viewModel = createViewModel()
+
+        val info = viewModel.firstProviderInfo()
+        assertThat(info.allowChange).isTrue()
+        assertThat(info.providerReason.resource).isEqualTo(R.string.provider_private_tab_incognito_reason)
+        assertThat(info.providerDescription.resourceArgs).doesNotContain(R.string.system_webview)
     }
 
     @Test

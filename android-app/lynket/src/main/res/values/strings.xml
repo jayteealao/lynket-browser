@@ -295,10 +295,11 @@
   <string name="feature_requires_lollipop">This feature requires Android Lollipop</string>
   <string name="article_loading_failed">Could not extract article.</string>
   <string name="full_incognito_mode">Incognito browsing</string>
-  <string name="full_incognito_mode_explanation">For full incognito browsing Lynket will switch to Web View for rendering pages. Entries will not be recorded anywhere.</string>
+  <string name="full_incognito_mode_explanation">Links open in a private tab of your browser when it has one, otherwise in Lynket\'s Web View. While this is on, Lynket keeps no history, page details or articles.</string>
   <string name="per_app_settings">Per app settings</string>
   <string name="per_app_settings_explanation">Configure secondary browser and incognito mode for apps individually.</string>
-  <string name="provider_web_view_incognito_reason">Required for incognito mode. Turn off incognito for choosing another provider.</string>
+  <string name="provider_web_view_incognito_reason">Your browser has no private tabs, so incognito links open in Lynket\'s Web View. Turn off incognito to choose another browser.</string>
+  <string name="provider_private_tab_incognito_reason">Incognito links open in a private tab of this browser.</string>
   <string name="text_size">Text size</string>
   <string name="save_size_dialog_title">Save size</string>
   <string name="save_size_dialog_content">Would like to save this size?</string>

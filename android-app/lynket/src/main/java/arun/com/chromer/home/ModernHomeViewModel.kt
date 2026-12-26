@@ -36,6 +36,7 @@ import arun.com.chromer.util.network.NetworkMonitor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -107,6 +108,8 @@ class ModernHomeViewModel @Inject constructor(
       .distinctUntilChanged(),
     providerScan,
   ) { settings, _ -> providerInfoFor(settings) }
+    // The provider lookups read the package manager: off the main thread.
+    .flowOn(Dispatchers.Default)
 
   // One flat combine, so the first recents and the provider arrive in the same pass. The retry
   // counter restarts the whole read, so Retry recovers after an error.
@@ -215,21 +218,24 @@ class ModernHomeViewModel @Inject constructor(
 
   private fun providerInfoFor(settings: ProviderSettings): CustomTabProviderInfo {
     val customTabPackage = settings.customTabPackage
-    // Full incognito forces the web view; incognito_mode is the History off switch.
+    // Full incognito opens links in a private tab of the browser when it has one, else in the web
+    // view; the tabs manager decides, so the card always says what really happens. incognito_mode
+    // is the History off switch.
     val isIncognito = settings.fullIncognito
     return when {
-      isIncognito || settings.useWebView -> webViewProviderInfo(incognito = isIncognito)
+      settings.useWebView -> webViewProviderInfo(incognito = false)
       customTabPackage == null -> webViewProviderInfo(
         incognito = false,
         noProvider = !hasCustomTabProvider(),
       )
+      isIncognito && tabsManager.shouldUseWebView(incognito = true) -> webViewProviderInfo(incognito = true)
       else -> CustomTabProviderInfo(
         iconUri = ApplicationIcon.createUri(customTabPackage),
         providerDescription = StringResource(
           R.string.tab_provider_status_message_home,
           listOf(application.appName(customTabPackage)),
         ),
-        providerReason = StringResource(0),
+        providerReason = if (isIncognito) StringResource(R.string.provider_private_tab_incognito_reason) else StringResource(0),
         allowChange = true,
       )
     }
