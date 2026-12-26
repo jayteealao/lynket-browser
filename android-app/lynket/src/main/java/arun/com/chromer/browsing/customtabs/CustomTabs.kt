@@ -376,7 +376,10 @@ class CustomTabs @Inject constructor(
         moreMenuActivity.putExtra(EXTRA_KEY_ORIGINAL_URL, url)
         // The options of an incognito tab keep the page incognito (article view).
         moreMenuActivity.putExtra(EXTRA_KEY_INCOGNITO, incognito)
-        val moreMenuPending = callbackActivity(act, 0, moreMenuActivity)
+        // One pending intent per mode: an updated pending intent replaces the extras of every equal one,
+        // so a shared one would give each open tab's options the mode of the newest tab.
+        val request = if (incognito) OPTIONS_REQUEST_INCOGNITO else OPTIONS_REQUEST_NORMAL
+        val moreMenuPending = callbackActivity(act, request, moreMenuActivity)
         builder!!.addMenuItem(act.getString(R.string.chromer_options), moreMenuPending)
     }
 
@@ -523,6 +526,10 @@ class CustomTabs @Inject constructor(
     companion object {
         /** The request code of a Custom Tab opened as a sheet. */
         internal const val SHEET_REQUEST = 7101
+
+        /** The request codes of the "Lynket options" item of a normal and of an incognito tab. */
+        internal const val OPTIONS_REQUEST_NORMAL = 7110
+        internal const val OPTIONS_REQUEST_INCOGNITO = 7111
         private const val ACTION_CUSTOM_TABS_CONNECTION = "android.support.customtabs.action.CustomTabsService"
         private const val EXTRA_CUSTOM_TABS_KEEP_ALIVE = "android.support.customtabs.extra.KEEP_ALIVE"
         private const val LOCAL_PACKAGE = "com.google.android.apps.chrome"
