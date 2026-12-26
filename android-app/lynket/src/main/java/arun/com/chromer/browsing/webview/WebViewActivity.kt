@@ -585,7 +585,8 @@ internal fun pickedFiles(resultCode: Int, data: Intent?, ownPackage: String): Ar
   val picked = if (clip != null && clip.itemCount > 0) List(clip.itemCount) { clip.getItemAt(it).uri } else listOf(data.data)
   fun allowed(uri: Uri?): Boolean {
     if (uri == null || !uri.scheme.equals("content", ignoreCase = true)) return false
-    val authority = uri.authority ?: return false
+    // Android drops a user id in front of the authority ("0@...") before it finds the provider.
+    val authority = uri.authority?.substringAfterLast('@') ?: return false
     return authority != ownPackage && !authority.startsWith("$ownPackage.") && !authority.startsWith("arun.com.chromer")
   }
   return picked.filter(::allowed).filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }

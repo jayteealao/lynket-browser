@@ -150,6 +150,7 @@ class WebViewFileChooserTest {
 
     assertThat(answer(Intent().setData(Uri.parse("file:///data/data/${application.packageName}/files/x")))).isNull()
     assertThat(answer(Intent().setData(own))).isNull()
+    assertThat(answer(Intent().setData(Uri.parse("content://0@${application.packageName}.fileprovider/private/a")))).isNull()
     val mixed = Intent().apply {
       clipData = ClipData.newRawUri("", Uri.parse("file:///sdcard/c")).apply {
         addItem(ClipData.Item(own))
