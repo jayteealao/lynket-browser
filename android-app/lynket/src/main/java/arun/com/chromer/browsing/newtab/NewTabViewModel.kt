@@ -17,9 +17,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.home.ModernHomeViewModel.Suggestions
+import arun.com.chromer.home.foldSuggestions
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
-import arun.com.chromer.search.suggestion.items.SuggestionType
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.privacy
@@ -30,11 +30,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -60,24 +57,10 @@ class NewTabViewModel @Inject constructor(
   private val privacy: Privacy = savedState.privacy()
 
   val suggestions: StateFlow<Suggestions> = query
-    .debounce(SUGGESTIONS_DEBOUNCE_MS)
-    .flatMapLatest { text ->
-      if (text.isBlank()) {
-        flowOf(Suggestions(query = text))
-      } else {
-        with(suggestionsEngine) {
-          flowOf(text)
-            // Typed text from an incognito page never goes to the web for suggestions.
-            .suggestionsTransformer(webSuggestions = !privacy.isIncognito)
-            .distinctSuggestionsPublish()
-            .runningFold(Suggestions(query = text)) { acc, (type, items) ->
-              when (type) {
-                SuggestionType.COPY -> acc.copy(copy = items)
-                SuggestionType.GOOGLE -> acc.copy(google = items)
-                SuggestionType.HISTORY -> acc.copy(history = items)
-              }
-            }
-        }
+    .foldSuggestions(SUGGESTIONS_DEBOUNCE_MS) { text ->
+      with(suggestionsEngine) {
+        // Typed text from an incognito page never goes to the web for suggestions.
+        flowOf(text).suggestionsTransformer(webSuggestions = !privacy.isIncognito)
       }
     }
     .catch { e ->

@@ -40,8 +40,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
-import arun.com.chromer.search.suggestion.items.SuggestionItem
-import arun.com.chromer.search.suggestion.items.SuggestionType
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -181,7 +179,6 @@ class BrowsingDialogViewModelsTest {
   fun aNewTabFromAnIncognitoPageAsksNoWebSuggestions() = runTest(dispatcher) {
     val engine = mockk<SuggestionsEngine>(relaxed = true)
     every { with(engine) { any<Flow<String>>().suggestionsTransformer(any()) } } returns emptyFlow()
-    every { with(engine) { any<Flow<Pair<SuggestionType, List<SuggestionItem>>>>().distinctSuggestionsPublish() } } returns emptyFlow()
     val vm = newTab(mockk(relaxed = true), SavedStateHandle(mapOf(EXTRA_KEY_INCOGNITO to true)), engine)
     backgroundScope.launch { vm.suggestions.collect {} }
     vm.onQueryChange("kotlin")

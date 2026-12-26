@@ -26,7 +26,6 @@ import arun.com.chromer.search.provider.SearchProvider
 import arun.com.chromer.search.provider.SearchProviders
 import arun.com.chromer.search.suggestion.SuggestionsEngine
 import arun.com.chromer.search.suggestion.items.SuggestionItem
-import arun.com.chromer.search.suggestion.items.SuggestionType
 import arun.com.chromer.search.suggestion.items.listKey
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
@@ -43,14 +42,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -143,24 +140,8 @@ class ModernHomeViewModel @Inject constructor(
   private val query = MutableStateFlow("")
 
   val suggestions: StateFlow<Suggestions> = query
-    .debounce(SUGGESTIONS_DEBOUNCE_MS)
-    .flatMapLatest { text ->
-      if (text.isBlank()) {
-        flowOf(Suggestions(query = text))
-      } else {
-        with(suggestionsEngine) {
-          flowOf(text)
-            .suggestionsTransformer()
-            .distinctSuggestionsPublish()
-            .runningFold(Suggestions(query = text)) { acc, (type, items) ->
-              when (type) {
-                SuggestionType.COPY -> acc.copy(copy = items)
-                SuggestionType.GOOGLE -> acc.copy(google = items)
-                SuggestionType.HISTORY -> acc.copy(history = items)
-              }
-            }
-        }
-      }
+    .foldSuggestions(SUGGESTIONS_DEBOUNCE_MS) { text ->
+      with(suggestionsEngine) { flowOf(text).suggestionsTransformer() }
     }
     .catch { e ->
       Timber.e(e, "Search suggestions failed")

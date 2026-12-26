@@ -57,25 +57,28 @@ constructor(
     .map { it.trim { query -> query <= ' ' } }
     .filter { it.isNotEmpty() }
 
+  /**
+   * The clipboard rows: the copied text and each web link in it. Only the clipboard read is on the
+   * main thread; the links are looked for on the collector's thread.
+   */
   private fun deviceSuggestions(): Flow<List<SuggestionItem>> = flow {
-    val copiedText = Utils.getClipBoardText(application) ?: ""
-    if (copiedText.isEmpty()) {
-      emit(emptyList())
-    } else {
-      val fullCopiedText = CopySuggestionItem(
-        copiedText.trim(),
-        application.getString(R.string.text_you_copied)
-      )
-      val extractedLinks = Utils.findURLs(copiedText)
-        .map {
-          CopySuggestionItem(it, application.getString(R.string.link_you_copied))
-        }.toMutableList()
-      extractedLinks.apply {
-        add(fullCopiedText)
-      }
-      emit(extractedLinks.distinctBy { it.title.trim() })
-    }
+    emit(Utils.getClipBoardText(application) ?: "")
   }.flowOn(Dispatchers.Main)
+    .map { copiedText ->
+      if (copiedText.isEmpty()) {
+        emptyList()
+      } else {
+        val fullCopiedText = CopySuggestionItem(
+          copiedText.trim(),
+          application.getString(R.string.text_you_copied)
+        )
+        val extractedLinks = Utils.findURLs(copiedText)
+          .map {
+            CopySuggestionItem(it, application.getString(R.string.link_you_copied))
+          }
+        (extractedLinks + fullCopiedText).distinctBy { it.title.trim() }
+      }
+    }
 
   /**
    * Converts a stream of strings into stream of list of suggestions items collated from device's
@@ -105,17 +108,6 @@ constructor(
         ).merge()
       }
       .flowOn(Dispatchers.Default)
-
-  /**
-   * A function selector that transforms a source Flow emitted from a suggestionsTransformer
-   * such that each [SuggestionType] and its [List] of [SuggestionItem]s are unique.
-   */
-  fun Flow<Pair<SuggestionType, List<SuggestionItem>>>.distinctSuggestionsPublish(): Flow<Pair<SuggestionType, List<SuggestionItem>>> =
-    merge(
-      this.filter { it.first == COPY }.distinctUntilChanged(),
-      this.filter { it.first == GOOGLE }.distinctUntilChanged(),
-      this.filter { it.first == HISTORY }.distinctUntilChanged()
-    )
 
   /**
    * Fetches suggestions from Google and converts it to GoogleSuggestionItem
