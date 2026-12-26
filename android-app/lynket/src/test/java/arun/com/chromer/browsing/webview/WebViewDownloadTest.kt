@@ -1,0 +1,155 @@
+/*
+ *  Lynket
+ *
+ *  Copyright (C) 2026 Arunkumar
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+package arun.com.chromer.browsing.webview
+
+import android.Manifest
+import android.app.Application
+import android.app.DownloadManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Looper
+import android.webkit.WebView
+import arun.com.chromer.R
+import arun.com.chromer.tabs.markIncognito
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
+
+/**
+ * A file a page offers goes to Downloads through the system's downloads, with a message; a `blob:`
+ * or `data:` link, which only the page can read, says that it is not supported. Android 7 to 9 ask
+ * for storage access first.
+ */
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(application = HiltTestApplication::class)
+class WebViewDownloadTest {
+  @get:Rule
+  val hiltRule = HiltAndroidRule(this)
+
+  private val application: Application get() = RuntimeEnvironment.getApplication()
+  private val downloads get() = shadowOf(application.getSystemService(DownloadManager::class.java))
+
+  @Before
+  fun setUp() {
+    hiltRule.inject()
+  }
+
+  private fun open(incognito: Boolean = false): WebViewActivity {
+    val intent = Intent(application, WebViewActivity::class.java).setData(Uri.parse("https://example.com/files"))
+    if (incognito) intent.markIncognito()
+    return Robolectric.buildActivity(WebViewActivity::class.java, intent).setup().get()
+  }
+
+  private fun WebViewActivity.ownWebView(): WebView =
+    WebViewActivity::class.java.getDeclaredField("webView").apply { isAccessible = true }.get(this) as WebView
+
+  private fun WebViewActivity.download(url: String, disposition: String = "", mime: String = "") {
+    val listener = shadowOf(ownWebView()).downloadListener
+    assertWithMessage("download listener").that(listener).isNotNull()
+    listener!!.onDownloadStart(url, "TestAgent", disposition, mime, 10)
+  }
+
+  /** The requests the system's downloads got, after the enqueue off the main thread. */
+  private fun requests(expected: Int = 1): List<DownloadManager.Request> {
+    for (i in 0 until 200) {
+      shadowOf(Looper.getMainLooper()).idle()
+      if (downloads.requestCount >= expected) break
+      Thread.sleep(10)
+    }
+    shadowOf(Looper.getMainLooper()).idle()
+    return (0L..20L).mapNotNull { downloads.getRequest(it) }
+  }
+
+  @Test
+  fun aFileGoesToDownloadsWithAMessage() {
+    val activity = open()
+
+    activity.download("https://example.org/a.pdf", "attachment; filename=\"a.pdf\"", "application/pdf")
+
+    val request = shadowOf(requests().single())
+    assertThat(request.uri.toString()).isEqualTo("https://example.org/a.pdf")
+    assertThat(request.mimeType.toString()).isEqualTo("application/pdf")
+    assertThat(request.destination.toString()).endsWith("a.pdf")
+    assertThat(request.destination.toString()).contains("Download")
+    assertThat(request.requestHeaders.map { it.first to it.second }).contains("User-Agent" to "TestAgent")
+    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(application.getString(R.string.web_view_download_started, "a.pdf"))
+  }
+
+  @Test
+  fun anIncognitoDownloadSendsNoCookie() {
+    val activity = open(incognito = true)
+
+    activity.download("https://example.org/b.txt", "attachment; filename=\"b.txt\"", "text/plain")
+
+    val request = shadowOf(requests().single())
+    assertThat(request.requestHeaders.map { it.first }).doesNotContain("Cookie")
+  }
+
+  @Test
+  fun blobAndDataLinksSayNotSupported() {
+    listOf("blob:https://example.org/1", "data:text/plain,x").forEach { link ->
+      val activity = open()
+      activity.download(link)
+      shadowOf(Looper.getMainLooper()).idle()
+
+      assertWithMessage(link).that(downloads.requestCount).isEqualTo(0)
+      assertWithMessage(link).that(ShadowToast.getTextOfLatestToast())
+        .isEqualTo(application.getString(R.string.web_view_download_not_supported))
+    }
+  }
+
+  @Test
+  @Config(sdk = [28])
+  fun androidNineAsksForStorageAndDownloadsAfterAGrant() {
+    val activity = open()
+
+    activity.download("https://example.org/c.zip", "attachment; filename=\"c.zip\"", "application/zip")
+    shadowOf(Looper.getMainLooper()).idle()
+    assertThat(downloads.requestCount).isEqualTo(0)
+    val asked = shadowOf(activity).lastRequestedPermission
+    assertThat(asked.requestedPermissions).asList().contains(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+
+    shadowOf(application).grantPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_GRANTED))
+
+    assertThat(requests()).hasSize(1)
+  }
+
+  @Test
+  @Config(sdk = [28])
+  fun androidNineRefusedStorageDownloadsNothingAndSaysWhy() {
+    val activity = open()
+
+    activity.download("https://example.org/d.zip", "attachment; filename=\"d.zip\"", "application/zip")
+    shadowOf(Looper.getMainLooper()).idle()
+    val asked = shadowOf(activity).lastRequestedPermission
+    activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(PackageManager.PERMISSION_DENIED))
+    shadowOf(Looper.getMainLooper()).idle()
+
+    assertThat(downloads.requestCount).isEqualTo(0)
+    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(application.getString(R.string.web_view_download_needs_storage))
+  }
+}
