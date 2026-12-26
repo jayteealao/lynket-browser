@@ -22,6 +22,7 @@ import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.R
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.shared.Constants.EXTRA_KEY_INCOGNITO
+import arun.com.chromer.tabs.isMarkedIncognito
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Test
@@ -50,10 +51,10 @@ class CustomTabsOptionsIntentTest : LynketRobolectricSuite() {
     return Robolectric.buildActivity(Activity::class.java).setup().get()
   }
 
-  private fun optionsItem(built: CustomTabsIntent): PendingIntent {
+  private fun optionsItem(built: CustomTabsIntent, titleRes: Int = R.string.chromer_options): PendingIntent {
     @Suppress("DEPRECATION")
     val items = built.intent.getParcelableArrayListExtra<Bundle>(CustomTabsIntent.EXTRA_MENU_ITEMS)!!
-    val title = application.getString(R.string.chromer_options)
+    val title = application.getString(titleRes)
     @Suppress("DEPRECATION")
     return items.first { it.getString(CustomTabsIntent.KEY_MENU_ITEM_TITLE) == title }
       .getParcelable<PendingIntent>(CustomTabsIntent.KEY_PENDING_INTENT)!!
@@ -85,5 +86,17 @@ class CustomTabsOptionsIntentTest : LynketRobolectricSuite() {
 
     assertThat(normal.optionsAreIncognito()).isFalse()
     assertThat(incognito.optionsAreIncognito()).isTrue()
+  }
+
+  @Test
+  fun theCopyLinkItemOfAnIncognitoTabIsMarkedAndKeptApartFromANormalTabs() {
+    val activity = activityWithProvider()
+
+    val incognito = optionsItem(tab(activity, incognito = true), R.string.copy_link)
+    val normal = optionsItem(tab(activity, incognito = false), R.string.copy_link)
+
+    assertThat(incognito).isNotEqualTo(normal)
+    assertThat(shadowOf(incognito).savedIntent.isMarkedIncognito()).isTrue()
+    assertThat(shadowOf(normal).savedIntent.isMarkedIncognito()).isFalse()
   }
 }

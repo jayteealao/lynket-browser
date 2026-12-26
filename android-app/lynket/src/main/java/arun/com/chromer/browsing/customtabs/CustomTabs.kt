@@ -436,7 +436,9 @@ class CustomTabs @Inject constructor(
 
     private fun prepareCopyLink() {
         val act = activity ?: return
-        val clipboardIntent = Intent(act, CopyToClipboardReceiver::class.java)
+        // The mark makes the copy sensitive, and its category keeps this tab's item apart from the
+        // item of a tab in the other mode (pending intents that differ only in extras are one).
+        val clipboardIntent = Intent(act, CopyToClipboardReceiver::class.java).apply { if (incognito) markIncognito() }
         val serviceIntentPending = callbackBroadcast(act, 0, clipboardIntent.putExtra(EXTRA_KEY_ORIGINAL_URL, url))
         builder!!.addMenuItem(act.getString(R.string.copy_link), serviceIntentPending)
     }

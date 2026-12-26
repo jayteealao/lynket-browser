@@ -44,6 +44,7 @@ import arun.com.chromer.history.HistoryActivity
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shortcuts.HomeScreenShortcutCreatorActivity
 import arun.com.chromer.tabs.TabsManager
+import arun.com.chromer.tabs.markIncognito
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.Utils.isPackageInstalled
 import arun.com.chromer.util.Utils.shareText
@@ -268,7 +269,7 @@ class MenuDelegate @Inject constructor(
         Preferences.PREFERRED_ACTION_GEN_SHARE -> shareUrl()
       }
       R.id.menu_copy_link -> activity.sendBroadcast(
-        Intent(activity, CopyToClipboardReceiver::class.java).setData(currentUri)
+        Intent(activity, CopyToClipboardReceiver::class.java).setData(currentUri).apply { if (incognito) markIncognito() }
       )
       R.id.menu_open_with -> activity.startActivity(
         Intent(activity, OpenIntentWithActivity::class.java).setData(currentUri)
