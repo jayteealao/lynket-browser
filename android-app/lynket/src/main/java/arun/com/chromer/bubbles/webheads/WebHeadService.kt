@@ -358,9 +358,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     val existing = controller[urlToLoad]
     if (existing == null) {
       addWebHead(controller, urlToLoad, isFromAmp, isIncognito)
-    } else if (existing.incognito != isIncognito) {
-      // The link came in the other mode: its head is replaced by one in that mode. The old entry
-      // goes without the closed-on-purpose mark, as the person closed nothing.
+    } else if (existing.incognito != isIncognito || existing.destroyed) {
+      // The link came in the other mode, or while its head closes on the trash: its head is
+      // replaced by one in the requested mode, so the link is not lost. The old entry goes without
+      // the closed-on-purpose mark.
       bubbleRegistry.remove(BubbleKey.of(BrowsingMode.WebHeads, urlToLoad, existing.incognito))
       showHead(controller.replace(urlToLoad, isFromAmp, isIncognito), isIncognito)
     } else if (!isForMinimized) {

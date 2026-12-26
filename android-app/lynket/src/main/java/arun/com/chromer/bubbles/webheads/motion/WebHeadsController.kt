@@ -369,6 +369,8 @@ class WebHeadsController(
       old.isMaster = false
       heads.remove(url)
       host.removeHeadWindow(old)
+      // A head dragged when it was replaced leaves no trash behind.
+      hideTrash()
     }
     return add(url, fromAmp, incognito)
   }
@@ -778,6 +780,9 @@ class WebHeadsController(
   }
 
   private fun finishDestroy(head: WebHeadState, receiveCallback: Boolean) {
+    // A head replaced while it closed is gone already, with its window: the head under its address
+    // now is the new one, which stays.
+    if (heads[head.url] !== head) return
     val wasMaster = head.isMaster
     head.isMaster = false
     heads.remove(head.url)

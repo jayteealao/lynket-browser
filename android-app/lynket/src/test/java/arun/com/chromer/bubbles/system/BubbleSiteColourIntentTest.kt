@@ -11,6 +11,7 @@
 
 package arun.com.chromer.bubbles.system
 
+import arun.com.chromer.tabs.CATEGORY_INCOGNITO
 import arun.com.chromer.tabs.isMarkedIncognito
 import android.app.Application
 import android.app.NotificationManager
@@ -86,6 +87,15 @@ class BubbleSiteColourIntentTest {
     runBlocking { manager.showBubbles(data(SITE_COLOUR, incognito = true)) }
 
     assertThat(bubbleIntent(incognito = true).hasExtra(Constants.EXTRA_KEY_TOOLBAR_COLOR)).isFalse()
+  }
+
+  @Test
+  fun an_incognito_bubble_opens_its_page_with_the_mark_that_outlives_a_reboot() {
+    runBlocking { manager.showBubbles(data(SITE_COLOUR, incognito = true)) }
+
+    val intent = bubbleIntent(incognito = true)
+    assertThat(intent.hasCategory(CATEGORY_INCOGNITO)).isTrue()
+    assertThat(intent.isMarkedIncognito()).isTrue()
   }
 
   @Test

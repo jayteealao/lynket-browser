@@ -143,6 +143,68 @@ class WebHeadsControllerTest {
     runCurrent()
   }
 
+  /** Drags [head] onto the trash and lets go there: it starts its close, which ends after TRASH_CLOSE_MS. */
+  private fun TestScope.releaseOnTheTrash(c: WebHeadsController, head: WebHeadState) {
+    val trashCentreX = c.trashX + trashPx / 2f
+    val trashCentreY = c.trashY + trashPx / 2f
+    c.touchDownOn(head)
+    c.onTouchMove(head, trashCentreX, trashCentreY)
+    settle(1_000)
+    c.onTouchUp(head, 0f, 0f, trashCentreX, trashCentreY)
+    runCurrent()
+  }
+
+  @Test
+  fun aLinkInTheOtherModeDuringTheCloseOfTheOnlyHeadKeepsItsNewHead() = runTest {
+    val c = controller()
+    val closing = c.add("https://a.example")
+    settle()
+    releaseOnTheTrash(c, closing)
+
+    val replaced = c.replace("https://a.example", fromAmp = false, incognito = true)
+    settle(WebHeadMotion.TRASH_CLOSE_MS + 50)
+
+    assertThat(c["https://a.example"]).isSameInstanceAs(replaced)
+    assertThat(c.size).isEqualTo(1)
+    assertThat(host.windows).containsKey("https://a.example")
+    assertThat(host.destroyed).isEmpty()
+  }
+
+  @Test
+  fun aLinkInTheOtherModeDuringTheCloseOfAHeadBesideAnotherKeepsItsNewHead() = runTest {
+    val c = controller()
+    c.add("https://b.example")
+    val closing = c.add("https://a.example")
+    settle()
+    releaseOnTheTrash(c, closing)
+
+    val replaced = c.replace("https://a.example", fromAmp = false, incognito = true)
+    settle(WebHeadMotion.TRASH_CLOSE_MS + 50)
+
+    assertThat(c["https://a.example"]).isSameInstanceAs(replaced)
+    assertThat(c.all.map { it.url }).containsExactly("https://b.example", "https://a.example").inOrder()
+    assertThat(host.windows.keys).containsExactly("https://b.example", "https://a.example")
+    assertThat(host.destroyed).isEmpty()
+  }
+
+  @Test
+  fun aHeadReplacedWhileItIsDraggedTakesTheTrashAway() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    c.touchDownOn(head)
+    c.onTouchMove(head, 700f, 900f)
+    c.onTouchMove(head, 650f, 1000f)
+    c.onTouchMove(head, 600f, 1100f)
+    runCurrent()
+    assertThat(host.trashShown).containsExactly(true)
+
+    c.replace("https://a.example", fromAmp = false, incognito = true)
+    runCurrent()
+
+    assertThat(host.trashShown).containsExactly(true, false).inOrder()
+    assertThat(c.trash.scale).isEqualTo(0f)
+  }
+
   @Test
   fun aReplacedHeadIsOneNewHeadOfTheRequestedModeAtTheFrontWithNoCloseCallback() = runTest {
     val controller = controller()
