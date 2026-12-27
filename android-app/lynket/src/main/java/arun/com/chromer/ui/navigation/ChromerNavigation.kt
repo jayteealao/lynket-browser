@@ -34,7 +34,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -50,6 +49,7 @@ import arun.com.chromer.R
 import arun.com.chromer.ui.about.AboutScreen
 import arun.com.chromer.ui.changelog.ChangelogDialog
 import arun.com.chromer.ui.components.ErrorState
+import arun.com.chromer.ui.components.ReachableErrorState
 import arun.com.chromer.ui.intro.IntroScreen
 import arun.com.chromer.ui.tips.TipsScreen
 import arun.com.chromer.util.Utils
@@ -186,8 +186,9 @@ private fun Changelog(navigator: LynketNavigator) {
 }
 
 /**
- * A link that is not a web address: the shared error state with the text as it arrived. It is
- * opaque, so it covers the screen behind while it slides over it.
+ * A link that is not a web address: the shared error state with the text as it arrived, held to
+ * [LINK_ERROR_ADDRESS_LINES] lines. It scrolls in a short window or at a large text size, so Go
+ * back stays reachable. It is opaque, so it covers the screen behind while it slides over it.
  */
 @Composable
 internal fun LinkErrorScreen(url: String, onBack: () -> Unit) {
@@ -196,14 +197,20 @@ internal fun LinkErrorScreen(url: String, onBack: () -> Unit) {
       .fillMaxSize()
       .background(MaterialTheme.colorScheme.surface)
       .windowInsetsPadding(WindowInsets.safeDrawing),
-    contentAlignment = Alignment.Center,
   ) {
-    ErrorState(
-      title = stringResource(R.string.link_error_title),
-      body = url,
-      actionLabel = stringResource(R.string.go_back),
-      onAction = onBack,
-      modifier = Modifier.testTag("link-error"),
-    )
+    ReachableErrorState { showBlob ->
+      ErrorState(
+        title = stringResource(R.string.link_error_title),
+        body = url,
+        actionLabel = stringResource(R.string.go_back),
+        onAction = onBack,
+        showBlob = showBlob,
+        bodyMaxLines = LINK_ERROR_ADDRESS_LINES,
+        modifier = Modifier.testTag("link-error"),
+      )
+    }
   }
 }
+
+/** The most lines of a link that is not a web address the error shows; the rest ends in an ellipsis. */
+internal const val LINK_ERROR_ADDRESS_LINES = 4
