@@ -17,11 +17,14 @@ a() { adb -s "$SERIAL" "$@"; }
 # current debug build opens it through its shell-only OpenTabsActivity; an older installed build has
 # no opener, and its Tabs screen is still exported.
 tabs_start() {
-  if a shell dumpsys package "$PKG" 2>/dev/null | tr -d '\r' | grep -q 'arun.com.chromer.debug.OpenTabsActivity'; then
-    echo arun.com.chromer.debug.OpenTabsActivity
-  else
-    echo arun.com.chromer.tabs.ui.TabsActivity
-  fi
+  local opener=arun.com.chromer.debug.OpenTabsActivity answer
+  # Asks for the component itself (it has no intent filter); the whole answer is read, no early pipe end.
+  answer="$(a shell cmd package resolve-activity --brief -n "$PKG/$opener" 2>&1 | tr -d '\r')"
+  case "$answer" in
+    *"No activity found"*) echo arun.com.chromer.tabs.ui.TabsActivity ;;
+    *"$opener"*) echo "$opener" ;;
+    *) echo arun.com.chromer.tabs.ui.TabsActivity ;;
+  esac
 }
 log() { echo "$*" | tee -a "$OUT/${LOG_NAME:-check}.txt"; }
 fail() { echo "${CHECK_NAME:-check} failed: $*" | tee -a "$OUT/${LOG_NAME:-check}.txt" >&2; exit 1; }
