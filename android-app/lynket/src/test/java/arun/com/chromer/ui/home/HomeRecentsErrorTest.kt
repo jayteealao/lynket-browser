@@ -12,6 +12,7 @@
 package arun.com.chromer.ui.home
 
 import android.app.Application
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -90,6 +91,9 @@ class HomeRecentsErrorTest {
 
   private val HISTORY_ERROR_BODY = app.getString(arun.com.chromer.R.string.history_error_body)
 
+  // The provider card has its own Retry on a device without a browser; this is the recents one.
+  private val recentsRetry get() = hasText("Retry") and hasAnySibling(hasText(HISTORY_ERROR_BODY))
+
   private fun waitFor(matcher: androidx.compose.ui.test.SemanticsMatcher) =
     composeRule.waitUntil(10_000) { composeRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -98,7 +102,7 @@ class HomeRecentsErrorTest {
     showHome()
 
     waitFor(hasText(HISTORY_ERROR_BODY))
-    composeRule.onNodeWithText("Retry").assertExists()
+    composeRule.onNode(recentsRetry).assertExists()
     composeRule.onNodeWithTag("home-provider-card").assertExists()
     composeRule.onNodeWithText("disk I/O error", substring = true).assertDoesNotExist()
   }
@@ -109,7 +113,7 @@ class HomeRecentsErrorTest {
     waitFor(hasText(HISTORY_ERROR_BODY))
 
     history.failing = false
-    composeRule.onNodeWithText("Retry").performClick()
+    composeRule.onNode(recentsRetry).performClick()
 
     waitFor(hasText(FailingHistory.STORED_TITLE))
     waitFor(hasTestTag("home-provider-card"))

@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -98,13 +99,17 @@ class PreferencesSnapshotTest {
       override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
         transform(current).also { current = it }
     }
-    val snapshot = PreferencesSnapshot(store, backgroundScope)
+    // Not backgroundScope: advanceUntilIdle does not run background work, and the collection must run.
+    val collection = Job()
+    val snapshot = PreferencesSnapshot(store, CoroutineScope(collection + StandardTestDispatcher(testScheduler)))
     advanceUntilIdle()
+    assertThat(snapshot.flow.value?.get(key)).isFalse()
 
     snapshot.edit { it[key] = true }
     late.send(preferencesOf(key to false))
     advanceUntilIdle()
 
-    assertThat(snapshot.current()[key]).isTrue()
+    assertThat(snapshot.flow.value?.get(key)).isTrue()
+    collection.cancel()
   }
 }
