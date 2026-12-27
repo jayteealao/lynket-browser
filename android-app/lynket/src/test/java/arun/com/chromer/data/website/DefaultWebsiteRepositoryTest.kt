@@ -28,7 +28,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
+import android.database.sqlite.SQLiteDiskIOException
+import android.database.sqlite.SQLiteFullException
+import android.util.Log
+import timber.log.Timber
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -52,6 +58,33 @@ class DefaultWebsiteRepositoryTest {
   private val settings = MutableStateFlow(UserPreferences())
   private val preferences = mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings }
   private val repository = DefaultWebsiteRepository(cache, network, history, preferences)
+
+  private val errors = ErrorTree()
+  private val uncaught: MutableList<Throwable> = Collections.synchronizedList(mutableListOf())
+  private val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+
+  @Before
+  fun setUp() {
+    Timber.plant(errors)
+    Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+  }
+
+  @After
+  fun tearDown() {
+    Timber.uproot(errors)
+    Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+  }
+
+  /** Records every log line, and completes [firstError] with the first error's exception. */
+  private class ErrorTree : Timber.Tree() {
+    val firstError = CompletableDeferred<Throwable>()
+    val messages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    override fun log(priority: Int, tag: String?, message: String, t: Throwable?) {
+      messages += message
+      if (priority == Log.ERROR && t != null) firstError.complete(t)
+    }
+  }
 
   @Test
   fun a_normal_read_while_incognito_is_on_stores_no_page_details() = runBlocking<Unit> {
@@ -414,6 +447,16 @@ class DefaultWebsiteRepositoryTest {
   }
 
   @Test
+  fun a_fresh_read_of_a_known_page_saves_the_colour_the_page_declares() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+
+    repository.fetchWebsite(url, privacy = Privacy.Normal).first()
+
+    withTimeout(5_000) { cache.firstColourSave.await() }
+    assertThat(cache.colourSaves).containsExactly("example.com")
+  }
+
+  @Test
   fun an_incognito_visit_saves_no_colour() = runBlocking<Unit> {
     network.website = Website(url).apply { themeColor = "#FF0000" }
 
@@ -423,12 +466,63 @@ class DefaultWebsiteRepositoryTest {
     assertThat(cache.colourSaves).isEmpty()
   }
 
+  @Test
+  fun a_history_write_that_fails_for_a_stored_page_is_logged_and_the_page_opens() = runBlocking<Unit> {
+    history.insertFailure = SQLiteFullException("database or disk is full")
+    cache.website = site
+
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+
+    assertThat(lookup.website.title).isEqualTo("Example page")
+    assertThat(withTimeout(5_000) { errors.firstError.await() }).isInstanceOf(SQLiteFullException::class.java)
+    assertThat(uncaught).isEmpty()
+    assertThat(errors.messages.none { it.contains(url) }).isTrue()
+  }
+
+  @Test
+  fun a_history_write_that_fails_for_a_fetched_page_is_logged_and_the_page_opens() = runBlocking<Unit> {
+    history.insertFailure = SQLiteFullException("database or disk is full")
+    network.website = site
+
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+
+    assertThat(lookup.fetchFailed).isFalse()
+    assertThat(withTimeout(5_000) { errors.firstError.await() }).isInstanceOf(SQLiteFullException::class.java)
+    assertThat(cache.saves.map { it.url }).containsExactly(url)
+    assertThat(uncaught).isEmpty()
+    assertThat(errors.messages.none { it.contains(url) }).isTrue()
+  }
+
+  @Test
+  fun a_visit_write_that_fails_for_a_failed_page_is_logged() = runBlocking<Unit> {
+    history.insertFailure = SQLiteFullException("database or disk is full")
+
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+
+    assertThat(lookup.fetchFailed).isTrue()
+    assertThat(withTimeout(5_000) { errors.firstError.await() }).isInstanceOf(SQLiteFullException::class.java)
+    assertThat(uncaught).isEmpty()
+  }
+
+  @Test
+  fun a_history_that_cannot_be_read_falls_through_to_the_network() = runBlocking<Unit> {
+    history.getFailure = SQLiteDiskIOException("disk I/O error")
+    network.website = site
+
+    val lookup = repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+
+    assertThat(lookup.fetchFailed).isFalse()
+    assertThat(lookup.website.title).isEqualTo("Example page")
+    assertThat(errors.messages.none { it.contains(url) }).isTrue()
+  }
+
   private class CountingStore : WebsiteStore {
     @Volatile var website: Website? = null
     @Volatile var failure: Throwable? = null
     val saves: MutableList<Website> = Collections.synchronizedList(mutableListOf())
     val firstSave = CompletableDeferred<Unit>()
     val colourSaves: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val firstColourSave = CompletableDeferred<Unit>()
     @Volatile var reads = 0
     @Volatile var onRead: () -> Unit = {}
     @Volatile var colourDelayMs = 0L
@@ -455,6 +549,7 @@ class DefaultWebsiteRepositoryTest {
 
     override suspend fun saveWebsiteColor(host: String, color: Int): WebColor {
       colourSaves += host
+      firstColourSave.complete(Unit)
       return WebColor(host, color)
     }
 
@@ -470,12 +565,18 @@ class DefaultWebsiteRepositoryTest {
 
   private class CountingHistory : HistoryRepository {
     @Volatile var stored: Website? = null
+    @Volatile var insertFailure: Throwable? = null
+    @Volatile var getFailure: Throwable? = null
     val inserts: MutableList<Website> = Collections.synchronizedList(mutableListOf())
     val firstInsert = CompletableDeferred<Unit>()
 
-    override suspend fun get(website: Website): Website? = stored
+    override suspend fun get(website: Website): Website? {
+      getFailure?.let { throw it }
+      return stored
+    }
 
     override suspend fun insert(website: Website) {
+      insertFailure?.let { throw it }
       inserts += website
       firstInsert.complete(Unit)
     }

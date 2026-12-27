@@ -99,6 +99,8 @@ class WebsiteDiskStore @Inject constructor(
                     if (failure == null) failure = e else failure.addSuppressed(e)
                 }
             }
+            // A read during the clear may have put a colour back from the disk.
+            colorCache.clear()
             if (failure != null) throw failure
         }
     }

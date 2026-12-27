@@ -105,18 +105,26 @@ internal constructor(
    * address when nothing answers, which is a failed fetch. A history row without details does
    * not answer, since the page may not have been fetched on that visit, so the network is read
    * again. [saves] says what the read stores; with [readsStores] false it skips the cache and
-   * history and reads the network only.
+   * history and reads the network only. A page read from the network that may be cached also
+   * saves the theme colour it declares for its site, unless [savesColour] is false.
    */
-  private fun lookup(url: String, saves: Saves, readsStores: Boolean = true): Flow<WebsiteLookup> = flow {
+  private fun lookup(
+    url: String,
+    saves: Saves,
+    readsStores: Boolean = true,
+    savesColour: Boolean = true,
+  ): Flow<WebsiteLookup> = flow {
     val startedIn = generation.get()
     val known = if (readsStores) {
       cacheStore.getWebsite(url).filterNotNull().firstOrNull()
-        ?: historyRepository.get(Website(url))?.takeIf { it.hasDetails() }
+        ?: readHistory(url)?.takeIf { it.hasDetails() }
     } else {
       null
     }
     if (known != null) {
-      if (saves == Saves.ALL) scope.launch { if (generation.get() == startedIn) historyRepository.insert(known) }
+      if (saves == Saves.ALL) {
+        launchLogged(url, "History write") { if (generation.get() == startedIn) historyRepository.insert(known) }
+      }
       emit(WebsiteLookup(known, fetchFailed = false, fromNetwork = false))
       return@flow
     }
@@ -124,13 +132,11 @@ internal constructor(
     val remote = webNetworkStore.getWebsite(url).filterNotNull().firstOrNull()
     if (remote != null) {
       if (saves != Saves.NOTHING) {
-        scope.launch {
-          if (fullIncognitoOn() || generation.get() != startedIn) return@launch
+        launchLogged(url, "Page write") {
+          if (fullIncognitoOn() || generation.get() != startedIn) return@launchLogged
           cacheStore.saveWebsite(remote)
-          if (saves == Saves.ALL) {
-            saveOwnColour(remote)
-            historyRepository.insert(remote)
-          }
+          if (savesColour) saveOwnColour(remote)
+          if (saves == Saves.ALL) historyRepository.insert(remote)
         }
       }
       emit(WebsiteLookup(remote, fetchFailed = false))
@@ -139,12 +145,41 @@ internal constructor(
 
     // Nothing found: the page could not be fetched. The visit still goes to history, but the
     // bare address is not cached, so a later lookup fetches the page again.
-    if (saves == Saves.ALL) scope.launch { if (generation.get() == startedIn) historyRepository.insert(Website(url)) }
+    if (saves == Saves.ALL) {
+      launchLogged(url, "History write") { if (generation.get() == startedIn) historyRepository.insert(Website(url)) }
+    }
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.catch { throwable ->
     Timber.e(throwable)
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.flowOn(Dispatchers.IO)
+
+  /**
+   * Runs a background write of a read on the repository's scope. A failure, such as a full disk or
+   * a closed database, is logged with the host only and never reaches the thread's handler.
+   */
+  private fun launchLogged(url: String, what: String, block: suspend () -> Unit) {
+    scope.launch {
+      try {
+        block()
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Timber.e(e, "%s failed for %s", what, WebUrl.hostForLog(url))
+      }
+    }
+  }
+
+  /** The history row of [url], or null when history cannot be read: the lookup then reads the network. */
+  private suspend fun readHistory(url: String): Website? =
+    try {
+      historyRepository.get(Website(url))
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Timber.e(e, "History could not be read for %s", WebUrl.hostForLog(url))
+      null
+    }
 
   /**
    * True while incognito is on, by the tile or by the History screen: then no read stores anything,
@@ -184,13 +219,13 @@ internal constructor(
       Timber.e(e, "Site colour could not be read for %s", WebUrl.hostForLog(url))
       return NO_COLOR
     }
-    if (colour == NO_COLOR) scope.launch { saveWebColor(url, privacy) }
+    if (colour == NO_COLOR) launchLogged(url, "Site colour lookup") { saveWebColor(url, privacy) }
     return colour
   }
 
   /**
    * Saves the theme colour that a page fetched on a visit declares for its site, so a stored
-   * colour follows a site that changed its theme. Called only where the visit may be stored.
+   * colour follows a site that changed its theme. Called only where the page may be cached.
    */
   private suspend fun saveOwnColour(website: Website) {
     val colour = website.themeColor()
@@ -201,7 +236,8 @@ internal constructor(
   override suspend fun saveWebColor(url: String, privacy: Privacy): WebColor {
     if (privacy.isIncognito || fullIncognitoOn()) return WebColor("", NO_COLOR)
     val startedIn = generation.get()
-    val webSite = getWebsiteWithoutHistory(url, privacy).first()
+    // The lookup saves no colour of its own: this read saves the one it settles on below.
+    val webSite = lookup(url, Saves.CACHE_ONLY, savesColour = false).first().website
     val host = Uri.parse(webSite.url).host.orEmpty()
 
     val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite, privacy).second
