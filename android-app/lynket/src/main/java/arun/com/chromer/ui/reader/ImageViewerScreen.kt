@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -49,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,23 +70,64 @@ import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import kotlin.math.max
 
 const val IMAGE_MIN_SCALE = 1f
 const val IMAGE_MAX_SCALE = 3f
 const val IMAGE_DOUBLE_TAP_SCALE = 1.75f
 
 /**
- * Zoom and pan of the image viewer: pinch from 1x to 3x, pan while zoomed (kept inside the image),
- * double tap between 1x and 1.75x.
+ * Zoom and pan of the image viewer: pinch from 1x to 3x, pan inside the drawn image, double tap
+ * between 1x and 1.75x. The image is drawn fitted to the width, so a tall image is taller than the
+ * window and pans at 1x; the pan stops where an edge of the image meets the edge of the window, so
+ * every part can be reached and none is lost off screen.
  */
 class ImageZoom(scale: Float = IMAGE_MIN_SCALE, offset: Offset = Offset.Zero) {
   var scale by mutableFloatStateOf(scale)
     private set
   var offset by mutableStateOf(offset)
     private set
-  var size = IntSize.Zero
+
+  /** The viewer's size in px. A new size (a rotation, a resize) keeps the pan inside the new limits. */
+  var size: IntSize = IntSize.Zero
+    set(value) {
+      if (field == value) return
+      field = value
+      if (contentKnown) offset = clamp(offset)
+    }
+
+  /** Height over width of the image, once it is known; NaN before. */
+  private var aspect by mutableFloatStateOf(Float.NaN)
+
+  private val contentKnown: Boolean get() = !aspect.isNaN() && size.width > 0 && size.height > 0
+
+  /**
+   * The size of the image as drawn at 1x, in px: the viewer's width and the image's height at that
+   * width. Before the image is known it is the viewer's size.
+   */
+  val content: Size
+    get() = if (contentKnown) Size(size.width.toFloat(), size.width * aspect) else Size(size.width.toFloat(), size.height.toFloat())
 
   val zoomed: Boolean get() = scale > IMAGE_MIN_SCALE
+
+  /** How far the image may move from the centre on each axis at the current scale, in px. */
+  private val maxX: Float get() = max(0f, (content.width * scale - size.width) / 2f)
+  private val maxY: Float get() = max(0f, (content.height * scale - size.height) / 2f)
+
+  /** True when some of the image is out of view, so a drag can bring it in. */
+  val canPan: Boolean get() = maxX > 0f || maxY > 0f
+
+  /**
+   * Takes the [intrinsic] size of the loaded image, fitted to the viewer's width, and keeps the
+   * pan inside it. An unknown, empty or endless size changes nothing.
+   */
+  fun fitContent(intrinsic: Size) {
+    if (!intrinsic.isSpecified) return
+    val ratio = intrinsic.height / intrinsic.width
+    if (!ratio.isFinite() || ratio <= 0f) return
+    aspect = ratio
+    if (contentKnown) offset = clamp(offset)
+  }
 
   fun transform(zoomChange: Float, pan: Offset) {
     scale = (scale * zoomChange).coerceIn(IMAGE_MIN_SCALE, IMAGE_MAX_SCALE)
@@ -96,9 +140,9 @@ class ImageZoom(scale: Float = IMAGE_MIN_SCALE, offset: Offset = Offset.Zero) {
   }
 
   private fun clamp(value: Offset): Offset {
-    val maxX = (scale - 1f) * size.width / 2f
-    val maxY = (scale - 1f) * size.height / 2f
-    return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
+    val x = maxX
+    val y = maxY
+    return Offset(value.x.coerceIn(-x, x), value.y.coerceIn(-y, y))
   }
 }
 
@@ -109,8 +153,14 @@ class ImageZoom(scale: Float = IMAGE_MIN_SCALE, offset: Offset = Offset.Zero) {
  * be loaded.
  */
 @Composable
-fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShare: () -> Unit, modifier: Modifier = Modifier) {
-  val zoom = rememberSaveable(saver = imageZoomSaver) { ImageZoom() }
+fun ImageViewerScreen(
+  url: String,
+  privacy: Privacy,
+  onClose: () -> Unit,
+  onShare: () -> Unit,
+  modifier: Modifier = Modifier,
+  zoom: ImageZoom = rememberSaveable(saver = imageZoomSaver) { ImageZoom() },
+) {
   // Recomposes when zoomed flips, not on every pinch frame.
   val zoomed by remember(zoom) { derivedStateOf { zoom.zoomed } }
   var hintSeen by rememberSaveable { mutableStateOf(false) }
@@ -126,6 +176,8 @@ fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShar
         model = rememberImageModel(url, privacy),
         contentDescription = stringResource(R.string.reader_article_image),
         contentScale = ContentScale.FillWidth,
+        // A tall image draws past the viewer's edges, so its ends can be panned into view.
+        clipToBounds = false,
         modifier = Modifier
           .fillMaxSize()
           .onSizeChanged { zoom.size = it }
@@ -135,7 +187,7 @@ fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShar
               hintSeen = true
             })
           }
-          .transformable(transformState, canPan = { zoom.zoomed })
+          .transformable(transformState, canPan = { zoom.canPan })
           // Zoom without a two-finger gesture: screen readers, switch access and keyboards.
           .semantics {
             customActions = listOf(
@@ -165,6 +217,11 @@ fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShar
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               modifier = Modifier.padding(top = 12.dp),
             )
+          }
+          is AsyncImagePainter.State.Success -> {
+            val intrinsic = painter.intrinsicSize
+            LaunchedEffect(intrinsic) { zoom.fitContent(intrinsic) }
+            SubcomposeAsyncImageContent()
           }
           else -> SubcomposeAsyncImageContent()
         }
@@ -213,7 +270,7 @@ fun ImageViewerScreen(url: String, privacy: Privacy, onClose: () -> Unit, onShar
  */
 private val ImageControlPlate = Color.Black.copy(alpha = 0.6f)
 
-private val imageZoomSaver = androidx.compose.runtime.saveable.Saver<ImageZoom, List<Float>>(
+internal val imageZoomSaver = androidx.compose.runtime.saveable.Saver<ImageZoom, List<Float>>(
   save = { listOf(it.scale, it.offset.x, it.offset.y) },
   restore = { ImageZoom(it[0], Offset(it[1], it[2])) },
 )
