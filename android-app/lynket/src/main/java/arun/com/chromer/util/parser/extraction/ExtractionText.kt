@@ -83,12 +83,17 @@ internal fun parseAttrAsInt(element: Element, attr: String): Int = try {
   0
 }
 
+/**
+ * The query parameters of [url], each name and value decoded once. The query is split while it is
+ * still encoded, so a value that holds an encoded `&` (the target of a redirect link) stays whole.
+ * A part without `=` is skipped; a URI without a query gives no parameters.
+ */
 internal fun getQueryParameters(url: URI): Map<String, String> {
   val nameValuePairs = LinkedHashMap<String, String>()
-  // A URI without a query throws here, as it did before; the caller's error handling covers it.
-  val queryParameters = url.query.javaSplit("&")
-  for (nameValuePair in queryParameters) {
-    val equalsSignPosition = nameValuePair.indexOf("=")
+  val query = url.rawQuery ?: return nameValuePairs
+  for (nameValuePair in query.split('&')) {
+    val equalsSignPosition = nameValuePair.indexOf('=')
+    if (equalsSignPosition < 0) continue
     nameValuePairs[URLDecoder.decode(nameValuePair.substring(0, equalsSignPosition), "UTF-8")] =
       URLDecoder.decode(nameValuePair.substring(equalsSignPosition + 1), "UTF-8")
   }
