@@ -22,11 +22,17 @@ import androidx.test.ext.junit.rules.ActivityScenarioRule
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.browsing.article.ArticleActivity
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
+import arun.com.chromer.browsing.customtabs.CustomTabs
+import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.theme.ChromerTheme
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidTest
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -34,10 +40,25 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Frames from a push to the page's start: the change is composed on the first frame, the entry on
- * the second, and its start effect runs right after it, on the third (48 ms). The slide takes
- * about 16 frames, so the page never waits for it.
+ * the second, and its start effect runs right after it, on the third (48 ms), and starts the page
+ * from a background thread with no further frame. The slide takes about 16 frames, so the page
+ * never waits for it.
  */
 private const val MAX_FRAMES_TO_START = 3
+
+/**
+ * A link follows the person's settings: in Slide over with a browser that supports Custom Tabs it
+ * opens in a Custom Tab. Robolectric has no such browser, so one is named here.
+ */
+private fun LynketRobolectricSuite.aCustomTabBrowserInSlideOver() {
+  preferences.browsingMode(BrowsingMode.SlideOver)
+  mockkObject(CustomTabs.Companion)
+  every { CustomTabs.getCustomTabSupportingPackages(any()) } returns listOf(BROWSER)
+  every { CustomTabs.customTabPackage(any()) } returns BROWSER
+  every { CustomTabs.customTabPackageAmong(any(), any()) } returns BROWSER
+}
+
+private const val BROWSER = "com.android.chrome"
 
 private val fakes = LynketEntries(
   home = { Text("fake home") },
@@ -66,12 +87,20 @@ private fun startFrom(
   composeRule.runOnUiThread { navigator.navigate(key) }
   var frames = 0
   var started: Intent? = null
-  while (started == null && frames < 10) {
+  while (started == null && frames < MAX_FRAMES_TO_START) {
     composeRule.mainClock.advanceTimeByFrame()
     composeRule.waitForIdle()
     frames++
     started = shadow.nextStartedActivity
   }
+  // The decision of how the link opens reads the settings and the open tabs off the main thread.
+  // The motion stays held at this frame while it runs: a page that starts now did not wait for it.
+  val deadline = System.currentTimeMillis() + 5_000
+  while (started == null && System.currentTimeMillis() < deadline) {
+    Thread.sleep(10)
+    started = shadow.nextStartedActivity
+  }
+  if (started == null) frames++
   assertWithMessage("frames before the page started").that(frames).isAtMost(MAX_FRAMES_TO_START)
   return started!! to navigator
 }
@@ -92,7 +121,11 @@ class EntryHandOffTest : LynketRobolectricSuite() {
   @Before
   fun reset() {
     clearPreferences()
+    aCustomTabBrowserInSlideOver()
   }
+
+  @After
+  fun unmock() = unmockkObject(CustomTabs.Companion)
 
   @Test
   fun aLinkStartsItsPageOnTheFirstFrame() {
@@ -128,7 +161,11 @@ class EntryHandOffAnimationsOffTest : LynketRobolectricSuite() {
   @Before
   fun reset() {
     clearPreferences()
+    aCustomTabBrowserInSlideOver()
   }
+
+  @After
+  fun unmock() = unmockkObject(CustomTabs.Companion)
 
   @Test
   fun aLinkStartsItsPageOnTheFirstFrame() {
