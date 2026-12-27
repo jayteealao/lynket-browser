@@ -28,7 +28,8 @@ import android.util.Pair
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.common.qualifiers.Network
 import arun.com.chromer.data.history.HistoryRepository
-import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.data.StoreGuard
+import arun.com.chromer.data.WriteGeneration
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
@@ -56,7 +57,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -70,7 +70,7 @@ internal constructor(
   @param:Disk private val cacheStore: WebsiteStore,
   @param:Network private val webNetworkStore: WebsiteStore,
   private val historyRepository: HistoryRepository,
-  private val preferencesRepository: UserPreferencesRepository,
+  private val storeGuard: StoreGuard,
   @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : WebsiteRepository {
 
@@ -80,7 +80,7 @@ internal constructor(
   private val inFlight = ConcurrentHashMap<String, Deferred<Website?>>()
 
   /** Counts the clears of the stored pages; a read that started before a clear stores nothing after it. */
-  private val generation = AtomicInteger()
+  private val generation = WriteGeneration()
 
   override fun getWebsite(url: String, privacy: Privacy): Flow<Website> = lookUpWebsite(url, privacy).map { it.website }
 
@@ -122,7 +122,7 @@ internal constructor(
     readsStores: Boolean = true,
     savesColour: Boolean = true,
   ): Flow<WebsiteLookup> = flow {
-    val startedIn = generation.get()
+    val startedIn = generation.begin()
     val known = if (readsStores) {
       cacheStore.getWebsite(url).filterNotNull().firstOrNull()
         ?: readHistory(url)?.takeIf { it.hasDetails() }
@@ -131,7 +131,7 @@ internal constructor(
     }
     if (known != null) {
       if (saves == Saves.ALL) {
-        launchLogged(url, "History write") { if (generation.get() == startedIn) historyRepository.insert(known) }
+        launchLogged(url, "History write") { if (generation.isCurrent(startedIn)) historyRepository.insert(known) }
       }
       emit(WebsiteLookup(known, fetchFailed = false, fromNetwork = false))
       return@flow
@@ -141,7 +141,7 @@ internal constructor(
     if (remote != null) {
       if (saves != Saves.NOTHING) {
         launchLogged(url, "Page write") {
-          if (fullIncognitoOn() || generation.get() != startedIn) return@launchLogged
+          if (storeGuard.incognitoOn() || !generation.isCurrent(startedIn)) return@launchLogged
           cacheStore.saveWebsite(remote)
           if (savesColour) saveOwnColour(remote)
           if (saves == Saves.ALL) historyRepository.insert(remote)
@@ -154,7 +154,7 @@ internal constructor(
     // Nothing found: the page could not be fetched. The visit still goes to history, but the
     // bare address is not cached, so a later lookup fetches the page again.
     if (saves == Saves.ALL) {
-      launchLogged(url, "History write") { if (generation.get() == startedIn) historyRepository.insert(Website(url)) }
+      launchLogged(url, "History write") { if (generation.isCurrent(startedIn)) historyRepository.insert(Website(url)) }
     }
     emit(WebsiteLookup(Website(url), fetchFailed = true))
   }.catch { throwable ->
@@ -217,14 +217,6 @@ internal constructor(
     }
 
   /**
-   * True while incognito is on, by the tile or by the History screen: then no read stores anything,
-   * also one from a normal page that was open before incognito was turned on. Read in the coroutine
-   * of each write, so a read that started just before the switch stores nothing after it.
-   */
-  private suspend fun fullIncognitoOn(): Boolean =
-    preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
-
-  /**
    * A parsed page always has a canonical address, so a page without a title has details too. A file
    * that is not a page, such as an image, has none; the cache keeps its answer.
    */
@@ -269,22 +261,22 @@ internal constructor(
   }
 
   override suspend fun saveWebColor(url: String, privacy: Privacy): WebColor {
-    if (privacy.isIncognito || fullIncognitoOn()) return WebColor("", NO_COLOR)
-    val startedIn = generation.get()
+    if (privacy.isIncognito || storeGuard.incognitoOn()) return WebColor("", NO_COLOR)
+    val startedIn = generation.begin()
     // The lookup saves no colour of its own: this read saves the one it settles on below.
     val webSite = lookup(url, Saves.CACHE_ONLY, savesColour = false).first().website
     val host = Uri.parse(webSite.url).host.orEmpty()
 
     val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite, privacy).second
     // Read again after the fetch: incognito may have been turned on while the page was read.
-    if (color == NO_COLOR || host.isEmpty() || fullIncognitoOn() || generation.get() != startedIn) {
+    if (color == NO_COLOR || host.isEmpty() || storeGuard.incognitoOn() || !generation.isCurrent(startedIn)) {
       return WebColor("", NO_COLOR)
     }
     return cacheStore.saveWebsiteColor(host, color)
   }
 
   override suspend fun clearCache() {
-    generation.incrementAndGet()
+    generation.invalidate()
     cacheStore.clearCache()
   }
 

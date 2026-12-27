@@ -11,8 +11,8 @@
 
 package arun.com.chromer.browsing.article
 
-import arun.com.chromer.data.webarticle.model.WebArticle
-import arun.com.chromer.util.parser.extraction.legacyText
+import arun.com.chromer.util.parser.extraction.isReaderListItem
+import arun.com.chromer.util.parser.extraction.yieldsReaderBlock
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -32,12 +32,6 @@ sealed interface BlockKind {
 data class ArticleBlock(val kind: BlockKind, val html: String)
 
 /**
- * True when the reader can show this article: it has at least one block by [articleBlocks]. An
- * article without one is not stored, so Retry reads the page again.
- */
-fun WebArticle.hasReaderBlocks(): Boolean = elements?.let(::articleBlocks).orEmpty().isNotEmpty()
-
-/**
  * The article's elements as blocks, in page order, by the legacy tag rules: `p`, `h1`..`h6`,
  * `blockquote`, `pre`, list items of `ul` and `ol`, anything else as plain text. A list element
  * gives one block per item. Images and elements without text are left out, as the stores and the
@@ -46,14 +40,14 @@ fun WebArticle.hasReaderBlocks(): Boolean = elements?.let(::articleBlocks).orEmp
  */
 fun articleBlocks(elements: Iterable<Element>): List<ArticleBlock> = buildList {
   for (element in elements) {
-    if (element.legacyText().isBlank()) continue
+    if (!element.yieldsReaderBlock()) continue
     when (val tag = element.tagName().lowercase()) {
       "p" -> add(ArticleBlock(BlockKind.Paragraph, element.html()))
       "h1", "h2", "h3", "h4", "h5", "h6" -> add(ArticleBlock(BlockKind.Heading(tag[1].digitToInt()), element.html()))
       "blockquote" -> add(ArticleBlock(BlockKind.Quote, element.html()))
       "pre" -> add(ArticleBlock(BlockKind.Code, element.preformattedText().trimEnd()))
       "img" -> Unit
-      "ul", "ol" -> element.children().filter { it.tagName().equals("li", true) && it.legacyText().isNotBlank() }
+      "ul", "ol" -> element.children().filter { it.isReaderListItem() }
         .forEachIndexed { i, li ->
           add(ArticleBlock(if (tag == "ul") BlockKind.Bullet else BlockKind.Numbered(i + 1), li.html()))
         }

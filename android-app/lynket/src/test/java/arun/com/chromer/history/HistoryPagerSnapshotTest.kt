@@ -11,6 +11,7 @@
 
 package arun.com.chromer.history
 
+import arun.com.chromer.data.history.StoredPages
 import android.content.Context
 import androidx.paging.testing.asSnapshot
 import androidx.room3.Room
@@ -77,7 +78,7 @@ class HistoryPagerSnapshotTest {
     val historyDatabase = HistoryDatabase(context, legacyImport = null, clock = clock) { database }
     store = RoomHistoryStore(historyDatabase, clock)
     vm = ModernHistoryViewModel(
-      ModernHistoryRepository(historyDatabase, ioDispatcher = dispatcher),
+      ModernHistoryRepository(historyDatabase, ioDispatcher = dispatcher, storedPages = StoredPages {}),
       mockk<Preferences>(relaxed = true),
       mockk<UserPreferencesRepository>(relaxed = true),
       mockk<EventBus>(relaxed = true),

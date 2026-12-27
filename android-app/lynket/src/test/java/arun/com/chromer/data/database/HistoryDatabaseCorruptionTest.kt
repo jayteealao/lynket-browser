@@ -11,6 +11,7 @@
 
 package arun.com.chromer.data.database
 
+import arun.com.chromer.data.history.StoredPages
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import arun.com.chromer.data.database.legacy.LegacyHistoryImport
@@ -177,7 +178,7 @@ class HistoryDatabaseCorruptionTest {
 
   private suspend fun assertBrokenFileHandled(checkKept: (File) -> Unit) {
     val store = RoomHistoryStore(historyDatabase, clock)
-    val history = ModernHistoryRepository(historyDatabase, Dispatchers.Unconfined)
+    val history = ModernHistoryRepository(historyDatabase, Dispatchers.Unconfined, StoredPages {})
 
     assertThat(history.getRecents().first()).isEmpty()
     assertThat(tree.errors).isNotEmpty()

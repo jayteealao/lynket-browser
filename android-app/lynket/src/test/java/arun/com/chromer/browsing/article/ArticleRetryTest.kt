@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.article
 
+import arun.com.chromer.data.StoreGuard
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
@@ -58,7 +59,7 @@ class ArticleRetryTest {
   private val repository = DefaultWebArticleRepository(
     network,
     cache,
-    mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns flowOf(UserPreferences()) },
+    StoreGuard(mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns flowOf(UserPreferences()) }),
   )
   private val providers = mockk<SearchProviders> {
     every { selectedProvider } returns flowOf(SearchProvider("Duck Duck Go", Uri.EMPTY, "https://duckduckgo.com/?q="))

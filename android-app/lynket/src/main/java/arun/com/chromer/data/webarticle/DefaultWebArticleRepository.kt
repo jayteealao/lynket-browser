@@ -21,19 +21,17 @@
 
 package arun.com.chromer.data.webarticle
 
-import arun.com.chromer.browsing.article.hasReaderBlocks
+import arun.com.chromer.data.StoreGuard
+import arun.com.chromer.data.WriteGeneration
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.common.qualifiers.Network
-import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.webarticle.model.WebArticle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import arun.com.chromer.shared.Privacy
 import timber.log.Timber
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -47,14 +45,14 @@ import javax.inject.Singleton
 class DefaultWebArticleRepository @Inject constructor(
     @Network private val articleNetworkStore: WebArticleStore,
     @Disk private val articleCacheStore: WebArticleStore,
-    private val preferencesRepository: UserPreferencesRepository,
+    private val storeGuard: StoreGuard,
 ) : WebArticleRepository {
 
     /** Counts the clears; a read that started before a clear stores nothing after it. */
-    private val generation = AtomicInteger()
+    private val generation = WriteGeneration()
 
     override fun getWebArticle(url: String, privacy: Privacy): Flow<WebArticle> = flow {
-        val startedIn = generation.get()
+        val startedIn = generation.begin()
         // A stored article the reader cannot show (stored before unreadable ones were kept out) is
         // a miss, so the page is read again.
         val cachedArticle = articleCacheStore.getWebArticle(url)?.takeIf { it.hasReaderBlocks() }
@@ -70,13 +68,13 @@ class DefaultWebArticleRepository @Inject constructor(
         // so a redirected page is found on the next read.
         // An article the reader cannot show is shown as the error, and not stored, so Retry reads
         // the page again.
-        val stores = networkArticle.hasReaderBlocks() && !privacy.isIncognito && generation.get() == startedIn &&
-            !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
+        val stores = networkArticle.hasReaderBlocks() && !privacy.isIncognito && generation.isCurrent(startedIn) &&
+            !storeGuard.incognitoOn()
         emit(if (stores) articleCacheStore.saveWebArticle(networkArticle, url) else networkArticle)
     }.flowOn(Dispatchers.IO)
 
     override suspend fun clearCache() {
-        generation.incrementAndGet()
+        generation.invalidate()
         articleCacheStore.clearCache()
     }
 }

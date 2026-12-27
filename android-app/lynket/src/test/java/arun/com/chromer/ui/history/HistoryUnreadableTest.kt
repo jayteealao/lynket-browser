@@ -11,6 +11,7 @@
 
 package arun.com.chromer.ui.history
 
+import arun.com.chromer.data.history.StoredPages
 import android.app.Application
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -67,7 +68,7 @@ class HistoryUnreadableTest {
       every { customTabPackage() } returns null
     }
     val viewModel = ModernHistoryViewModel(
-      ModernHistoryRepository(history.database, Dispatchers.IO),
+      ModernHistoryRepository(history.database, Dispatchers.IO, StoredPages {}),
       preferences,
       mockk<UserPreferencesRepository>(relaxed = true),
       mockk<EventBus>(relaxed = true),

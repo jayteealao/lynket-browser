@@ -11,6 +11,7 @@
 
 package arun.com.chromer.data.webarticle
 
+import arun.com.chromer.data.StoreGuard
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
 import arun.com.chromer.data.webarticle.model.WebArticle
@@ -37,7 +38,7 @@ class DefaultWebArticleRepositoryTest {
   private val repository = DefaultWebArticleRepository(
     network,
     cache,
-    mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings },
+    StoreGuard(mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings }),
   )
 
   @Test

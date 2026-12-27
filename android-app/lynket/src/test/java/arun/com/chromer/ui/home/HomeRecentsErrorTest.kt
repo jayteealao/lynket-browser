@@ -11,6 +11,7 @@
 
 package arun.com.chromer.ui.home
 
+import arun.com.chromer.data.history.StoredPages
 import android.app.Application
 import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasTestTag
@@ -77,7 +78,7 @@ class HomeRecentsErrorTest {
     val viewModel = ModernHomeViewModel(
       savedState = SavedStateHandle(),
       application = app,
-      historyRepository = ModernHistoryRepository(history.database, Dispatchers.IO),
+      historyRepository = ModernHistoryRepository(history.database, Dispatchers.IO, StoredPages {}),
       preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true) {
         every { userPreferencesFlow } returns preferences
       },

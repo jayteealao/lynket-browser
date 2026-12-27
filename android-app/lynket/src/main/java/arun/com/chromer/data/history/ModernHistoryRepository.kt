@@ -46,7 +46,7 @@ import javax.inject.Singleton
 class ModernHistoryRepository @Inject constructor(
     private val historyDatabase: HistoryDatabase,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    private val storedPages: StoredPages = StoredPages {},
+    private val storedPages: StoredPages,
 ) {
 
     /**
