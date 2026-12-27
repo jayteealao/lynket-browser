@@ -73,6 +73,11 @@ import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
 import arun.com.chromer.browsing.menu.BrowsingMenuItem
 import arun.com.chromer.browsing.menu.MenuPlacement
+import arun.com.chromer.browsing.menu.BrowsingScreen
+import arun.com.chromer.browsing.menu.browsingBottomBarItems
+import arun.com.chromer.ui.theme.ChromerTheme
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 
 /** The test tag of a menu or bottom-bar item: `menu-<id name>`, for example `menu-menu_share`. */
 @Composable
@@ -274,4 +279,18 @@ class HideOnScrollState(initialOffset: Float = 0f, private val canScroll: () -> 
 fun rememberHideOnScrollState(canScroll: () -> Boolean = { true }): HideOnScrollState {
   val current by rememberUpdatedState(canScroll)
   return remember { HideOnScrollState { current() } }
+}
+
+@Preview(name = "Web view bottom bar, 200% text", widthDp = 360, fontScale = 2f)
+@Composable
+private fun BrowsingBottomBarLargeFontPreview() {
+  val context = LocalContext.current
+  ChromerTheme {
+    BrowsingBottomBar(
+      items = browsingBottomBarItems(BrowsingScreen.WebView, bottomBar = true, text = context::getString),
+      containerColour = MaterialTheme.colorScheme.surfaceContainer,
+      contentColour = MaterialTheme.colorScheme.onSurfaceVariant,
+      onItem = {},
+    )
+  }
 }

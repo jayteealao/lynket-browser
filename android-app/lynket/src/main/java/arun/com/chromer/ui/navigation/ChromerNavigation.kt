@@ -48,7 +48,9 @@ import androidx.navigation3.ui.NavDisplay
 import arun.com.chromer.R
 import arun.com.chromer.ui.about.AboutScreen
 import arun.com.chromer.ui.changelog.ChangelogDialog
+import androidx.compose.ui.tooling.preview.Preview
 import arun.com.chromer.ui.components.ErrorState
+import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.components.ReachableErrorState
 import arun.com.chromer.ui.intro.IntroScreen
 import arun.com.chromer.ui.tips.TipsScreen
@@ -214,3 +216,11 @@ internal fun LinkErrorScreen(url: String, onBack: () -> Unit) {
 
 /** The most lines of a link that is not a web address the error shows; the rest ends in an ellipsis. */
 internal const val LINK_ERROR_ADDRESS_LINES = 4
+
+@Preview(name = "Link error, long address, short window, 200% text", heightDp = 320, fontScale = 2f)
+@Composable
+private fun LinkErrorLongAddressPreview() {
+  ChromerTheme {
+    LinkErrorScreen(url = "intent://" + "very-long-segment/".repeat(34), onBack = {})
+  }
+}

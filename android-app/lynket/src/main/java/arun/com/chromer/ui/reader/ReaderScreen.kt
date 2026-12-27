@@ -13,7 +13,14 @@ package arun.com.chromer.ui.reader
 
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
+import android.content.res.Configuration
 import arun.com.chromer.browsing.article.ArticleBlock
+import arun.com.chromer.browsing.article.BlockKind
+import arun.com.chromer.browsing.menu.BrowsingScreen
+import arun.com.chromer.browsing.menu.browsingBottomBarItems
+import arun.com.chromer.ui.theme.ChromerTheme
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
@@ -454,3 +461,56 @@ fun ReaderSkeleton(modifier: Modifier = Modifier) {
     Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
+
+/** The reader with the sample article, no keywords, and its bottom bar, for the previews. */
+@Composable
+private fun ReaderPreview(state: ReaderState) {
+  val context = LocalContext.current
+  ChromerTheme {
+    ReaderScreen(
+      state = state,
+      menuItems = emptyList(),
+      bottomBarItems = browsingBottomBarItems(BrowsingScreen.Article, bottomBar = true, text = context::getString),
+      textSizeIncrement = 0,
+      savedTextSizeIncrement = 0,
+      accent = MaterialTheme.colorScheme.primary,
+      onClose = {},
+      onMenuItem = {},
+      onRetry = {},
+      onOpenInBrowser = {},
+      onImage = {},
+      onKeyword = {},
+      onTextSizeChange = {},
+      onSaveTextSize = {},
+      privacy = Privacy.Normal,
+    )
+  }
+}
+
+@Preview(name = "Error, short window, 200% text", heightDp = 320, fontScale = 2f)
+@Composable
+private fun ReaderErrorShortPreview() = ReaderPreview(ReaderState.Error)
+
+@Preview(name = "Error, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ReaderErrorDarkPreview() = ReaderPreview(ReaderState.Error)
+
+@Preview(name = "Content")
+@Composable
+private fun ReaderContentPreview() = ReaderPreview(
+  ReaderState.Content(
+    ReaderArticle(
+      url = "https://example.com/article",
+      title = "A quiet place to read",
+      siteName = "Example News",
+      imageUrl = "",
+      keywords = emptyList(),
+      blocks = listOf(
+        ArticleBlock(BlockKind.Paragraph, "The reader keeps the words of a page and leaves the rest behind."),
+        ArticleBlock(BlockKind.Heading(2), "Made for reading"),
+        ArticleBlock(BlockKind.Paragraph, "Its column stays at a comfortable width, and its text size follows yours."),
+        ArticleBlock(BlockKind.Quote, "A page is easier to read when nothing else moves."),
+      ),
+    ),
+  ),
+)
