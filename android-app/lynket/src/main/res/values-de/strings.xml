@@ -83,7 +83,6 @@
   <string name="share_ideas">Teile deine Ideen!</string>
   <string name="support_development">Unterstütze die Entwicklung</string>
   <string name="consider_donation">Denke über eine Spende nach</string>
-  <string name="add_to_circles">Zu Google+ Kreisen hinzufügen</string>
   <string name="follow_twitter">Auf Twitter folgen</string>
   <string name="connect_linkedIn">Mit LinkedIn verbinden</string>
   <string name="more_apps">Mehr Apps</string>
@@ -191,7 +190,6 @@
   <string name="chromer_flexible">Flexibel</string>
   <string name="tutorial_amp_intro">Lynket kann AMP-Seiten automatisch finden und laden, was zu einer schnelleren und flüssigerem Leseerfahrung führt.</string>
   <string name="illustrations_and_video">Bilder und Video</string>
-  <string name="beta_testers">Google+ Beta-Tester</string>
   <string name="tips">Tipps</string>
   <string name="tips_description">Schau dir die Tipps an, um das Beste aus Lynket herauszuholen</string>
   <string name="choose_provider_tip">Lynket unterstützt jeden Browser, der das Custom-Tab-Protokoll implementiert hat. Lynket übernimmt auch das Verhalten des gewählten Anbieters. Zum Beispiel, wenn Sie Brave benuzten, wird der Adblocker aktiviert.</string>

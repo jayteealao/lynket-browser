@@ -84,7 +84,6 @@
   <string name="share_ideas">Podijelite svoje ideje!</string>
   <string name="support_development">Podrži razvoj</string>
   <string name="consider_donation">Razmislite o donaciji.</string>
-  <string name="add_to_circles">Dodaj u krugove na Google+</string>
   <string name="follow_twitter">Prati na Twitteru</string>
   <string name="connect_linkedIn">Poveži se na LinkedInu</string>
   <string name="more_apps">Više aplikacija</string>
@@ -303,7 +302,6 @@
   <string name="chromer_flexible">Fleksibilno</string>
   <string name="tutorial_amp_intro">Lynket može pronaći i učitati AMP stranice automatski što rezultira bržim učitavanjem i lakšim čitanjem.</string>
   <string name="illustrations_and_video">Ilustracije i video</string>
-  <string name="beta_testers">Google+ beta testeri</string>
   <string name="tips">Savjeti</string>
   <string name="tips_description">Pogledajte savjete kako bi izvukli najbolje iz Lynketa</string>
   <string name="choose_provider_tip">Lynket podržava bilo koji preglednik koji sadrži protokol za prilagođene kartice. Lynket također prisvaja ponašanje pružatelja. Na primjer, korištenje Bravea će omogućiti blokiranje oglasa.</string>

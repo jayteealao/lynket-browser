@@ -40,7 +40,6 @@ object Constants {
     const val GOOGLE_URL = "https://www.google.com/"
     const val CUSTOM_TAB_URL = "https://developer.chrome.com/multidevice/android/customtabs#whentouse"
     const val APP_TESTING_URL = "https://play.google.com/apps/testing/arun.com.chromer"
-    const val G_COMMUNITY_URL = "https://plus.google.com/communities/109754631011301174504"
     const val G_SEARCH_URL = "https://www.google.com/search?q="
 
     // Objects

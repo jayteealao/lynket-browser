@@ -84,7 +84,6 @@
   <string name="share_ideas">Поделитесь своими идеями!</string>
   <string name="support_development">Поддержать разработку</string>
   <string name="consider_donation">Рассмотреть пожертвование</string>
-  <string name="add_to_circles">Добавить в Круги Google+</string>
   <string name="follow_twitter">Подписаться в Twitter</string>
   <string name="connect_linkedIn">Присоединиться в LinkedIn</string>
   <string name="more_apps">Больше приложений</string>
@@ -264,7 +263,6 @@
   <string name="chromer_flexible">Гибкий</string>
   <string name="tutorial_amp_intro">Lynket может автоматически находить и загружать страницы AMP, что приводит к более быстрому и плавному чтению.</string>
   <string name="illustrations_and_video">Иллюстрации и видео</string>
-  <string name="beta_testers">Бета тестеры в Google+</string>
   <string name="tips">Подсказки</string>
   <string name="tips_description">См. Советы, чтобы получить максимум от Lynket</string>
   <string name="choose_provider_tip">Lynket поддерживает любой браузер, реализующий протокол пользовательской вкладки. Lynket также наследует поведение от выбранного провайдера. Например, использование Brave позволит использовать adblock.</string>

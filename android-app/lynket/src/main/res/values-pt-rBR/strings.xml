@@ -84,7 +84,6 @@
   <string name="share_ideas">Compartilhe ideias!</string>
   <string name="support_development">Apoiar o desenvolvimento</string>
   <string name="consider_donation">Considere uma doação</string>
-  <string name="add_to_circles">Adicionar aos Círculos do G+</string>
   <string name="follow_twitter">Seguir no Twitter</string>
   <string name="connect_linkedIn">Conectar ao LinkedIn</string>
   <string name="more_apps">Mais apps</string>
@@ -303,7 +302,6 @@
   <string name="chromer_flexible">Flexivel</string>
   <string name="tutorial_amp_intro">O Lynket irá encontrar a carregar páginas AMP automaticamente, resultando em uma experiência mais fluida de navegação.</string>
   <string name="illustrations_and_video">Ilustrações e Vídeo</string>
-  <string name="beta_testers">Beta testers do Google+</string>
   <string name="tips">Dicas</string>
   <string name="tips_description">Ver dicas para obter o melhor do Lynket</string>
   <string name="choose_provider_tip">O Lynket suporta qualquer navegador com implementação de Abas Personalizadas. O Lynket pode herdar funções do provedor escolhido. Por exemplo, usar o Navegador Brave, irá bloquear anúncios.</string>

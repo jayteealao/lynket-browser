@@ -36,7 +36,6 @@ import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Brush
@@ -45,7 +44,6 @@ import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Work
 import androidx.compose.material.icons.outlined.AlternateEmail
-import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -129,7 +127,6 @@ fun aboutSections(): List<AboutSection> = listOf(
     stringResource(R.string.author),
     listOf(
       AboutRow(Constants.ME, Constants.LOCATION, image = R.drawable.arun),
-      AboutRow(stringResource(R.string.add_to_circles), icon = Icons.Outlined.AddCircleOutline, link = "http://google.com/+arunkumar5592"),
       AboutRow(stringResource(R.string.follow_twitter), icon = Icons.Outlined.AlternateEmail, link = "https://twitter.com/arunkumar_9t2"),
       AboutRow(stringResource(R.string.connect_linkedIn), icon = Icons.Outlined.Work, link = "http://in.linkedin.com/in/arunkumar9t2"),
       AboutRow(stringResource(R.string.fork_on_github), icon = Icons.Outlined.Code, link = "https://github.com/arunkumar9t2/"),
@@ -143,18 +140,9 @@ fun aboutSections(): List<AboutSection> = listOf(
   AboutSection(
     stringResource(R.string.credits),
     listOf(
-      AboutRow("Patryk Goworowski", stringResource(R.string.icon_design), Icons.Outlined.Palette, link = "https://plus.google.com/+PatrykGoworowski"),
-      AboutRow(
-        "Max Patchs",
-        stringResource(R.string.illustrations_and_video),
-        Icons.Outlined.Brush,
-        link = "https://plus.google.com/+Windows10-tutorialsBlogspot",
-      ),
-      AboutRow(
-        stringResource(R.string.beta_testers),
-        icon = Icons.Outlined.Groups,
-        link = "https://plus.google.com/communities/109754631011301174504",
-      ),
+      // Their links went to Google+, which is gone; the credit stays without a link.
+      AboutRow("Patryk Goworowski", stringResource(R.string.icon_design), Icons.Outlined.Palette),
+      AboutRow("Max Patchs", stringResource(R.string.illustrations_and_video), Icons.Outlined.Brush),
     ),
   ),
 )
