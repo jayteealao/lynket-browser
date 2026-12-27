@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -171,43 +172,86 @@ fun IntroContent(
         )
       }
       val last = pagerState.currentPage == IntroPages.lastIndex
-      Row(
+      IntroBottomBar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Box(Modifier.widthIn(min = 96.dp)) {
-          if (!last) {
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("intro-skip")) {
-              Text(stringResource(R.string.skip))
+        start = {
+          Box(Modifier.widthIn(min = 96.dp)) {
+            if (!last) {
+              TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("intro-skip")) {
+                Text(stringResource(R.string.skip))
+              }
             }
           }
-        }
-        PageDots(pagerState.currentPage, IntroPages.size, Modifier.weight(1f))
+        },
+        dots = { PageDots(pagerState.currentPage, IntroPages.size) },
         // On the last page Set as default is the one filled button; Done is a text button there.
-        Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterEnd) {
-          if (last) {
-            TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("intro-done")) {
-              Text(stringResource(R.string.done))
-            }
-          } else {
-            Button(
-              onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
-              modifier = Modifier.heightIn(min = 48.dp).testTag("intro-next"),
-            ) {
-              Text(stringResource(R.string.intro_next))
+        end = {
+          Box(Modifier.widthIn(min = 96.dp), contentAlignment = Alignment.CenterEnd) {
+            if (last) {
+              TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp).testTag("intro-done")) {
+                Text(stringResource(R.string.done))
+              }
+            } else {
+              Button(
+                onClick = { scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) } },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("intro-next"),
+              ) {
+                Text(stringResource(R.string.intro_next))
+              }
             }
           }
-        }
+        },
+      )
+    }
+  }
+}
+
+/**
+ * The intro's bottom bar: Skip at the start, Next or Done at the end and the page dots between
+ * them. When all three fit on one line they sit there, the dots centred in the space between the
+ * buttons. When they do not, as in a narrow window or with large text, the dots get a centred line
+ * of their own and the buttons go on the line under it, 8 dp apart, so no dot is ever cut off.
+ */
+@Composable
+private fun IntroBottomBar(
+  start: @Composable () -> Unit,
+  dots: @Composable () -> Unit,
+  end: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Layout(contents = listOf(start, dots, end), modifier = modifier) { (startPart, dotsPart, endPart), constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val s = startPart.single().measure(loose)
+    val d = dotsPart.single().measure(loose)
+    val e = endPart.single().measure(loose)
+    val width = constraints.maxWidth
+    if (s.width + d.width + e.width <= width) {
+      val height = maxOf(s.height, d.height, e.height).coerceAtLeast(constraints.minHeight)
+      layout(width, height) {
+        s.place(0, (height - s.height) / 2)
+        e.place(width - e.width, (height - e.height) / 2)
+        val gap = width - s.width - e.width
+        d.place(s.width + (gap - d.width) / 2, (height - d.height) / 2)
+      }
+    } else {
+      val spacing = 8.dp.roundToPx()
+      val buttons = maxOf(s.height, e.height)
+      val height = (d.height + spacing + buttons).coerceAtLeast(constraints.minHeight)
+      layout(width, height) {
+        d.place((width - d.width) / 2, 0)
+        val top = d.height + spacing
+        s.place(0, top + (buttons - s.height) / 2)
+        e.place(width - e.width, top + (buttons - e.height) / 2)
       }
     }
   }
 }
 
 @Composable
-private fun PageDots(current: Int, count: Int, modifier: Modifier) {
+private fun PageDots(current: Int, count: Int) {
   val description = stringResource(R.string.intro_page_indicator, current + 1, count)
   Row(
-    modifier = modifier.semantics { contentDescription = description },
+    modifier = Modifier.testTag("intro-dots").semantics { contentDescription = description },
     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     verticalAlignment = Alignment.CenterVertically,
   ) {
