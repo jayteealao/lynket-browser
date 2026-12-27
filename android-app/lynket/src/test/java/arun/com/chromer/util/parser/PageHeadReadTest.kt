@@ -145,7 +145,19 @@ class PageHeadReadTest {
 
     assertThat(started.elapsedNow()).isLessThan(20.seconds)
     assertThat(website?.url).isEqualTo(server.url("/article"))
-    assertThat(server.written.get()).isLessThan(HeadLimits.DEFAULT.maxBytes + 256L * 1024)
+    // The socket buffers of the loopback hold some bytes beyond what the reader took (about 0.5 MB
+    // on Windows), so this bound only shows that the read stopped.
+    assertThat(server.written.get()).isLessThan(HeadLimits.DEFAULT.maxBytes + 2L * 1024 * 1024)
+  }
+
+  @Test(timeout = 30_000)
+  fun theReadTakesNoMoreThanItsSizeLimit() {
+    val server = serve(endless("text/html"))
+
+    val head = WebsiteUtilities.headString(server.url("/article"), HeadLimits(maxBytes = 16 * 1024, deadline = 15.seconds))
+
+    // The bytes up to the limit, and the line break that ends the last line read.
+    assertThat(head).hasLength(16 * 1024 + 1)
   }
 
   @Test(timeout = 30_000)

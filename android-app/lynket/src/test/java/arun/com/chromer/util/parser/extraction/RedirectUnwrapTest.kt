@@ -60,9 +60,11 @@ class RedirectUnwrapTest {
   }
 
   @Test
-  fun aBrokenEscapeKeepsTheLink() {
-    // The parser may write the broken escape another way; the link is not unwrapped and nothing throws.
-    assertThat(unwrap("https://www.google.com/url?q=%E0%A4%A")).startsWith("https://www.google.com/url?q=")
+  fun aTargetThatIsNotAValidAddressKeepsTheLink() {
+    // The target decodes to an address with a space and a bar, which a URI cannot hold.
+    val url = "https://l.facebook.com/l.php?u=https%3A%2F%2Fsite.com%2Fa%20b%7C&h=AT0"
+
+    assertThat(unwrap(url)).isEqualTo(url)
   }
 
   @Test
