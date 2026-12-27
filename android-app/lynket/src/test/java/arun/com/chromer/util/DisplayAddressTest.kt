@@ -85,4 +85,12 @@ class DisplayAddressTest {
     assertThat(rowTitle(null, "  ")).isEmpty()
     assertThat(displayAddress("https://")).isEmpty()
   }
+
+  @Test
+  fun aBackslashEndsTheHostAsInABrowser() {
+    val url = "https://evil.com\\@good.com/"
+    assertThat(displayHost(url)).isEqualTo("evil.com")
+    assertThat(displayAddress(url)).startsWith("evil.com")
+    assertThat(rowTitle(null, url)).isEqualTo("evil.com")
+  }
 }

@@ -54,9 +54,13 @@ private fun stripWebScheme(address: String): String? =
   WEB_PREFIXES.firstOrNull { address.startsWith(it, ignoreCase = true) }
     ?.let { address.substring(it.length) }
 
-/** The index where the authority (`user@host:port`) of [rest] ends: the first `/`, `?` or `#`. */
+/**
+ * The index where the authority (`user@host:port`) of [rest] ends: the first `/`, `?`, `#` or
+ * `\`. Browsers read a `\` in a web address as `/`, so `evil.com\@good.com` loads `evil.com`.
+ */
 private fun authorityEnd(rest: String): Int =
-  rest.indexOfFirst { it == '/' || it == '?' || it == '#' }.let { if (it < 0) rest.length else it }
+  rest.indexOfFirst { it == '/' || it == '?' || it == '#' || it == '\\' }
+    .let { if (it < 0) rest.length else it }
 
 /** Drops a leading `www.` only when the rest of the host still has a dot: `www` alone is a host. */
 private fun dropWww(authority: String): String {
