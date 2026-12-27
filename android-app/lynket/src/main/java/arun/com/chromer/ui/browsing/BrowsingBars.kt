@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -148,7 +149,7 @@ fun BrowsingBottomBar(
               .weight(1f)
               .heightIn(min = 56.dp)
               .clickable(role = Role.Button, onClickLabel = item.title) { onItem(item) }
-              .padding(vertical = 6.dp, horizontal = BOTTOM_BAR_LABEL_GAP / 2)
+              .padding(vertical = 6.dp)
               .testTag(menuTag(item)),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -170,9 +171,6 @@ fun BrowsingBottomBar(
   }
 }
 
-/** The space kept between two bottom bar labels. */
-private val BOTTOM_BAR_LABEL_GAP = 4.dp
-
 /**
  * The label style of a bottom bar whose actions are [itemWidthPx] wide: [style] as it is, or, when
  * the widest single word of a label does not fit, [style] scaled down until it does, but never
@@ -184,7 +182,7 @@ private fun bottomBarLabelStyle(items: List<BrowsingMenuItem>, style: TextStyle,
   val density = LocalDensity.current
   val titles = items.map { it.title }
   return remember(titles, style, itemWidthPx, density) {
-    val room = itemWidthPx - with(density) { BOTTOM_BAR_LABEL_GAP.roundToPx() }
+    val room = itemWidthPx
     val widest = titles.flatMap { it.split(' ') }.filter { it.isNotEmpty() }.maxOfOrNull { word ->
       measurer.measure(word, style, softWrap = false, maxLines = 1, density = density).size.width
     } ?: 0
@@ -197,9 +195,11 @@ private fun bottomBarLabelStyle(items: List<BrowsingMenuItem>, style: TextStyle,
 /**
  * Bars that hide while the content scrolls down and return when it scrolls up (enter-always).
  * [offset] runs from 0 (shown) to -[limit] (hidden) in px; [fraction] is how far they are hidden.
+ * While [canScroll] is false a scroll leaves the bars where they are, as the top bar's
+ * enter-always behaviour does with its own `canScroll`.
  */
 @Stable
-class HideOnScrollState(initialOffset: Float = 0f) {
+class HideOnScrollState(initialOffset: Float = 0f, private val canScroll: () -> Boolean = { true }) {
   var limit by mutableFloatStateOf(0f)
   var offset by mutableFloatStateOf(initialOffset)
     private set
@@ -256,6 +256,7 @@ class HideOnScrollState(initialOffset: Float = 0f) {
   /** Reads list scroll deltas without consuming them, and settles the bars when the list comes to rest. */
   val connection: NestedScrollConnection = object : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+      if (!canScroll()) return Offset.Zero
       onScroll(-available.y)
       return Offset.Zero
     }
@@ -268,5 +269,9 @@ class HideOnScrollState(initialOffset: Float = 0f) {
 
 }
 
+/** Remembers bars that hide on scroll; they stay still while [canScroll] is false. */
 @Composable
-fun rememberHideOnScrollState(): HideOnScrollState = remember { HideOnScrollState() }
+fun rememberHideOnScrollState(canScroll: () -> Boolean = { true }): HideOnScrollState {
+  val current by rememberUpdatedState(canScroll)
+  return remember { HideOnScrollState { current() } }
+}

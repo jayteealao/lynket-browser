@@ -139,8 +139,12 @@ fun ReaderScreen(
   modifier: Modifier = Modifier,
 ) {
   var textSizeOpen by rememberSaveable { mutableStateOf(false) }
+  // Each choice of Text size counts, so a second one shows the card again when it scrolled away.
+  var textSizeRequest by rememberSaveable { mutableIntStateOf(0) }
   var askSave by rememberSaveable { mutableStateOf(false) }
   val drag = rememberReaderDragDismissState(onClose)
+  // While the column is pulled away from its edge, a push back returns it first; the bars wait.
+  val dragIdle = remember(drag) { { drag.drag == 0f } }
 
   BoxWithConstraints(modifier.fillMaxSize().testTag("reader")) {
     val wide = maxWidth >= 600.dp
@@ -154,7 +158,7 @@ fun ReaderScreen(
           .testTag("reader-scrim"),
       )
     }
-    val topBarBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    val topBarBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = dragIdle)
     Surface(
       color = MaterialTheme.colorScheme.surface,
       modifier = Modifier
@@ -178,7 +182,12 @@ fun ReaderScreen(
             },
             actions = {
               BrowsingTopBarActions(menuItems, MaterialTheme.colorScheme.onSurfaceVariant) { item ->
-                if (item.id == R.id.menu_text_size) textSizeOpen = true else onMenuItem(item)
+                if (item.id == R.id.menu_text_size) {
+                  textSizeOpen = true
+                  textSizeRequest++
+                } else {
+                  onMenuItem(item)
+                }
               }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -192,9 +201,10 @@ fun ReaderScreen(
       ) { padding ->
         val gutter = if (wide) 24.dp else 20.dp
         val density = LocalDensity.current
-        val bottomHide = rememberHideOnScrollState()
-        // Opening the text size card brings the bars back with a slide, not a jump.
-        LaunchedEffect(textSizeOpen) { if (textSizeOpen) bottomHide.animateShow() }
+        val bottomHide = rememberHideOnScrollState(canScroll = dragIdle)
+        // Choosing Text size brings the bars and the card back with a slide, not a jump, also when
+        // the card is already open and scrolled away.
+        LaunchedEffect(textSizeRequest) { if (textSizeOpen) bottomHide.animateShow() }
         var bottomHeight by remember { mutableIntStateOf(0) }
         Box(Modifier.fillMaxSize()) {
           when (state) {
