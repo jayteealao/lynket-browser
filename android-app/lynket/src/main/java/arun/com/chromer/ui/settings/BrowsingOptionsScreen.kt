@@ -82,7 +82,9 @@ import arun.com.chromer.ui.settings.components.SettingsGroup
 import arun.com.chromer.ui.settings.components.SettingsRow
 import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.settings.components.settingsColumn
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.dropUnlessResumed
 import arun.com.chromer.ui.navigation.dropUnlessResumedWith
 
@@ -274,11 +276,14 @@ private fun AppRow(
   onClick: () -> Unit,
   missing: Boolean = false,
 ) {
-  val context = LocalContext.current
+  val packageManager = LocalContext.current.packageManager
   var icon by remember(packageName) { mutableStateOf<ImageBitmap?>(null) }
   LaunchedEffect(packageName) {
-    icon = packageName?.let {
-      runCatching { context.packageManager.getApplicationIcon(it).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+    // The icon read goes to the package manager and draws a bitmap: off the main thread.
+    icon = packageName?.let { name ->
+      withContext(Dispatchers.IO) {
+        runCatching { packageManager.getApplicationIcon(name).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+      }
     }
   }
   androidx.compose.material3.ListItem(
