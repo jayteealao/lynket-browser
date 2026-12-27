@@ -696,6 +696,8 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   private object ContextActivityHelper {
     fun open(context: Context) {
       val intent = Intent(context, WebHeadContextActivity::class.java)
+      // The list has a task of its own (an empty affinity in the manifest), so the clear reaches
+      // only an older list, never the screens of Lynket's main task.
       intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
       context.startActivity(intent)

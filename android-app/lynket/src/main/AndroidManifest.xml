@@ -204,10 +204,12 @@
         <data android:mimeType="text/plain" />
       </intent-filter>
     </activity>
+    <!-- Its own task: the list clears only that task when it opens, never Lynket's screens. -->
     <activity
       android:name="arun.com.chromer.bubbles.webheads.ui.context.WebHeadContextActivity"
       android:excludeFromRecents="true"
       android:noHistory="true"
+      android:taskAffinity=""
       android:theme="@style/Theme.Lynket.Translucent" />
     <activity
       android:name=".browsing.newtab.NewTabDialogActivity"
