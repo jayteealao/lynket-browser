@@ -12,12 +12,15 @@
 package arun.com.chromer.ui.settings
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,8 +59,11 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import arun.com.chromer.R
+import arun.com.chromer.bubbles.system.BubbleSetting
+import arun.com.chromer.ui.intro.endedWithoutAsking
 import arun.com.chromer.ui.permission.PermissionExplainerDialog
 import arun.com.chromer.util.Utils
 import timber.log.Timber
@@ -65,6 +72,36 @@ import timber.log.Timber
 fun notificationsAllowed(context: Context): Boolean =
   Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+/** The notification request in flight: when it started and whether Android would explain it then. */
+private class NotificationAsk(var at: Long = 0L, var rationaleBefore: Boolean = false)
+
+/** Whether Android would show the notification permission's rationale; false without an activity. */
+private fun showsNotificationRationale(context: Context): Boolean {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+  val activity = context.findActivity() ?: return false
+  return ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+}
+
+/** The app's notification settings page, or its details page where that page does not exist. */
+private fun openNotificationSettings(context: Context, viewModel: SettingsViewModel) {
+  try {
+    context.startActivity(viewModel.bubbleSettingsIntent(BubbleSetting.NOTIFICATIONS_OFF))
+  } catch (e: ActivityNotFoundException) {
+    Timber.e(e, "No notification settings page")
+    try {
+      context.startActivity(viewModel.appDetailsIntent())
+    } catch (e: ActivityNotFoundException) {
+      Timber.e(e, "No app details page")
+    }
+  }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+  is Activity -> this
+  is ContextWrapper -> baseContext.findActivity()
+  else -> null
+}
 
 /** The actions behind the settings dialogs; the host wires them to the system screens. */
 class SettingsDialogActions(
@@ -84,7 +121,21 @@ fun SettingsDialogHost(dialog: SettingsDialog?, viewModel: SettingsViewModel) {
   val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     viewModel.onOverlayResult(Settings.canDrawOverlays(context), notificationsAllowed(context))
   }
-  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+  // When the notification request started and whether Android would explain it then; 0 when none waits.
+  val notificationAsk = remember { NotificationAsk() }
+  val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val askedAt = notificationAsk.at
+    notificationAsk.at = 0L
+    // Refused for good: Android answers at once with no prompt, and would not explain it either
+    // before or after. A first prompt closed with Back also gives "not granted", but after a shown
+    // prompt, so it opens nothing.
+    if (!granted && askedAt != 0L && !notificationAsk.rationaleBefore &&
+      endedWithoutAsking(SystemClock.elapsedRealtime() - askedAt) &&
+      !showsNotificationRationale(context)
+    ) {
+      openNotificationSettings(context, viewModel)
+    }
+  }
   val usageAccess = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     viewModel.syncAppColour(Utils.canReadUsageStats(context))
   }
@@ -107,6 +158,8 @@ fun SettingsDialogHost(dialog: SettingsDialog?, viewModel: SettingsViewModel) {
       onRequestNotifications = {
         viewModel.dismissDialog()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          notificationAsk.rationaleBefore = showsNotificationRationale(context)
+          notificationAsk.at = SystemClock.elapsedRealtime()
           notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
       },
