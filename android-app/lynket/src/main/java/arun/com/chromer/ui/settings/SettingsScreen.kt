@@ -31,8 +31,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +61,7 @@ import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.settings.components.settingsColumn
 import arun.com.chromer.util.Utils
 import timber.log.Timber
+import kotlinx.coroutines.flow.Flow
 import androidx.lifecycle.compose.dropUnlessResumed
 import arun.com.chromer.ui.navigation.dropUnlessResumedWith
 
@@ -198,6 +201,15 @@ private fun DefaultBrowserCard(onSetDefault: () -> Unit) {
       }
       Button(onClick = onSetDefault) { Text(stringResource(R.string.settings_set)) }
     }
+  }
+}
+
+/** Shows "Couldn't save the setting" in [snackbar] for each failed settings write in [failures]. */
+@Composable
+internal fun WriteFailureMessages(failures: Flow<Unit>, snackbar: SnackbarHostState) {
+  val message = stringResource(R.string.setting_not_saved)
+  LaunchedEffect(failures, snackbar) {
+    failures.collect { snackbar.showSnackbar(message) }
   }
 }
 

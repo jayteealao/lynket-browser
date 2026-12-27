@@ -109,11 +109,12 @@ class SettingsViewModel @Inject constructor(
     val result = SettingsRules.change(key, value, values.value, canReadUsageStats)
     if (result.dialogs.isNotEmpty()) dialogs.update { it + result.dialogs }
     viewModelScope.launch {
-      if (save(result.writes) && key in APP_KEYS) loadAppLabels()
-    }
-    if (key == SettingsKeyTable.WEB_HEADS_COLOR && value is Int) {
-      // Heads on screen take the new colour at once, as they did from the old screen.
-      eventBus.tryEmit(Event.WebHeadEvent.ColourChanged(value))
+      if (!save(result.writes)) return@launch
+      if (key in APP_KEYS) loadAppLabels()
+      if (key == SettingsKeyTable.WEB_HEADS_COLOR && value is Int) {
+        // Heads on screen take the new colour once it is stored, as they did from the old screen.
+        eventBus.tryEmit(Event.WebHeadEvent.ColourChanged(value))
+      }
     }
   }
 

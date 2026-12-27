@@ -23,8 +23,10 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BubbleChart
 import androidx.compose.material.icons.outlined.ChatBubble
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -61,6 +63,8 @@ fun BrowsingModeScreen(navigator: LynketNavigator, viewModel: SettingsViewModel 
   val values by viewModel.values.collectAsStateWithLifecycle()
   val dialogs by viewModel.dialogs.collectAsStateWithLifecycle()
   val bubbleSetting by viewModel.bubbleSetting.collectAsStateWithLifecycle()
+  val snackbar = remember { SnackbarHostState() }
+  WriteFailureMessages(viewModel.writeFailures, snackbar)
   RefreshBubbleSettingOnResume(viewModel)
   val bubbleSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     viewModel.refreshBubbleSetting()
@@ -71,6 +75,7 @@ fun BrowsingModeScreen(navigator: LynketNavigator, viewModel: SettingsViewModel 
     onBack = dropUnlessResumed { navigator.back() },
     onMode = { mode -> viewModel.chooseMode(mode, Utils.isOverlayGranted(context), notificationsAllowed(context)) },
     onSet = viewModel::set,
+    snackbarHostState = snackbar,
     bubbleSetting = bubbleSetting,
     onBubbleSetting = { setting ->
       try {
@@ -91,6 +96,7 @@ fun BrowsingModeContent(
   onBack: () -> Unit,
   onMode: (BrowsingMode) -> Unit,
   onSet: (String, Any?) -> Unit,
+  snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
   bubbleSetting: BubbleSetting? = null,
   onBubbleSetting: (BubbleSetting) -> Unit = {},
 ) {
@@ -98,6 +104,7 @@ fun BrowsingModeContent(
   SettingsScaffold(
     title = stringResource(R.string.settings_browsing_mode),
     onBack = onBack,
+    snackbarHostState = snackbarHostState,
     modifier = Modifier.testTag("browsing-mode"),
   ) {
     item(key = "modes") {

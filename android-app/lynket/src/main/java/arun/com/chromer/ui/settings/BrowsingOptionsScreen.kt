@@ -99,6 +99,7 @@ fun BrowsingOptionsScreen(navigator: LynketNavigator, viewModel: SettingsViewMod
   val snackbar = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
   var picker by rememberSaveable { mutableStateOf<String?>(null) }
+  WriteFailureMessages(viewModel.writeFailures, snackbar)
   LifecycleResumeEffect(Unit) {
     viewModel.refreshAppLabels()
     onPauseOrDispose { }

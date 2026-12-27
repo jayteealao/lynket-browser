@@ -31,10 +31,12 @@ import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -81,11 +83,14 @@ import androidx.lifecycle.compose.dropUnlessResumed
 fun LookAndFeelScreen(navigator: LynketNavigator, viewModel: SettingsViewModel = hiltViewModel()) {
   val values by viewModel.values.collectAsStateWithLifecycle()
   val dialogs by viewModel.dialogs.collectAsStateWithLifecycle()
+  val snackbar = remember { SnackbarHostState() }
+  WriteFailureMessages(viewModel.writeFailures, snackbar)
   LookAndFeelContent(
     values = values,
     showWallpaperColours = wallpaperColoursAvailable(),
     onBack = dropUnlessResumed { navigator.back() },
     onSet = viewModel::set,
+    snackbarHostState = snackbar,
   )
   SettingsDialogHost(dialogs.firstOrNull(), viewModel)
 }
@@ -109,6 +114,7 @@ fun LookAndFeelContent(
   onSet: (String, Any?) -> Unit,
   openList: String? = null,
   openColour: String? = null,
+  snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
   var listKey by rememberSaveable { mutableStateOf(openList) }
   var colourKey by rememberSaveable { mutableStateOf(openColour) }
@@ -132,6 +138,7 @@ fun LookAndFeelContent(
   SettingsScaffold(
     title = stringResource(R.string.settings_look_and_feel),
     onBack = onBack,
+    snackbarHostState = snackbarHostState,
     modifier = Modifier.testTag("look-and-feel"),
   ) {
     item(key = "theme") {
