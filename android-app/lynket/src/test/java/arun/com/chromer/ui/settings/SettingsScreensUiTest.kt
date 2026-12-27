@@ -13,7 +13,19 @@ package arun.com.chromer.ui.settings
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performSemanticsAction
@@ -66,10 +78,12 @@ import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_CLOSE_ON_OPEN
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_ENABLED
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_SIZE
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_SPAWN
+import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.settings.components.hexOf
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -109,6 +123,52 @@ class SettingsScreensUiTest {
   fun theRootShowsTheDefaultBrowserCardOnlyWhenNeeded() {
     show { SettingsRootContent(showDefaultBrowserCard = true, version = "1.0", onBack = {}, onSetDefault = {}, onOpen = { opened += it }) }
     composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h400dp")
+  fun theCardIsInViewWhenItAppearsFirstOrOnReturn() {
+    var card by mutableStateOf(false)
+    show { SettingsRootContent(showDefaultBrowserCard = card, version = "1.0", onBack = {}, onSetDefault = {}, onOpen = {}) }
+    // The default is read after the first frame, so the card comes one frame later.
+    card = true
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed()
+
+    // Lynket was made the default and then not any more: back on the screen, the card shows again.
+    row("row-about")
+    card = false
+    composeRule.waitForIdle()
+    card = true
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed()
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h400dp")
+  fun aReturnFromASubScreenKeepsThePlaceWhenTheCardWasShown() {
+    var onScreen by mutableStateOf(true)
+    lateinit var list: LazyListState
+    show {
+      val holder = rememberSaveableStateHolder()
+      if (onScreen) {
+        holder.SaveableStateProvider("settings") {
+          list = rememberLazyListState()
+          SettingsRootContent(showDefaultBrowserCard = true, version = "1.0", onBack = {}, onSetDefault = {}, onOpen = {}, listState = list)
+        }
+      }
+    }
+    row("row-about")
+    composeRule.waitForIdle()
+    val place = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
+    assertThat(place).isNotEqualTo(0 to 0)
+
+    // A sub-screen covers the root, then Back shows it again with the card still needed.
+    onScreen = false
+    composeRule.waitForIdle()
+    onScreen = true
+    composeRule.waitForIdle()
+    assertThat(list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset).isEqualTo(place)
   }
 
   @Test
@@ -256,8 +316,17 @@ class SettingsScreensUiTest {
   @Test
   fun colouredToolbarOffDisablesItsRows() {
     lookAndFeel(defaults.with(TOOLBAR_COLOR_PREF to false))
-    row("row-$TOOLBAR_COLOR").assertIsNotEnabled()
+    // The toolbar colour colours the whole app, so it stays changeable; dynamic colour follows the switch.
+    row("row-$TOOLBAR_COLOR").assertIsEnabled()
     row("row-$DYNAMIC_COLOR").assertIsNotEnabled()
+  }
+
+  @Test
+  fun theToolbarColourOpensItsSheetWithTheSwitchOff() {
+    lookAndFeel(defaults.with(TOOLBAR_COLOR_PREF to false))
+    row("row-$TOOLBAR_COLOR").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("colour-sheet").assertExists()
   }
 
   @Test
@@ -344,6 +413,26 @@ class SettingsScreensUiTest {
     assertBrowsingOptionsWebHeadRowsAreGreyUnderTheNote(slideOver)
 
   @Test
+  fun lookAndFeelWebHeadRowsTakeInputInSlideOverWhenMinimizeOpensAWebHead() {
+    lookAndFeel(slideOver.with(MINIMIZE_BEHAVIOR to minimizeToWebHead))
+    row("row-$WEB_HEADS_COLOR").assertIsEnabled()
+    row("row-$WEB_HEAD_SPAWN").assertIsEnabled()
+    row("row-$WEB_HEAD_SIZE").assertIsEnabled()
+    composeRule.onAllNodesWithTag("group-note").assertCountEquals(0)
+    row("row-$WEB_HEAD_SIZE").performClick()
+    composeRule.onNodeWithTag("list-dialog").assertIsDisplayed()
+  }
+
+  @Test
+  fun browsingOptionsTakeCloseOnOpenInSlideOverWhenMinimizeOpensAWebHead() {
+    browsingOptions(slideOver.with(MINIMIZE_BEHAVIOR to minimizeToWebHead))
+    row("row-$AGGRESSIVE_LOADING").assertIsNotEnabled()
+    composeRule.onNodeWithTag("group-note").assertTextEquals(string(R.string.aggressive_loading_only_in_web_heads))
+    row("row-$WEB_HEAD_CLOSE_ON_OPEN").assertIsEnabled().performClick()
+    assertThat(writes.single().first).isEqualTo(WEB_HEAD_CLOSE_ON_OPEN)
+  }
+
+  @Test
   fun lookAndFeelWebHeadRowsTakeInputWithNoNoteInWebHeadsMode() {
     lookAndFeel(webHeads)
     row("row-$WEB_HEADS_COLOR").assertIsEnabled()
@@ -376,7 +465,7 @@ class SettingsScreensUiTest {
 
   // Browsing options
 
-  private fun browsingOptions(values: SettingsValues, labels: AppLabels = AppLabels(providerPackage = "com.android.chrome", providerName = "Chrome")) = show {
+  private fun browsingOptions(values: SettingsValues, labels: AppLabels? = AppLabels(providerPackage = "com.android.chrome", providerName = "Chrome")) = show {
     BrowsingOptionsContent(values, labels, onBack = {}, onSet = { k, v -> writes += k to v }, onOpen = { opened += it }, onPickApp = { writes += "pick" to it })
   }
 
@@ -401,6 +490,44 @@ class SettingsScreensUiTest {
     browsingOptions(defaults, labels = AppLabels())
     row("row-${SettingsKeyTable.PREFERRED_PACKAGE}")
     composeRule.onNodeWithText(string(R.string.not_found)).assertExists()
+  }
+
+  @Test
+  fun appNamesReadAsLoadingNotMissingWhileTheyLoad() {
+    var error = Color.Unspecified
+    show {
+      error = MaterialTheme.colorScheme.error
+      BrowsingOptionsContent(defaults, null, onBack = {}, onSet = { _, _ -> }, onOpen = {}, onPickApp = {})
+    }
+    composeRule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("row-${SettingsKeyTable.FAV_SHARE}"))
+    composeRule.onAllNodes(hasText(string(R.string.not_found))).assertCountEquals(0)
+    composeRule.onAllNodes(hasText(string(R.string.not_set))).assertCountEquals(0)
+    composeRule.onAllNodes(hasText(string(R.string.loading)), useUnmergedTree = true).assertCountEquals(3)
+    listOf(SettingsKeyTable.PREFERRED_PACKAGE, SettingsKeyTable.SECONDARY_BROWSER, SettingsKeyTable.FAV_SHARE).forEach { key ->
+      row("row-$key").assertTextContains(string(R.string.loading)).assertIsEnabled()
+    }
+    // The provider row's name is not drawn in the error colour while it loads.
+    row("row-${SettingsKeyTable.PREFERRED_PACKAGE}")
+    val layouts = mutableListOf<TextLayoutResult>()
+    composeRule.onAllNodes(hasText(string(R.string.loading)), useUnmergedTree = true)[0]
+      .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
+    assertThat(layouts).isNotEmpty()
+    assertThat(layouts.single().layoutInput.style.color).isNotEqualTo(error)
+  }
+
+  @Test
+  fun aFailedWriteShowsItsMessage() {
+    val failures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    show {
+      val snackbar = remember { SnackbarHostState() }
+      WriteFailureMessages(failures, snackbar)
+      SettingsScaffold(title = "Look and feel", onBack = {}, snackbarHostState = snackbar) { }
+    }
+    failures.tryEmit(Unit)
+    composeRule.waitUntil(5_000) {
+      composeRule.onAllNodes(hasText(string(R.string.setting_not_saved))).fetchSemanticsNodes().isNotEmpty()
+    }
+    composeRule.onNodeWithText(string(R.string.setting_not_saved)).assertIsDisplayed()
   }
 
   @Test
