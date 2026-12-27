@@ -48,7 +48,15 @@ APK="$(hostpath "$(cd "$(dirname "$APK")" && pwd)/$(basename "$APK")")"
 [ -n "$BASE_APK" ] && BASE_APK="$(hostpath "$(cd "$(dirname "$BASE_APK")" && pwd)/$(basename "$BASE_APK")")"
 LOG="$OUT/sim-check.txt"
 : > "$LOG"
-export COMPOSE_PREVIEW_CHROMIUM="${COMPOSE_PREVIEW_CHROMIUM:-C:/Program Files/Google/Chrome/Application/chrome.exe}"
+# Chrome renders the pages of the simulator; the Windows install is the default only where it exists.
+if [ -z "${COMPOSE_PREVIEW_CHROMIUM:-}" ] && [ -f "C:/Program Files/Google/Chrome/Application/chrome.exe" ]; then
+  export COMPOSE_PREVIEW_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe"
+fi
+# Python is python3 or python, whichever runs here.
+PYTHON=""
+for c in python3 python; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys" >/dev/null 2>&1; then PYTHON="$c"; break; fi
+done
 
 PKG="arun.com.chromer.debug"
 MAIN="arun.com.chromer.MainActivity"
@@ -113,7 +121,7 @@ switch_state() {
   read -r top bottom < <(screen | awk -F'|' -v t="$1" '$2 == t { split($4, b, " "); print b[2], b[4]; exit }')
   shot "$2"
   [ -n "${top:-}" ] || { echo ""; return; }
-  python - "$OUT/$2.png" "$top" "$bottom" <<'PY' 2>/dev/null || echo ""
+  "$PYTHON" - "$OUT/$2.png" "$top" "$bottom" <<'PY' 2>/dev/null || echo ""
 import colorsys, sys
 from PIL import Image
 img = Image.open(sys.argv[1]).convert("RGB")

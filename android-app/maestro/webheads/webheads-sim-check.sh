@@ -37,7 +37,15 @@ mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
 LOG="$OUT/sim-check.txt"
 : > "$LOG"
-export COMPOSE_PREVIEW_CHROMIUM="${COMPOSE_PREVIEW_CHROMIUM:-C:/Program Files/Google/Chrome/Application/chrome.exe}"
+# Chrome renders the pages of the simulator; the Windows install is the default only where it exists.
+if [ -z "${COMPOSE_PREVIEW_CHROMIUM:-}" ] && [ -f "C:/Program Files/Google/Chrome/Application/chrome.exe" ]; then
+  export COMPOSE_PREVIEW_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe"
+fi
+# Python is python3 or python, whichever runs here.
+PYTHON=""
+for c in python3 python; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys" >/dev/null 2>&1; then PYTHON="$c"; break; fi
+done
 
 PKG="arun.com.chromer.debug"
 SERVICE="arun.com.chromer.bubbles.webheads.WebHeadService"
@@ -56,7 +64,7 @@ notv() { log "NOT-VERIFIED $*"; NOTS=$((NOTS + 1)); }
 STARTED=""
 finish() {
   log "RESULT pass=$PASSES fail=$FAILS not-verified=$NOTS"
-  [ -n "$STARTED" ] && android-simulator stop --session "$S" >/dev/null 2>&1
+  [ -n "${S:-}" ] && android-simulator stop --session "$S" >/dev/null 2>&1
   STARTED=""
 }
 trap finish EXIT
@@ -131,7 +139,7 @@ probe() {
 
 # The number of pixels of $2 that differ from $1 in the box of half-size $5 around ($3, $4), or nothing.
 changed_area() {
-  python - "$1" "$2" "$3" "$4" "$5" <<'PY' 2>/dev/null
+  "$PYTHON" - "$1" "$2" "$3" "$4" "$5" <<'PY' 2>/dev/null
 import sys
 from PIL import Image, ImageChops
 a, b = Image.open(sys.argv[1]).convert("RGB"), Image.open(sys.argv[2]).convert("RGB")

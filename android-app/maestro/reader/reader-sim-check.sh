@@ -31,7 +31,15 @@ mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
 LOG="$OUT/sim-check.txt"
 : > "$LOG"
-export COMPOSE_PREVIEW_CHROMIUM="${COMPOSE_PREVIEW_CHROMIUM:-C:/Program Files/Google/Chrome/Application/chrome.exe}"
+# Chrome renders the pages of the simulator; the Windows install is the default only where it exists.
+if [ -z "${COMPOSE_PREVIEW_CHROMIUM:-}" ] && [ -f "C:/Program Files/Google/Chrome/Application/chrome.exe" ]; then
+  export COMPOSE_PREVIEW_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe"
+fi
+# Python is python3 or python, whichever runs here.
+PYTHON=""
+for c in python3 python; do
+  if command -v "$c" >/dev/null 2>&1 && "$c" -c "import sys" >/dev/null 2>&1; then PYTHON="$c"; break; fi
+done
 
 ARTICLE_ACTIVITY="arun.com.chromer.browsing.article.ArticleActivity"
 IMAGE_ACTIVITY="arun.com.chromer.browsing.article.ImageViewActivity"
@@ -52,7 +60,7 @@ result() {
 SERVER_PID=""
 STARTED=""
 on_exit() {
-  [ -n "$STARTED" ] && android-simulator stop --session "$S" >/dev/null 2>&1
+  [ -n "${S:-}" ] && android-simulator stop --session "$S" >/dev/null 2>&1
   [ -n "$SERVER_PID" ] && kill "$SERVER_PID" >/dev/null 2>&1
   return 0
 }
@@ -107,11 +115,12 @@ open_reader() {
 url() { echo "http://127.0.0.1:$PORT/$1"; }
 
 # The fixture server, on a free port.
-PORT="$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-python -m http.server "$PORT" --bind 127.0.0.1 --directory "$HERE/fixtures" > "$OUT/sim-server.log" 2>&1 &
+[ -n "$PYTHON" ] || { echo "python3 or python is needed for the fixture server" >&2; exit 2; }
+PORT="$("$PYTHON" -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+"$PYTHON" -m http.server "$PORT" --bind 127.0.0.1 --directory "$HERE/fixtures" > "$OUT/sim-server.log" 2>&1 &
 SERVER_PID=$!
 for _ in $(seq 1 20); do
-  python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$PORT/article.html')" 2>/dev/null && break
+  "$PYTHON" -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$PORT/article.html')" 2>/dev/null && break
   sleep 0.5
 done
 
