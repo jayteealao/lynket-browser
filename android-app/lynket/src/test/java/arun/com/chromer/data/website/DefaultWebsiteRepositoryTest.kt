@@ -13,7 +13,11 @@ import io.mockk.every
 import io.mockk.mockk
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.data.website.stores.WebsiteDiskStore
 import arun.com.chromer.data.website.stores.WebsiteStore
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -371,6 +375,54 @@ class DefaultWebsiteRepositoryTest {
     assertThat(history.inserts).hasSize(1)
   }
 
+  @Test
+  fun a_site_colour_stored_before_a_start_is_used_without_a_network_read() = runBlocking<Unit> {
+    val app = ApplicationProvider.getApplicationContext<Application>()
+    WebsiteDiskStore(app).saveWebsiteColor("example.com", GREEN)
+    val afterStart = DefaultWebsiteRepository(WebsiteDiskStore(app), network, history, preferences)
+
+    val colour = withContext(Dispatchers.IO) {
+      afterStart.getWebsiteColorSync("https://example.com/other", Privacy.Normal)
+    }
+
+    assertThat(colour).isEqualTo(GREEN)
+    delay(SETTLE_MS)
+    assertThat(network.reads).isEqualTo(0)
+  }
+
+  @Test
+  fun a_slow_colour_store_does_not_hold_the_caller() = runBlocking<Unit> {
+    val slow = CountingStore().apply { colourDelayMs = 5_000 }
+    val slowRepository = DefaultWebsiteRepository(slow, network, history, preferences)
+
+    val started = System.nanoTime()
+    val colour = withContext(Dispatchers.IO) { slowRepository.getWebsiteColorSync(url, Privacy.Normal) }
+    val waitedMs = (System.nanoTime() - started) / 1_000_000
+
+    assertThat(colour).isEqualTo(NO_COLOR)
+    assertThat(waitedMs).isLessThan(2_000L)
+  }
+
+  @Test
+  fun a_visit_fetched_from_the_network_saves_the_colour_the_page_declares() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+
+    repository.lookUpWebsite(url, privacy = Privacy.Normal).first()
+
+    withTimeout(5_000) { history.firstInsert.await() }
+    assertThat(cache.colourSaves).containsExactly("example.com")
+  }
+
+  @Test
+  fun an_incognito_visit_saves_no_colour() = runBlocking<Unit> {
+    network.website = Website(url).apply { themeColor = "#FF0000" }
+
+    repository.lookUpWebsite(url, privacy = Privacy.Incognito).first()
+
+    delay(SETTLE_MS)
+    assertThat(cache.colourSaves).isEmpty()
+  }
+
   private class CountingStore : WebsiteStore {
     @Volatile var website: Website? = null
     @Volatile var failure: Throwable? = null
@@ -379,6 +431,7 @@ class DefaultWebsiteRepositoryTest {
     val colourSaves: MutableList<String> = Collections.synchronizedList(mutableListOf())
     @Volatile var reads = 0
     @Volatile var onRead: () -> Unit = {}
+    @Volatile var colourDelayMs = 0L
 
     override fun getWebsite(url: String): Flow<Website?> {
       reads++
@@ -394,7 +447,11 @@ class DefaultWebsiteRepositoryTest {
 
     override suspend fun clearCache() = Unit
 
-    override suspend fun getWebsiteColor(url: String): WebColor = throw UnsupportedOperationException()
+    override suspend fun getWebsiteColor(url: String): WebColor {
+      if (colourDelayMs == 0L) throw UnsupportedOperationException()
+      delay(colourDelayMs)
+      return WebColor("example.com", NO_COLOR)
+    }
 
     override suspend fun saveWebsiteColor(host: String, color: Int): WebColor {
       colourSaves += host
@@ -429,5 +486,7 @@ class DefaultWebsiteRepositoryTest {
   private companion object {
     /** The repository writes on its own background scope; this window lets a late write land. */
     const val SETTLE_MS = 300L
+
+    val GREEN = 0xFF0B6E4F.toInt()
   }
 }

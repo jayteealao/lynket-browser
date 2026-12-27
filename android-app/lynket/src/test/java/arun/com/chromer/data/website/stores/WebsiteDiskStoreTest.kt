@@ -14,6 +14,7 @@ package arun.com.chromer.data.website.stores
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Constants.NO_COLOR
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -61,6 +62,44 @@ class WebsiteDiskStoreTest {
 
     assertThat(read?.title).isEqualTo("Example page")
     assertThat(File(folder, "journal").exists()).isTrue()
+  }
+
+  @Test
+  fun a_site_colour_is_kept_for_the_first_link_after_a_start() = runBlocking<Unit> {
+    WebsiteDiskStore(app).saveWebsiteColor("example.com", GREEN)
+
+    val afterStart = WebsiteDiskStore(app)
+
+    assertThat(afterStart.getWebsiteColor("https://example.com/first-link").color).isEqualTo(GREEN)
+  }
+
+  @Test
+  fun a_cleared_site_colour_is_gone_after_a_start() = runBlocking<Unit> {
+    val store = WebsiteDiskStore(app)
+    store.saveWebsiteColor("example.com", GREEN)
+
+    store.clearCache()
+
+    assertThat(WebsiteDiskStore(app).getWebsiteColor("https://example.com/").color).isEqualTo(NO_COLOR)
+  }
+
+  @Test
+  fun a_site_never_saved_has_no_colour() = runBlocking<Unit> {
+    WebsiteDiskStore(app).saveWebsiteColor("example.com", GREEN)
+
+    assertThat(WebsiteDiskStore(app).getWebsiteColor("https://example.org/").color).isEqualTo(NO_COLOR)
+  }
+
+  @Test
+  fun no_colour_is_kept_for_an_empty_host() = runBlocking<Unit> {
+    val store = WebsiteDiskStore(app)
+    store.saveWebsiteColor("", GREEN)
+
+    assertThat(WebsiteDiskStore(app).getWebsiteColor("about:blank").color).isEqualTo(NO_COLOR)
+  }
+
+  private companion object {
+    val GREEN = 0xFF0B6E4F.toInt()
   }
 }
 

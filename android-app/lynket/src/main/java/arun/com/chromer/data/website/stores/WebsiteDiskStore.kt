@@ -33,7 +33,6 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.shared.Constants.NO_COLOR
 import `in`.arunkumarsampath.diskcache.ParcelDiskCache
-// Phase 3: PaperDB removed - using in-memory cache for colors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +40,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -48,7 +48,7 @@ import arun.com.chromer.shared.Privacy
 
 /**
  * Cache store to get/put [Website] objects to disk cache.
- * Phase 3: Migrated from PaperDB to in-memory cache for theme colors
+ * Site colours are kept in a second disk cache keyed by host.
  */
 @Singleton
 class WebsiteDiskStore @Inject constructor(
@@ -60,7 +60,12 @@ class WebsiteDiskStore @Inject constructor(
         ParcelDiskCache.open(context, Website::class.java, "WebSiteCache", DISK_CACHE_SIZE)
     }
 
-    // Phase 3: In-memory cache for theme colors (replaces PaperDB)
+    // Site colours by host, kept on disk so a site seen before has its colour after a start.
+    private val colourDiskCache = LazyDiskCache {
+        ParcelDiskCache.open(context, WebColor::class.java, "WebColorCache", COLOUR_CACHE_SIZE)
+    }
+
+    // Colours read or saved in this process, in front of the disk.
     private val colorCache = ConcurrentHashMap<String, WebColor>()
 
     override fun getWebsite(url: String): Flow<Website?> = flow {
@@ -82,10 +87,19 @@ class WebsiteDiskStore @Inject constructor(
         emit(webSite)
     }.flowOn(Dispatchers.IO)
 
+    /** Empties the page and colour caches; both are tried, and a failure of either is thrown after. */
     override suspend fun clearCache() {
         withContext(Dispatchers.IO) {
             colorCache.clear()
-            webSiteDiskCache.require().clear()
+            var failure: IOException? = null
+            for (cache in listOf<LazyDiskCache<*>>(webSiteDiskCache, colourDiskCache)) {
+                try {
+                    cache.require().clear()
+                } catch (e: IOException) {
+                    if (failure == null) failure = e else failure.addSuppressed(e)
+                }
+            }
+            if (failure != null) throw failure
         }
     }
 
@@ -110,18 +124,34 @@ class WebsiteDiskStore @Inject constructor(
 
     override suspend fun getWebsiteColor(url: String): WebColor {
         return withContext(Dispatchers.IO) {
-            val host = Uri.parse(url).host ?: ""
-            // Phase 3: Using in-memory cache instead of PaperDB
-            colorCache[host] ?: WebColor(host, NO_COLOR)
+            val host = Uri.parse(url).host.orEmpty()
+            if (host.isEmpty()) return@withContext WebColor(host, NO_COLOR)
+            colorCache[host] ?: readStoredColour(host)?.also { colorCache[host] = it } ?: WebColor(host, NO_COLOR)
         }
     }
 
+    private suspend fun readStoredColour(host: String): WebColor? =
+        try {
+            colourDiskCache.get()?.get(host)?.takeIf { it.color != NO_COLOR }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.e(e, "Site colour could not be read")
+            null
+        }
+
     override suspend fun saveWebsiteColor(host: String, @ColorInt color: Int): WebColor {
         return withContext(Dispatchers.IO) {
-            // Phase 3: Using in-memory cache instead of PaperDB
             val webColor = WebColor(host, color)
+            if (host.isEmpty()) return@withContext webColor
             colorCache[host] = webColor
-            Timber.d("Saved color %d for host %s", color, host)
+            try {
+                colourDiskCache.get()?.set(host, webColor)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Site colour could not be saved")
+            }
             webColor
         }
     }
@@ -143,5 +173,7 @@ class WebsiteDiskStore @Inject constructor(
         val EMPTY_DRAWABLE_PAIR: Pair<Drawable, Int> = Pair(null, Constants.NO_COLOR)
         // Cache size, currently set at 30 MB.
         private const val DISK_CACHE_SIZE = 1024 * 1024 * 30L
+        // Site colours, 1 MB.
+        private const val COLOUR_CACHE_SIZE = 1024 * 1024L
     }
 }

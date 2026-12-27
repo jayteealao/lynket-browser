@@ -20,15 +20,19 @@
 
 package arun.com.chromer.data.website.model
 
+import android.os.Parcelable
 import androidx.annotation.ColorInt
+import kotlinx.parcelize.Parcelize
 
 /**
  * Phase 7: Converted from Java to Kotlin
  *
  * Data class representing a website's color scheme.
  * Kotlin data class provides automatic equals(), hashCode(), toString(), and copy().
+ * Parcelable, so the colour of a host is kept on disk across starts.
  */
+@Parcelize
 data class WebColor(
     var host: String = "",
     @ColorInt var color: Int = 0
-)
+) : Parcelable

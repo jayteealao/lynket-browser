@@ -34,7 +34,9 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.shared.Privacy
+import arun.com.chromer.util.WebUrl
 import arun.com.chromer.util.blockingWait
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,7 +48,9 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -123,7 +127,10 @@ internal constructor(
         scope.launch {
           if (fullIncognitoOn() || generation.get() != startedIn) return@launch
           cacheStore.saveWebsite(remote)
-          if (saves == Saves.ALL) historyRepository.insert(remote)
+          if (saves == Saves.ALL) {
+            saveOwnColour(remote)
+            historyRepository.insert(remote)
+          }
         }
       }
       emit(WebsiteLookup(remote, fetchFailed = false))
@@ -154,28 +161,54 @@ internal constructor(
   private fun Website.hasDetails(): Boolean =
     listOf(title, faviconUrl, canonicalUrl, themeColor).any { !it.isNullOrEmpty() }
 
+  /**
+   * The stored colour of the address's site. The caller, often the main thread on a link open,
+   * waits at most [COLOUR_WAIT_MS]: a slow first read of the colour store answers [NO_COLOR] and
+   * goes on, so the next open of the site has it. A site with no stored colour is looked up in
+   * the background.
+   */
   override fun getWebsiteColorSync(url: String, privacy: Privacy): Int {
     if (privacy.isIncognito) return NO_COLOR
+    val read = scope.async { readColour(url, privacy) }
     return blockingWait("WebsiteRepository.getWebsiteColorSync") {
-      val webColor = cacheStore.getWebsiteColor(url)
-      if (webColor.color == NO_COLOR) {
-        scope.launch {
-          saveWebColor(url, privacy)
-        }
-      }
-      webColor.color
+      withTimeoutOrNull(COLOUR_WAIT_MS) { read.await() } ?: NO_COLOR
     }
+  }
+
+  private suspend fun readColour(url: String, privacy: Privacy): Int {
+    val colour = try {
+      cacheStore.getWebsiteColor(url).color
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Timber.e(e, "Site colour could not be read for %s", WebUrl.hostForLog(url))
+      return NO_COLOR
+    }
+    if (colour == NO_COLOR) scope.launch { saveWebColor(url, privacy) }
+    return colour
+  }
+
+  /**
+   * Saves the theme colour that a page fetched on a visit declares for its site, so a stored
+   * colour follows a site that changed its theme. Called only where the visit may be stored.
+   */
+  private suspend fun saveOwnColour(website: Website) {
+    val colour = website.themeColor()
+    val host = Uri.parse(website.url).host.orEmpty()
+    if (colour != NO_COLOR && host.isNotEmpty()) cacheStore.saveWebsiteColor(host, colour)
   }
 
   override suspend fun saveWebColor(url: String, privacy: Privacy): WebColor {
     if (privacy.isIncognito || fullIncognitoOn()) return WebColor("", NO_COLOR)
     val startedIn = generation.get()
     val webSite = getWebsiteWithoutHistory(url, privacy).first()
-    val host = Uri.parse(webSite.url).host ?: ""
+    val host = Uri.parse(webSite.url).host.orEmpty()
 
     val color = webSite.themeColor().takeIf { it != NO_COLOR } ?: getWebsiteIconAndColor(webSite, privacy).second
     // Read again after the fetch: incognito may have been turned on while the page was read.
-    if (color == NO_COLOR || fullIncognitoOn() || generation.get() != startedIn) return WebColor("", NO_COLOR)
+    if (color == NO_COLOR || host.isEmpty() || fullIncognitoOn() || generation.get() != startedIn) {
+      return WebColor("", NO_COLOR)
+    }
     return cacheStore.saveWebsiteColor(host, color)
   }
 
@@ -194,5 +227,10 @@ internal constructor(
 
   override fun getWebsiteIconWithPlaceholderAndColor(website: Website, privacy: Privacy): Pair<Bitmap, Int> {
     return webNetworkStore.getWebsiteIconWithPlaceholderAndColor(website, privacy)
+  }
+
+  private companion object {
+    /** The longest a caller of [getWebsiteColorSync] waits for the colour store. */
+    const val COLOUR_WAIT_MS = 100L
   }
 }
