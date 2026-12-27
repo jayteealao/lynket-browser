@@ -20,6 +20,7 @@ import androidx.compose.ui.text.fromHtml
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.data.webarticle.model.WebArticle
 import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.util.parser.WebsiteUtilities
 import com.google.common.truth.Truth.assertWithMessage
 import org.jsoup.Jsoup
 import org.jsoup.select.Elements
@@ -245,15 +246,11 @@ class ExtractionParityTest {
       return if (normal(golden[index]) == normal(actual[index])) "same text but for no-break spaces read as spaces" else null
     }
 
-    /** The head as `WebsiteUtilities.headString` reads it: the lines from `<head` to `</head>`, joined. */
-    private fun headString(html: String): String = buildString {
-      var insideHeadTag = false
-      for (line in html.lineSequence()) {
-        if (line.contains("<head")) insideHeadTag = true
-        if (insideHeadTag) append(line)
-        if (line.contains("</head>")) break
-      }
-    }
+    /**
+     * The head as `WebsiteUtilities.headString` reads it, through the same code
+     * (`WebsiteUtilities.headText`), so this test cannot keep an old copy of the reading rules.
+     */
+    private fun headString(html: String): String = WebsiteUtilities.headText(html.reader().buffered())
 
     private fun removeEmptyElements(article: WebArticle) {
       val iterator = article.elements?.iterator() ?: return
