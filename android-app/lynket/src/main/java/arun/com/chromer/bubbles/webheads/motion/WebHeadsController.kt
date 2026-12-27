@@ -624,6 +624,7 @@ class WebHeadsController(
       scope.launch { follower.x.stop(); follower.y.stop() }
     }
     val followers = ArrayList<WebHeadState>()
+    val unqueued = ArrayList<WebHeadState>()
     var chainIndex = heads.size
     var index = heads.size
     for (head in heads.values) {
@@ -636,7 +637,7 @@ class WebHeadsController(
         } else {
           if (head.queued) {
             head.queued = false
-            host.setHeadWindowVisible(head, true)
+            unqueued.add(head)
           }
           head.chainIndex = chainIndex
           followers.add(head)
@@ -650,6 +651,16 @@ class WebHeadsController(
     }
     chain = followers
     displacementEnabled = true
+    // A head that leaves the queue shows in its place behind the front head, not where it hid.
+    val leader = heads.values.lastOrNull { it.isMaster }
+    unqueued.forEach { head ->
+      if (leader != null) {
+        val i = followers.lastIndex - followers.indexOf(head)
+        val (x, y) = followerTarget(i, leader.windowX, leader.windowY, leader.windowX > dispWidth / 2)
+        snapTo(head, x.toFloat(), y.toFloat())
+      }
+      host.setHeadWindowVisible(head, true)
+    }
   }
 
   private fun updateBadges() {
@@ -799,7 +810,13 @@ class WebHeadsController(
     val last = heads.isEmpty()
     host.onHeadDestroyed(head, last)
     if (!last) {
-      if (wasMaster) selectNextMaster() else updateChain()
+      if (wasMaster) {
+        selectNextMaster()
+      } else {
+        // The followers behind the closed head move up to close the gap.
+        updateChain()
+        master?.let(::onMasterMoved)
+      }
     }
   }
 
@@ -809,6 +826,8 @@ class WebHeadsController(
     next.lockedToTrash = false
     coasting = false
     updateChain()
+    // The followers leave the trash, or the gap, for their places behind the new front head.
+    onMasterMoved(next)
     // The noted place becomes a rest place on a wall of the current bounds, also when the head
     // closed in flight, tucked in, or the display changed while it closed.
     val (x, y) = (nextMasterAnchor ?: anchor ?: StackAnchor.of(next.windowX, next.windowY, bounds, dispWidth)).position(bounds)
