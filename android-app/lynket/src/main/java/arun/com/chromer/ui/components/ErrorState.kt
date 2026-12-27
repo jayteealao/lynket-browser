@@ -128,7 +128,9 @@ fun ReachableErrorState(
 ) {
   BoxWithConstraints(modifier.fillMaxSize()) {
     // The words grow with the text size and the picture does not, so the line grows with it.
-    val showBlob = maxHeight >= ERROR_BLOB_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // The bars drawn over the page take room from the column, so the picture is judged by what is left.
+    val room = maxHeight - contentPadding.calculateTopPadding() - contentPadding.calculateBottomPadding()
+    val showBlob = room >= ERROR_BLOB_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
     Column(
       Modifier
         .fillMaxWidth()
