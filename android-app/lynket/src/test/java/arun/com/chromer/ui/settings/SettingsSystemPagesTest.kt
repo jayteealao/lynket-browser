@@ -116,8 +116,9 @@ class SettingsSystemPagesTest {
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
       shadowOf(activity.getSystemService(RoleManager::class.java)).addAvailableRole(RoleManager.ROLE_BROWSER)
     }
+    val navigator = LynketNavigator(mutableStateListOf(LynketKey.Settings))
     composeRule.setContent {
-      ChromerTheme(themeMode = ThemeMode.Light) { SettingsScreen(LynketNavigator(mutableStateListOf(LynketKey.Settings))) }
+      ChromerTheme(themeMode = ThemeMode.Light) { SettingsScreen(navigator) }
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed()
@@ -189,11 +190,12 @@ class SettingsSystemPagesTest {
       shadowOf(activity.getSystemService(RoleManager::class.java)).addAvailableRole(RoleManager.ROLE_BROWSER)
     }
     var onScreen by mutableStateOf(true)
+    val navigator = LynketNavigator(mutableStateListOf(LynketKey.Settings))
     composeRule.setContent {
       val holder = rememberSaveableStateHolder()
       ChromerTheme(themeMode = ThemeMode.Light) {
         if (onScreen) {
-          holder.SaveableStateProvider("settings") { SettingsScreen(LynketNavigator(mutableStateListOf(LynketKey.Settings))) }
+          holder.SaveableStateProvider("settings") { SettingsScreen(navigator) }
         }
       }
     }
