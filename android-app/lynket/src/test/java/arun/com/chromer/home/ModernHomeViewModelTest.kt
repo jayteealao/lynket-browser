@@ -359,6 +359,7 @@ class ModernHomeViewModelTest {
         val error = viewModel.uiState.first { it is ModernHomeViewModel.HomeUiState.Error } as ModernHomeViewModel.HomeUiState.Error
         assertThat(error.message).contains("Database error")
         assertThat(error.providerInfo).isNotNull()
+        assertThat(error.historyUnreadable).isTrue()
     }
 
     @Test

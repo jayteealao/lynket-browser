@@ -79,10 +79,15 @@ class ModernHomeViewModel @Inject constructor(
       val providerInfo: CustomTabProviderInfo,
     ) : HomeUiState
     /**
-     * The recents could not be read ([providerInfo] is the provider card, which still shows), or
-     * the provider could not be looked up (no [providerInfo]).
+     * The recents could not be read ([historyUnreadable]; [providerInfo] is the provider card,
+     * which still shows), or the provider could not be looked up. [message] is the failure's own,
+     * for the log and tests; the screen shows History's error text for an unreadable history.
      */
-    data class Error(val message: String, val providerInfo: CustomTabProviderInfo? = null) : HomeUiState
+    data class Error(
+      val message: String,
+      val providerInfo: CustomTabProviderInfo? = null,
+      val historyUnreadable: Boolean = false,
+    ) : HomeUiState
   }
 
   /** One read of the recents: the rows, or why they could not be read. */
@@ -135,7 +140,7 @@ class ModernHomeViewModel @Inject constructor(
       combine(recents, providerCard) { read, provider ->
         when (read) {
           is Recents.Loaded -> HomeUiState.Success(recentWebsites = read.websites, providerInfo = provider)
-          is Recents.Failed -> HomeUiState.Error(read.message, providerInfo = provider)
+          is Recents.Failed -> HomeUiState.Error(read.message, providerInfo = provider, historyUnreadable = true)
         }
       }
         .catch { exception ->

@@ -88,6 +88,8 @@ class HomeRecentsErrorTest {
     }
   }
 
+  private val HISTORY_ERROR_BODY = app.getString(arun.com.chromer.R.string.history_error_body)
+
   private fun waitFor(matcher: androidx.compose.ui.test.SemanticsMatcher) =
     composeRule.waitUntil(10_000) { composeRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
@@ -95,15 +97,16 @@ class HomeRecentsErrorTest {
   fun recentsThatCannotBeReadShowTheirErrorBesideTheProviderCard() {
     showHome()
 
-    waitFor(hasText("disk I/O error"))
+    waitFor(hasText(HISTORY_ERROR_BODY))
     composeRule.onNodeWithText("Retry").assertExists()
     composeRule.onNodeWithTag("home-provider-card").assertExists()
+    composeRule.onNodeWithText("disk I/O error", substring = true).assertDoesNotExist()
   }
 
   @Test
   fun retryShowsTheRecentsOnceHistoryOpensAndTheProviderCardStays() {
     showHome()
-    waitFor(hasText("disk I/O error"))
+    waitFor(hasText(HISTORY_ERROR_BODY))
 
     history.failing = false
     composeRule.onNodeWithText("Retry").performClick()

@@ -210,6 +210,7 @@ fun HomeScreen(
   val query by viewModel.query.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   val noVoiceApps = stringResource(R.string.no_voice_rec_apps)
+  val historyErrorBody = stringResource(R.string.history_error_body)
   val scope = rememberCoroutineScope()
 
   LaunchedEffect(Unit) { viewModel.initializeDefaultProvider() }
@@ -223,7 +224,10 @@ fun HomeScreen(
     suggestions = suggestions,
     searchEngines = viewModel.searchEngines,
     selectedEngine = selectedEngine,
-    loadError = (uiState as? HomeUiState.Error)?.message,
+    // A history that cannot be read shows History's own text, never the exception's.
+    loadError = (uiState as? HomeUiState.Error)?.let { error ->
+      if (error.historyUnreadable) historyErrorBody else error.message
+    },
   )
   val actions = HomeActions(
     onQueryChange = viewModel::onQueryChange,
