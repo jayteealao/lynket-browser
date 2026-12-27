@@ -69,6 +69,9 @@ abstract class OverlayService : BaseService() {
   protected var foregroundStarted = false
     private set
 
+  /** The id of the last start this service took, so a stop can leave a newer start alone. */
+  private var lastStartId = 0
+
   private val mainHandler = Handler(Looper.getMainLooper())
   private var appOpsWatcher: AppOpsManager.OnOpChangedListener? = null
 
@@ -143,12 +146,29 @@ abstract class OverlayService : BaseService() {
     stopSelf()
   }
 
+  /**
+   * Stops as [stopService] does, unless the system holds a newer start than the last one this
+   * service took (a link sent while the last head closed): then the service stays for it, with its
+   * notification. Returns whether it stopped.
+   */
+  protected fun stopServiceUnlessStartedAgain(): Boolean {
+    if (!stopSelfResult(lastStartId)) {
+      Timber.d("A newer start keeps the service")
+      return false
+    }
+    Timber.d("Stopping service.")
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(getNotificationId())
+    return true
+  }
+
   protected fun updateNotification(notification: Notification) {
     val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     nm.notify(getNotificationId(), notification)
   }
 
   final override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    lastStartId = startId
     if (!checkForOverlayPermission(intent)) return START_NOT_STICKY
     return onStartOverlay(intent, flags, startId)
   }

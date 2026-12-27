@@ -485,7 +485,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     bubbleRegistry.markClosedOnPurpose(key)
     bubbleRegistry.remove(key)
     if (isLastHead) {
-      controller?.exitTrash { stopService() } ?: stopService()
+      // A link that arrives while the trash scales out adds a head, which keeps the service; a
+      // start the system still holds keeps it too.
+      val stopWhenStillEmpty = { if (controller?.isEmpty != false) stopServiceUnlessStartedAgain() }
+      controller?.exitTrash { stopWhenStillEmpty() } ?: stopWhenStillEmpty()
     } else if (!Preferences.get(this).articleMode()) {
       preLoadUrl("")
     }
