@@ -195,7 +195,6 @@
   <string name="title_history">Historia</string>
   <string name="deleted_items">%1$d Elementos eliminados.</string>
   <string name="are_you_sure">Está seguro?</string>
-  <string name="history_deletion_confirmation_content">Está acción eliminará todo el historial y no es reversible.</string>
   <string name="incognito_mode">Modo incógnito</string>
   <string name="recents_intro">Los enlaces recientemente abiertos aparecerán aquí</string>
   <string name="amp_article_combined_explanation"><![CDATA[Cuando ambos modos <b> AMP y Modo lectura están activados </b>, Lynket intentará cargar la versión AMP de la página si existe. Si no se cargara el modo lectura.]]></string>

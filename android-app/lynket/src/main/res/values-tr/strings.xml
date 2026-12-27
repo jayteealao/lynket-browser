@@ -146,6 +146,5 @@
   <string name="title_history">Geçmiş</string>
   <string name="deleted_items">%1$d öğe silindi.</string>
   <string name="are_you_sure">Emin misiniz?</string>
-  <string name="history_deletion_confirmation_content">Bu işlem tüm geçmişi silecektir ve geri döndürülemez.</string>
   <string name="incognito_mode">Gizli mod</string>
 </resources>

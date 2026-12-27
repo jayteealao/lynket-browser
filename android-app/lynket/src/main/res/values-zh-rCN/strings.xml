@@ -222,7 +222,6 @@
   <string name="title_history">历史</string>
   <string name="deleted_items">已删除 %1$d 个项目。</string>
   <string name="are_you_sure">您确定吗？</string>
-  <string name="history_deletion_confirmation_content">此动作将删除所有历史，且无法撤销。</string>
   <string name="incognito_mode">隐身模式</string>
   <string name="recents_intro">最近打开过的链接将显示在此处</string>
   <string name="amp_article_combined_explanation"><![CDATA[当 <b>AMP 与文章模式同时开启</b>时，Lynket 将尝试加载该页面的 AMP 版本。如果 AMP 版本不可用，将载入文章模式。]]></string>

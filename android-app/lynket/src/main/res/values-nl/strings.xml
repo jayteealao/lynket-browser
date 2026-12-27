@@ -229,7 +229,6 @@
   <string name="title_history">Geschiedenis</string>
   <string name="deleted_items">%1$d items verwijderd.</string>
   <string name="are_you_sure">Weet u het zeker?</string>
-  <string name="history_deletion_confirmation_content">Dit zal de complete geschiedenis verwijderen en kan niet ongedaan worden gemaakt.</string>
   <string name="incognito_mode">Incognitomodus</string>
   <string name="recents_intro">Recent geopende links zullen hier staan</string>
   <string name="amp_article_combined_explanation"><![CDATA[Als <b>AMP en Artikelmodus beide ingeschakeld zijn</b>, zal Lynket proberen de AMP-versie van de pagina te laden als deze bestaat. Zo niet, zal de pagina in Artikelweergave worden geladen.]]></string>

@@ -232,7 +232,6 @@
   <string name="title_history">記錄</string>
   <string name="deleted_items">%1$d 項目已刪除。</string>
   <string name="are_you_sure">你肯定嗎？</string>
-  <string name="history_deletion_confirmation_content">此操作將會清除所有記錄而且不能還原。</string>
   <string name="incognito_mode">無痕式模式</string>
   <string name="recents_intro">最近開啟的連結會在這顥示</string>
   <string name="amp_article_combined_explanation"><![CDATA[當 <b>加速行動版網頁(AMP) 及閱讀模式被開啟時</b>，Lynket 會先加載網站提供的「加速行動版網頁」版本，不然會轉用「閱讀模式」加載網頁。]]></string>
