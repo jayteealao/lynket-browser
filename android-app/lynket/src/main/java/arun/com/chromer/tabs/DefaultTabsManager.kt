@@ -234,7 +234,7 @@ constructor(
   }
 
   @TargetApi(Build.VERSION_CODES.LOLLIPOP)
-  override fun reOrderTabByUrl(
+  private fun reOrderTabByUrl(
     context: Context,
     website: Website,
     activityNames: List<String>?
@@ -246,7 +246,7 @@ constructor(
   }
 
   @TargetApi(Build.VERSION_CODES.LOLLIPOP)
-  override fun finishTabByUrl(
+  private fun finishTabByUrl(
     context: Context,
     website: Website,
     activityNames: List<String>?

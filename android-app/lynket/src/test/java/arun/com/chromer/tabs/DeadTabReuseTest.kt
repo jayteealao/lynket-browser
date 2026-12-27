@@ -206,7 +206,7 @@ class DeadTabReuseTest : LynketRobolectricSuite() {
     val gone = dead(49)
     setTasks(gone)
 
-    assertThat(tabs.finishTabByUrl(application, Website(url), null)).isTrue()
+    assertThat(tabs.finishTab(application, TabsManager.Tab(url, CUSTOM_TAB))).isTrue()
     assertThat(shadowOf(gone).isFinishedAndRemoved).isTrue()
   }
 
@@ -216,7 +216,7 @@ class DeadTabReuseTest : LynketRobolectricSuite() {
     setTasks(gone)
 
     // The caller then opens the page anew.
-    assertThat(tabs.reOrderTabByUrl(application, Website(url), null)).isFalse()
+    assertThat(tabs.reOrderTab(application, TabsManager.Tab(url, CUSTOM_TAB))).isFalse()
     assertThat(shadowOf(gone).isFinishedAndRemoved).isTrue()
     assertThat(shadowOf(gone).hasMovedToFront()).isFalse()
   }
