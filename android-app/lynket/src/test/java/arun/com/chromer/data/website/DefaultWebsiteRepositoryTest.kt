@@ -1,5 +1,6 @@
 package arun.com.chromer.data.website
 
+import arun.com.chromer.data.StoreGuard
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -62,7 +63,7 @@ class DefaultWebsiteRepositoryTest {
   private val history = CountingHistory()
   private val settings = MutableStateFlow(UserPreferences())
   private val preferences = mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings }
-  private val repository = DefaultWebsiteRepository(cache, network, history, preferences, Dispatchers.IO)
+  private val repository = DefaultWebsiteRepository(cache, network, history, StoreGuard(preferences), Dispatchers.IO)
 
   private val errors = ErrorTree()
   private val uncaught: MutableList<Throwable> = Collections.synchronizedList(mutableListOf())
@@ -417,7 +418,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_site_colour_stored_before_a_start_is_used_without_a_network_read() = runBlocking<Unit> {
     val app = ApplicationProvider.getApplicationContext<Application>()
     WebsiteDiskStore(app).saveWebsiteColor("example.com", GREEN)
-    val afterStart = DefaultWebsiteRepository(WebsiteDiskStore(app), network, history, preferences, Dispatchers.IO)
+    val afterStart = DefaultWebsiteRepository(WebsiteDiskStore(app), network, history, StoreGuard(preferences), Dispatchers.IO)
 
     val colour = withContext(Dispatchers.IO) {
       afterStart.getWebsiteColorSync("https://example.com/other", Privacy.Normal)
@@ -431,7 +432,7 @@ class DefaultWebsiteRepositoryTest {
   @Test
   fun a_slow_colour_store_does_not_hold_the_caller() = runBlocking<Unit> {
     val slow = CountingStore().apply { colourDelayMs = 5_000 }
-    val slowRepository = DefaultWebsiteRepository(slow, network, history, preferences, Dispatchers.IO)
+    val slowRepository = DefaultWebsiteRepository(slow, network, history, StoreGuard(preferences), Dispatchers.IO)
 
     val started = System.nanoTime()
     val colour = withContext(Dispatchers.IO) { slowRepository.getWebsiteColorSync(url, Privacy.Normal) }
@@ -528,7 +529,7 @@ class DefaultWebsiteRepositoryTest {
       title = "Example page"
       themeColor = "#FF0000"
     }
-    val shared = DefaultWebsiteRepository(cache, network, history, preferences, StandardTestDispatcher(testScheduler))
+    val shared = DefaultWebsiteRepository(cache, network, history, StoreGuard(preferences), StandardTestDispatcher(testScheduler))
 
     val lookup = async { shared.lookUpWebsite(url, Privacy.Normal).first() }
     val colour = async { shared.saveWebColor(url, Privacy.Normal) }
@@ -546,7 +547,7 @@ class DefaultWebsiteRepositoryTest {
   @Test
   fun a_read_after_the_shared_read_ended_fetches_the_page_again() = runTest {
     network.website = site
-    val shared = DefaultWebsiteRepository(cache, network, history, preferences, StandardTestDispatcher(testScheduler))
+    val shared = DefaultWebsiteRepository(cache, network, history, StoreGuard(preferences), StandardTestDispatcher(testScheduler))
 
     shared.lookUpWebsite(url, Privacy.Normal).first()
     advanceUntilIdle()
@@ -559,7 +560,7 @@ class DefaultWebsiteRepositoryTest {
   @Test
   fun a_store_that_answers_at_once_is_read_for_each_lookup() = runTest {
     network.website = site
-    val shared = DefaultWebsiteRepository(cache, network, history, preferences, UnconfinedTestDispatcher(testScheduler))
+    val shared = DefaultWebsiteRepository(cache, network, history, StoreGuard(preferences), UnconfinedTestDispatcher(testScheduler))
 
     val first = shared.lookUpWebsite(url, Privacy.Incognito).first()
     val second = shared.lookUpWebsite(url, Privacy.Incognito).first()
@@ -573,7 +574,7 @@ class DefaultWebsiteRepositoryTest {
   fun a_shared_read_that_fails_fails_every_waiter() = runTest {
     network.gate = CompletableDeferred()
     network.failure = IllegalStateException("offline")
-    val shared = DefaultWebsiteRepository(cache, network, history, preferences, StandardTestDispatcher(testScheduler))
+    val shared = DefaultWebsiteRepository(cache, network, history, StoreGuard(preferences), StandardTestDispatcher(testScheduler))
 
     val first = async { shared.lookUpWebsite(url, Privacy.Incognito).first() }
     val second = async { shared.lookUpWebsite(url, Privacy.Incognito).first() }

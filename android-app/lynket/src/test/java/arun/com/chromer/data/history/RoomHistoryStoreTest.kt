@@ -11,6 +11,7 @@
 
 package arun.com.chromer.data.history
 
+import arun.com.chromer.data.StoreGuard
 import android.content.Context
 import androidx.paging.PagingSource
 import androidx.room3.Room
@@ -79,7 +80,7 @@ class RoomHistoryStoreTest {
   fun recentsAreTheEightNewest() = runTest {
     (1..10).forEach { dao.insert(WebsiteEntity(url = "https://site$it.example/", createdAt = it * 1_000L)) }
 
-    val recents = ModernHistoryRepository(historyDatabase, Dispatchers.Unconfined).getRecents().first().map { it.url }
+    val recents = ModernHistoryRepository(historyDatabase, Dispatchers.Unconfined, StoredPages {}).getRecents().first().map { it.url }
 
     assertThat(recents).containsExactlyElementsIn((10 downTo 3).map { "https://site$it.example/" }).inOrder()
   }
@@ -100,7 +101,7 @@ class RoomHistoryStoreTest {
     val preferences = mockk<UserPreferencesRepository> {
       every { userPreferencesFlow } returns flowOf(UserPreferencesRepository.UserPreferences(incognitoMode = true))
     }
-    val repository = DefaultHistoryRepository(store, preferences)
+    val repository = DefaultHistoryRepository(store, StoreGuard(preferences))
 
     repository.insert(Website("https://private.example/"))
 

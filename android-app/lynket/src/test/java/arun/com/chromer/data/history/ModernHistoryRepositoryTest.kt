@@ -66,7 +66,8 @@ class ModernHistoryRepositoryTest {
         websiteDao = database.websiteDao()
         repository = ModernHistoryRepository(
             historyDatabase = HistoryDatabase(context, legacyImport = null, clock = TestClock()) { database },
-            ioDispatcher = testDispatcher
+            ioDispatcher = testDispatcher,
+            storedPages = StoredPages {},
         )
     }
 

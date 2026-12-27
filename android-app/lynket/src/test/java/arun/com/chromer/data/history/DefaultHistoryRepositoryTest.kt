@@ -11,6 +11,7 @@
 
 package arun.com.chromer.data.history
 
+import arun.com.chromer.data.StoreGuard
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
 import arun.com.chromer.data.website.model.Website
@@ -31,7 +32,7 @@ class DefaultHistoryRepositoryTest {
   private val store = RecordingStore()
   private val repository = DefaultHistoryRepository(
     store,
-    mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings },
+    StoreGuard(mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns settings }),
   )
   private val page = Website("https://example.com/page")
 

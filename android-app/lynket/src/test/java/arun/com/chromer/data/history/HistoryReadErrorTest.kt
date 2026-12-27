@@ -30,7 +30,7 @@ class HistoryReadErrorTest {
 
   private val context: Context = RuntimeEnvironment.getApplication()
   private val history = FailingHistory(context)
-  private val repository = ModernHistoryRepository(history.database, Dispatchers.Unconfined)
+  private val repository = ModernHistoryRepository(history.database, Dispatchers.Unconfined, StoredPages {})
 
   @After
   fun tearDown() = history.close()

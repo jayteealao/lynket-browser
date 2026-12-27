@@ -11,6 +11,7 @@
 
 package arun.com.chromer.data.history
 
+import arun.com.chromer.data.StoreGuard
 import android.app.Application
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
@@ -54,8 +55,8 @@ class DeleteAllStoresTest {
     historyDatabase = HistoryDatabase(context, legacyImport = null, clock = TestClock()) { database },
     ioDispatcher = UnconfinedTestDispatcher(),
     storedPages = CachedStoredPages(
-      DefaultWebsiteRepository(pages, mockk(relaxed = true), mockk(relaxed = true), mockk<UserPreferencesRepository>(relaxed = true), Dispatchers.IO),
-      DefaultWebArticleRepository(mockk(relaxed = true), articles, mockk<UserPreferencesRepository>(relaxed = true)),
+      DefaultWebsiteRepository(pages, mockk(relaxed = true), mockk(relaxed = true), StoreGuard(mockk<UserPreferencesRepository>(relaxed = true)), Dispatchers.IO),
+      DefaultWebArticleRepository(mockk(relaxed = true), articles, StoreGuard(mockk<UserPreferencesRepository>(relaxed = true))),
     ),
   )
 

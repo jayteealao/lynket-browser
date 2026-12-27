@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.article
 
+import arun.com.chromer.data.StoreGuard
 import android.app.Application
 import android.net.Uri
 import android.os.Looper
@@ -54,7 +55,7 @@ class ArticlePreloaderTest {
     DefaultWebArticleRepository(
       network,
       cache,
-      mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns flowOf(UserPreferences()) },
+      StoreGuard(mockk<UserPreferencesRepository> { every { userPreferencesFlow } returns flowOf(UserPreferences()) }),
     ),
   )
 

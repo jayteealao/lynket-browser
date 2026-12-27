@@ -21,8 +21,7 @@
 package arun.com.chromer.data.history
 
 import arun.com.chromer.data.website.model.Website
-import arun.com.chromer.data.preferences.UserPreferencesRepository
-import kotlinx.coroutines.flow.first
+import arun.com.chromer.data.StoreGuard
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,16 +34,8 @@ class DefaultHistoryRepository
 @Inject
 internal constructor(
   private val historyStore: HistoryStore,
-  private val preferencesRepository: UserPreferencesRepository
+  private val storeGuard: StoreGuard
 ) : HistoryRepository {
-
-  /**
-   * True when nothing may be recorded: the History switch is off (stored as incognito_mode_pref), or
-   * incognito is on, by the tile or by the History screen. Read at each write, so a visit that
-   * started just before incognito was turned on is not recorded after it.
-   */
-  private suspend fun recordsNothing(): Boolean =
-    preferencesRepository.userPreferencesFlow.first().let { it.incognitoMode || it.fullIncognitoMode }
 
   override suspend fun get(website: Website): Website? {
     val saved = historyStore.get(website)
@@ -57,7 +48,7 @@ internal constructor(
   }
 
   override suspend fun insert(website: Website) {
-    if (!recordsNothing()) historyStore.insert(website)
+    if (!storeGuard.recordsNoHistory()) historyStore.insert(website)
   }
 
   override suspend fun search(text: String) = historyStore.search(text)
