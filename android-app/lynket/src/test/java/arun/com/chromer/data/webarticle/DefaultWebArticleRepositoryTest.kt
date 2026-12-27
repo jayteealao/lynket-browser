@@ -21,6 +21,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.jsoup.Jsoup
 import org.junit.Test
 
 /**
@@ -31,7 +32,7 @@ class DefaultWebArticleRepositoryTest {
 
   private val url = "https://example.com/story"
   private val settings = MutableStateFlow(UserPreferences())
-  private val network = FakeStore().apply { article = WebArticle(url).apply { title = "A story" } }
+  private val network = FakeStore().apply { article = readable(url, "A story") }
   private val cache = FakeStore()
   private val repository = DefaultWebArticleRepository(
     network,
@@ -75,7 +76,7 @@ class DefaultWebArticleRepositoryTest {
 
   @Test
   fun aRedirectedArticleIsStoredUnderTheAddressItIsReadBy() = runBlocking<Unit> {
-    network.article = WebArticle("https://example.com/final").apply { title = "A story" }
+    network.article = readable("https://example.com/final", "A story")
 
     repository.getWebArticle(url, privacy = Privacy.Normal).first()
 
@@ -93,10 +94,36 @@ class DefaultWebArticleRepositoryTest {
 
   @Test
   fun aStoredArticleIsReadWithoutTheNetwork() = runBlocking<Unit> {
-    cache.article = WebArticle(url).apply { title = "Kept" }
+    cache.article = readable(url, "Kept")
 
     assertThat(repository.getWebArticle(url, privacy = Privacy.Incognito).first().title).isEqualTo("Kept")
     assertThat(network.reads).isEqualTo(0)
+  }
+
+  @Test
+  fun anArticleTheReaderCannotShowIsShownAndNotStored() = runBlocking<Unit> {
+    network.article = WebArticle(url).apply { title = "No blocks" }
+
+    val read = repository.getWebArticle(url, privacy = Privacy.Normal).first()
+
+    assertThat(read.title).isEqualTo("No blocks")
+    assertThat(cache.saves).isEmpty()
+  }
+
+  @Test
+  fun aStoredArticleTheReaderCannotShowIsSkippedAndTheNetworkRead() = runBlocking<Unit> {
+    cache.article = WebArticle(url).apply { title = "Stored without blocks" }
+
+    val read = repository.getWebArticle(url, privacy = Privacy.Normal).first()
+
+    assertThat(read.title).isEqualTo("A story")
+    assertThat(network.reads).isEqualTo(1)
+  }
+
+  /** An article with one paragraph, which the reader can show. */
+  private fun readable(address: String, heading: String) = WebArticle(address).apply {
+    title = heading
+    elements = Jsoup.parse("<p>A paragraph</p>").body().children()
   }
 
   private class FakeStore : WebArticleStore {

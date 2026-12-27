@@ -21,6 +21,7 @@
 
 package arun.com.chromer.data.webarticle
 
+import arun.com.chromer.browsing.article.hasReaderBlocks
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.common.qualifiers.Network
 import arun.com.chromer.data.preferences.UserPreferencesRepository
@@ -54,7 +55,9 @@ class DefaultWebArticleRepository @Inject constructor(
 
     override fun getWebArticle(url: String, privacy: Privacy): Flow<WebArticle> = flow {
         val startedIn = generation.get()
-        val cachedArticle = articleCacheStore.getWebArticle(url)
+        // A stored article the reader cannot show (stored before unreadable ones were kept out) is
+        // a miss, so the page is read again.
+        val cachedArticle = articleCacheStore.getWebArticle(url)?.takeIf { it.hasReaderBlocks() }
         if (cachedArticle != null) {
             Timber.d("Cache hit for article")
             emit(cachedArticle)
@@ -65,7 +68,9 @@ class DefaultWebArticleRepository @Inject constructor(
         // Read after the fetch, right before the write: incognito may have been turned on, or the
         // stored articles deleted, meanwhile. The article is stored under the address it is read by,
         // so a redirected page is found on the next read.
-        val stores = !privacy.isIncognito && generation.get() == startedIn &&
+        // An article the reader cannot show is shown as the error, and not stored, so Retry reads
+        // the page again.
+        val stores = networkArticle.hasReaderBlocks() && !privacy.isIncognito && generation.get() == startedIn &&
             !preferencesRepository.userPreferencesFlow.first().fullIncognitoMode
         emit(if (stores) articleCacheStore.saveWebArticle(networkArticle, url) else networkArticle)
     }.flowOn(Dispatchers.IO)

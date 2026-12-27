@@ -11,6 +11,7 @@
 
 package arun.com.chromer.browsing.article
 
+import arun.com.chromer.data.webarticle.model.WebArticle
 import arun.com.chromer.util.parser.extraction.legacyText
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -29,6 +30,12 @@ sealed interface BlockKind {
 
 /** One block of the article: its kind and its HTML (inner HTML for text blocks). */
 data class ArticleBlock(val kind: BlockKind, val html: String)
+
+/**
+ * True when the reader can show this article: it has at least one block by [articleBlocks]. An
+ * article without one is not stored, so Retry reads the page again.
+ */
+fun WebArticle.hasReaderBlocks(): Boolean = elements?.let(::articleBlocks).orEmpty().isNotEmpty()
 
 /**
  * The article's elements as blocks, in page order, by the legacy tag rules: `p`, `h1`..`h6`,

@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
+import org.jsoup.Jsoup
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,7 +45,10 @@ import java.util.Collections
 class ArticlePreloaderTest {
 
   private val url = "https://example.com/story"
-  private val network = FakeStore().apply { article = WebArticle(url).apply { title = "A story" } }
+  private val network = FakeStore().apply { article = WebArticle(url).apply {
+    title = "A story"
+    elements = Jsoup.parse("<p>A paragraph</p>").body().children()
+  } }
   private val cache = FakeStore()
   private val preloader = ArticlePreloader(
     DefaultWebArticleRepository(
