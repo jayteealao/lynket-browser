@@ -20,18 +20,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.dropUnlessResumed
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.R
 import arun.com.chromer.browsing.providerselection.ModernProviderSelectionViewModel.ProviderSelectionUiState
@@ -41,6 +47,7 @@ import arun.com.chromer.ui.navigation.LynketEntries
 import arun.com.chromer.ui.navigation.LynketKey
 import arun.com.chromer.ui.navigation.LynketNavDisplay
 import arun.com.chromer.ui.navigation.LynketNavigator
+import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.theme.ChromerTheme
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -105,11 +112,18 @@ class ProviderSelectionScreenTest {
     var refreshes = 0
   }
 
-  private fun showInDisplay(calls: Calls): LynketNavigator {
+  private fun showInDisplay(calls: Calls, middleWithBack: Boolean = false): LynketNavigator {
     val navigator = LynketNavigator(mutableStateListOf(LynketKey.Home, LynketKey.History, LynketKey.ProviderSelection))
     val entries = LynketEntries(
       home = { Text("fake home") },
-      history = { Text("fake history") },
+      history = { nav ->
+        if (middleWithBack) {
+          // A screen with its own back arrow at the same place, guarded as the settings screens guard it.
+          SettingsScaffold(title = "Middle", onBack = dropUnlessResumed { nav.back() }) { item { Text("middle") } }
+        } else {
+          Text("fake history")
+        }
+      },
       tabs = {},
       intro = {},
       changelog = {},
@@ -295,5 +309,32 @@ class ProviderSelectionScreenTest {
     composeRule.waitForIdle()
 
     assertThat(calls.refreshes).isEqualTo(1)
+  }
+
+  // The screen under the provider screen has a back arrow where the second tap lands.
+
+  private fun tapBackSpotTwice(framesBetween: Int): LynketNavigator {
+    val navigator = showInDisplay(Calls(), middleWithBack = true)
+    val arrow = backArrow().getBoundsInRoot()
+    val spot = Offset(((arrow.left + arrow.right) / 2).value, ((arrow.top + arrow.bottom) / 2).value) * composeRule.density.density
+    composeRule.mainClock.autoAdvance = false
+    composeRule.onRoot().performTouchInput { click(spot) }
+    frames(framesBetween)
+    composeRule.onRoot().performTouchInput { click(spot) }
+    settle()
+    return navigator
+  }
+
+  @Test
+  fun aSecondTapEarlyInTheTransitionDoesNotCloseTheScreenUnder() {
+    val navigator = tapBackSpotTwice(framesBetween = 2)
+    assertThat(navigator.backStack).containsExactly(LynketKey.Home, LynketKey.History).inOrder()
+  }
+
+  @Test
+  fun aSecondTapLateInTheTransitionDoesNotCloseTheScreenUnder() {
+    // The fade-through takes 200 ms; 11 frames of 16 ms land the second tap just before it ends.
+    val navigator = tapBackSpotTwice(framesBetween = 11)
+    assertThat(navigator.backStack).containsExactly(LynketKey.Home, LynketKey.History).inOrder()
   }
 }
