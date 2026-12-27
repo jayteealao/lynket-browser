@@ -14,12 +14,12 @@ package arun.com.chromer.ui.settings
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoFixHigh
@@ -37,7 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import arun.com.chromer.BuildConfig
 import arun.com.chromer.R
-import arun.com.chromer.shared.Constants
+import arun.com.chromer.ui.intro.rememberDefaultBrowserRequest
 import arun.com.chromer.ui.navigation.LynketKey
 import arun.com.chromer.ui.navigation.LynketNavigator
 import arun.com.chromer.ui.settings.components.RowControl
@@ -69,45 +69,38 @@ import arun.com.chromer.ui.navigation.dropUnlessResumedWith
 @Composable
 fun SettingsScreen(navigator: LynketNavigator) {
   val context = LocalContext.current
-  var isDefault by remember { mutableStateOf(true) }
+  // Kept while a sub-screen is on top, so the card does not leave and come back on the way back.
+  var isDefault by rememberSaveable { mutableStateOf(true) }
   LifecycleResumeEffect(Unit) {
     isDefault = Utils.isDefaultBrowser(context)
     onPauseOrDispose { }
   }
+  val requestDefault = rememberDefaultBrowserRequest(
+    onRefusedWithoutAsking = { openDefaultAppsSettings(context) },
+    onDone = { isDefault = Utils.isDefaultBrowser(context) },
+  )
   SettingsRootContent(
     showDefaultBrowserCard = !isDefault,
     version = BuildConfig.VERSION_NAME,
     onBack = dropUnlessResumed { navigator.back() },
-    onSetDefault = { openDefaultBrowserSettings(context) },
+    onSetDefault = requestDefault,
     onOpen = dropUnlessResumedWith { key: LynketKey -> navigator.navigate(key) },
   )
 }
 
-/** The default browser card's click, as the old settings screen did it. */
-private fun openDefaultBrowserSettings(context: Context) {
-  val defaultBrowser = Utils.getDefaultBrowserPackage(context)
+/** Android's default apps page, where the browser can be chosen after the role was refused for good. */
+private fun openDefaultAppsSettings(context: Context) {
   try {
-    if (defaultBrowser.equals("android", ignoreCase = true) ||
-      defaultBrowser.startsWith("org.cyanogenmod") ||
-      defaultBrowser.equals("com.huawei.android.internal.app", ignoreCase = true)
-    ) {
-      // No default yet: opening a link shows the chooser, where Lynket can be made the default.
-      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Constants.GOOGLE_URL)))
-    } else {
-      Toast.makeText(
-        context,
-        "${Utils.getAppNameWithPackage(context, defaultBrowser)} ${context.getString(R.string.default_clear_msg)}",
-        Toast.LENGTH_LONG,
-      ).show()
-      context.startActivity(
-        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$defaultBrowser")),
-      )
-    }
+    context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
   } catch (e: ActivityNotFoundException) {
-    Timber.e(e, "Cannot open the default browser settings")
+    Timber.e(e, "No default apps settings page")
   }
 }
 
+/**
+ * The settings root. When the default browser card appears it is scrolled into view, once each
+ * time it appears: a return from a sub-screen with the card already shown keeps the place.
+ */
 @Composable
 fun SettingsRootContent(
   showDefaultBrowserCard: Boolean,
@@ -115,8 +108,19 @@ fun SettingsRootContent(
   onBack: () -> Unit,
   onSetDefault: () -> Unit,
   onOpen: (LynketKey) -> Unit,
+  listState: LazyListState = rememberLazyListState(),
 ) {
-  SettingsScaffold(title = stringResource(R.string.settings), onBack = onBack, modifier = Modifier.testTag("settings")) {
+  var cardInView by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(showDefaultBrowserCard) {
+    if (showDefaultBrowserCard && !cardInView) listState.scrollToItem(0)
+    cardInView = showDefaultBrowserCard
+  }
+  SettingsScaffold(
+    title = stringResource(R.string.settings),
+    onBack = onBack,
+    listState = listState,
+    modifier = Modifier.testTag("settings"),
+  ) {
     if (showDefaultBrowserCard) {
       item(key = "default-browser") { DefaultBrowserCard(onSetDefault) }
     }
