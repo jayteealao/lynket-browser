@@ -399,10 +399,9 @@ class WebHeadsController(
     caughtInFlight = head.x.isRunning || head.y.isRunning
     head.xTarget = null
     head.yTarget = null
-    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-      head.x.stop()
-      head.y.stop()
-    }
+    // One launch per axis: a stop waits for the stopped animation, so one launch would stop y late.
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { head.x.stop() }
+    scope.launch(start = CoroutineStart.UNDISPATCHED) { head.y.stop() }
     initialDownX = head.windowX
     initialDownY = head.windowY
     downRawX = rawX
