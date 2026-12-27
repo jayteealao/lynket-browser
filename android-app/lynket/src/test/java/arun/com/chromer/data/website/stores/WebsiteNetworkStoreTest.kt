@@ -25,6 +25,7 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import kotlin.concurrent.thread
 
@@ -82,11 +83,29 @@ class WebsiteNetworkStoreTest {
   }
 
   @Test
+  fun aPageSentWithZlibDeflateKeepsItsDetails() = runBlocking<Unit> {
+    // The zlib form of deflate, which the standard names.
+    servePacked(Deflater()).use { whole ->
+      val website = store.getWebsite("http://127.0.0.1:${whole.localPort}/article").first()
+
+      assertThat(website?.title).isEqualTo("Example page")
+    }
+  }
+
+  @Test
+  fun aPageSentWithRawDeflateKeepsItsDetails() = runBlocking<Unit> {
+    // Raw deflate data with no zlib header, which some servers send.
+    servePacked(Deflater(Deflater.DEFAULT_COMPRESSION, true)).use { whole ->
+      val website = store.getWebsite("http://127.0.0.1:${whole.localPort}/article").first()
+
+      assertThat(website?.title).isEqualTo("Example page")
+    }
+  }
+
+  @Test
   fun aPageThatCannotBeUnpackedIsAPageWithoutDetails() = runBlocking<Unit> {
-    // The zlib form of deflate; the reader unpacks the raw form only.
-    val packed = ByteArrayOutputStream().also { bytes ->
-      DeflaterOutputStream(bytes).use { it.write("<html>\n<head><title>Example page</title></head>\n".toByteArray()) }
-    }.toByteArray()
+    // Neither form of deflate.
+    val packed = byteArrayOf(-1, -1, -1, -1)
     server("Content-Encoding: deflate\r\nContent-Length: ${packed.size}", packed).use { whole ->
       val url = "http://127.0.0.1:${whole.localPort}/article"
 
@@ -95,6 +114,13 @@ class WebsiteNetworkStoreTest {
       assertThat(website?.url).isEqualTo(url)
       assertThat(website?.title).isNull()
     }
+  }
+
+  private fun servePacked(deflater: Deflater): ServerSocket {
+    val packed = ByteArrayOutputStream().also { bytes ->
+      DeflaterOutputStream(bytes, deflater).use { it.write("<html>\n<head><title>Example page</title></head>\n".toByteArray()) }
+    }.toByteArray()
+    return server("Content-Encoding: deflate\r\nContent-Length: ${packed.size}", packed)
   }
 
   /** Answers each GET with [start] as the first chunk of a page, then closes without the last chunk. */

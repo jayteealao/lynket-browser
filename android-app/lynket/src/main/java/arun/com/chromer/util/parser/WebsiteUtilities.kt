@@ -26,14 +26,12 @@ import androidx.annotation.WorkerThread
 import timber.log.Timber
 import java.io.BufferedInputStream
 import java.io.BufferedReader
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.UnsupportedEncodingException
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
@@ -54,44 +52,10 @@ internal object WebsiteUtilities {
 
   @WorkerThread
   @Throws(IOException::class)
-  fun htmlString(url: String): String {
-    val urlConnection = createUrlConnection(url, 10000)
-    urlConnection.instanceFollowRedirects = true
-    val encoding = urlConnection.contentEncoding
-    val inputStream: InputStream = when {
-      encoding != null && encoding.equals("gzip", ignoreCase = true) -> {
-        GZIPInputStream(urlConnection.inputStream)
-      }
-      encoding != null && encoding.equals("deflate", ignoreCase = true) -> {
-        InflaterInputStream(urlConnection.inputStream, Inflater(true))
-      }
-      else -> {
-        urlConnection.inputStream
-      }
-    }
-    val enc = Converter.extractEncoding(urlConnection.contentType)
-    val result = Converter(url).grabStringFromInputStream(inputStream, enc)
-    urlConnection.disconnect()
-    return result
-  }
-
-  @WorkerThread
-  @Throws(IOException::class)
   fun headString(url: String): String {
     val urlConnection = createUrlConnection(url, 10000)
     urlConnection.instanceFollowRedirects = true
-    val encoding = urlConnection.contentEncoding
-    val inputStream: InputStream = when {
-      encoding != null && encoding.equals("gzip", ignoreCase = true) -> {
-        GZIPInputStream(urlConnection.inputStream)
-      }
-      encoding != null && encoding.equals("deflate", ignoreCase = true) -> {
-        InflaterInputStream(urlConnection.inputStream, Inflater(true))
-      }
-      else -> {
-        urlConnection.inputStream
-      }
-    }
+    val inputStream = unpacked(urlConnection)
     val enc = Converter.extractEncoding(urlConnection.contentType)
     val result = Converter(url).grabHeadTag(inputStream, enc)
     urlConnection.disconnect()
@@ -100,6 +64,30 @@ internal object WebsiteUtilities {
     } catch (ignored: Exception) {
     }
     return result
+  }
+
+  /**
+   * The body of [connection], unpacked as its `Content-Encoding` says. Servers send `deflate` in
+   * both forms that are in use: the zlib form that the standard names, and raw deflate data. The
+   * first two bytes tell them apart: a zlib header has compression method 8 in its low bits, and
+   * the two bytes read as one number are a multiple of 31.
+   */
+  @Throws(IOException::class)
+  private fun unpacked(connection: HttpURLConnection): InputStream {
+    val encoding = connection.contentEncoding
+    return when {
+      encoding.equals("gzip", ignoreCase = true) -> GZIPInputStream(connection.inputStream)
+      encoding.equals("deflate", ignoreCase = true) -> {
+        val body = BufferedInputStream(connection.inputStream)
+        body.mark(2)
+        val first = body.read()
+        val second = body.read()
+        body.reset()
+        val zlib = first >= 0 && second >= 0 && (first and 0x0F) == 8 && ((first shl 8) or second) % 31 == 0
+        InflaterInputStream(body, Inflater(!zlib))
+      }
+      else -> connection.inputStream
+    }
   }
 
   fun unShortenUrl(url: String): String {
@@ -216,92 +204,7 @@ internal object WebsiteUtilities {
 
   private class Converter(private val url: String? = null) {
 
-    private var maxBytes = 1000000 / 2
     private var encoding: String? = null
-
-    fun setMaxBytes(maxBytes: Int): Converter {
-      this.maxBytes = maxBytes
-      return this
-    }
-
-    fun getEncoding(): String {
-      return encoding?.lowercase() ?: ""
-    }
-
-    fun grabStringFromInputStream(inputStream: InputStream): String {
-      return grabStringFromInputStream(inputStream, maxBytes, encoding)
-    }
-
-    fun grabStringFromInputStream(inputStream: InputStream, encoding: String?): String {
-      return grabStringFromInputStream(inputStream, maxBytes, encoding)
-    }
-
-    /**
-     * reads bytes off the string and returns a string
-     *
-     * @param is
-     * @param maxBytes The max bytes that we want to read from the input stream
-     * @return String
-     */
-    fun grabStringFromInputStream(inputStream: InputStream, maxBytes: Int, encoding: String?): String {
-      this.encoding = encoding
-      // Http 1.1. standard is iso-8859-1 not utf8 :(
-      // but we force utf-8 as youtube assumes it ;)
-      if (this.encoding.isNullOrEmpty())
-        this.encoding = UTF8
-
-      try {
-        BufferedInputStream(inputStream, K2).use { input ->
-          val output = ByteArrayOutputStream()
-
-          // detect encoding with the help of meta tag
-          try {
-            input.mark(K2 * 2)
-            var tmpEncoding = detectCharset("charset=", output, input, this.encoding!!)
-            if (tmpEncoding != null) {
-              this.encoding = tmpEncoding
-            } else {
-              Timber.d("no charset found in first stage")
-              // detect with the help of xml beginning ala encoding="charset"
-              tmpEncoding = detectCharset("encoding=", output, input, this.encoding!!)
-              if (tmpEncoding != null) {
-                this.encoding = tmpEncoding
-              } else {
-                Timber.d("no charset found in second stage")
-              }
-            }
-            if (!Charset.isSupported(this.encoding!!))
-              throw UnsupportedEncodingException(this.encoding)
-          } catch (e: UnsupportedEncodingException) {
-            Timber.e(e, "Using default encoding:%s encoding %s", encoding, url)
-            this.encoding = UTF8
-          }
-
-          // SocketException: Connection reset
-          // IOException: missing CR    => problem on server (probably some xml character thing?)
-          // IOException: Premature EOF => socket unexpectly closed from server
-          var bytesRead = output.size()
-          val arr = ByteArray(K2)
-          while (true) {
-            if (bytesRead >= maxBytes) {
-              Timber.w("Maxbyte of %d exceeded! Maybe html is now broken but try it nevertheless. Url: %s ", maxBytes, url)
-              break
-            }
-
-            val n = input.read(arr)
-            if (n < 0)
-              break
-            bytesRead += n
-            output.write(arr, 0, n)
-          }
-
-          return output.toString(this.encoding!!)
-        }
-      } catch (e: IOException) {
-        Timber.e(e, " url: %s", url)
-      }
-      return ""
-    }
 
     /**
      * Reads the lines from `<head` to `</head>`. A page that breaks off inside its head gives the
@@ -351,84 +254,9 @@ internal object WebsiteUtilities {
       return headTagContents.toString()
     }
 
-    /**
-     * This method detects the charset even if the first call only returns some
-     * bytes. It will read until 4K bytes are reached and then try to determine
-     * the encoding
-     *
-     * @throws IOException
-     */
-    @Throws(IOException::class)
-    fun detectCharset(
-      key: String,
-      bos: ByteArrayOutputStream,
-      input: BufferedInputStream,
-      enc: String
-    ): String? {
-      // Grab better encoding from stream
-      val arr = ByteArray(K2)
-      var nSum = 0
-      while (nSum < K2) {
-        val n = input.read(arr)
-        if (n < 0)
-          break
-
-        nSum += n
-        bos.write(arr, 0, n)
-      }
-
-      val str = bos.toString(enc)
-      val encIndex = str.indexOf(key)
-      val clength = key.length
-      if (encIndex > 0) {
-        val startChar = str[encIndex + clength]
-        val lastEncIndex: Int = when {
-          startChar == '\'' ->
-            // if we have charset='something'
-            str.indexOf("'", encIndex + clength + 1)
-          startChar == '"' ->
-            // if we have charset="something"
-            str.indexOf("\"", encIndex + clength + 1)
-          else -> {
-            // if we have "text/html; charset=utf-8"
-            var first = str.indexOf("\"", encIndex + clength)
-            if (first < 0)
-              first = Int.MAX_VALUE
-
-            // or "text/html; charset=utf-8 "
-            var sec = str.indexOf(" ", encIndex + clength)
-            if (sec < 0)
-              sec = Int.MAX_VALUE
-            var minIndex = Math.min(first, sec)
-
-            // or "text/html; charset=utf-8 '
-            val third = str.indexOf("'", encIndex + clength)
-            if (third > 0)
-              minIndex = Math.min(minIndex, third)
-            minIndex
-          }
-        }
-
-        // re-read byte array with different encoding
-        // assume that the encoding string cannot be greater than 40 chars
-        if (lastEncIndex > encIndex + clength && lastEncIndex < encIndex + clength + 40) {
-          val tmpEnc = encodingCleanup(str.substring(encIndex + clength, lastEncIndex))
-          try {
-            input.reset()
-            bos.reset()
-            return tmpEnc
-          } catch (ex: IOException) {
-            Timber.w(enc, "Couldn't reset stream to re-read with new encoding")
-          }
-        }
-      }
-      return null
-    }
-
     companion object {
       const val UTF8 = "UTF-8"
       const val ISO = "ISO-8859-1"
-      const val K2 = 2048
 
       /**
        * Tries to extract type of encoding for the given content type.
@@ -454,22 +282,6 @@ internal object WebsiteUtilities {
         return charset
       }
 
-      fun encodingCleanup(str: String): String {
-        val sb = StringBuilder()
-        var startedWithCorrectString = false
-        for (i in str.indices) {
-          val c = str[i]
-          if (Character.isDigit(c) || Character.isLetter(c) || c == '-' || c == '_') {
-            startedWithCorrectString = true
-            sb.append(c)
-            continue
-          }
-
-          if (startedWithCorrectString)
-            break
-        }
-        return sb.toString().trim()
-      }
     }
   }
 }
