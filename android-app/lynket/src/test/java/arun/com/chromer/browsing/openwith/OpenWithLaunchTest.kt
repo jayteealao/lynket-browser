@@ -15,8 +15,6 @@ import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
 import arun.com.chromer.R
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -53,14 +51,6 @@ class OpenWithLaunchTest {
 
   @Test
   fun anInstalledAppOpensThePage() {
-    shadowOf(application.packageManager).addOrUpdateActivity(
-      ActivityInfo().apply {
-        packageName = browser.packageName
-        name = browser.className
-        applicationInfo = ApplicationInfo().apply { packageName = browser.packageName }
-      }
-    )
-    shadowOf(application).checkActivities(true)
     val screen = Robolectric.buildActivity(Activity::class.java).setup().get()
 
     screen.openWith(page, browser)

@@ -17,6 +17,7 @@ import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsService
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
@@ -53,6 +54,9 @@ class WebHeadServiceProviderChangeTest : LynketRobolectricSuite() {
     for (name in listOf(A, B)) {
       shadowOf(application.packageManager).installPackage(PackageInfo().apply { packageName = name })
     }
+    // No browser service runs here: the bind is asked for and recorded, and no connection answers.
+    shadowOf(application).declareActionUnbindable(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION)
+    shadowOf(application).setUnbindServiceCallsOnServiceDisconnected(false)
   }
 
   @After

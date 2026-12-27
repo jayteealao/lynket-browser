@@ -120,7 +120,8 @@ fun LynketNavDisplay(
           BrowserScreen(
             url = key.url,
             onOpen = { tabsManager.openUrl(context, Website(it), privacy = Privacy.Normal) },
-            onDone = navigator::back,
+            // The key closes itself once the link is handed on.
+            onDone = { navigator.remove(key) },
           )
         }
       }
@@ -130,7 +131,8 @@ fun LynketNavDisplay(
         ArticleScreen(
           url = key.url,
           onOpen = { tabsManager.openArticle(context, Website(it), newTab = false, privacy = Privacy.Normal) },
-          onDone = navigator::back,
+          // The key closes itself once the link is handed on.
+          onDone = { navigator.remove(key) },
         )
       }
       entry<LynketKey.BrowsingMode> { BrowsingModeScreen(navigator = navigator) }
