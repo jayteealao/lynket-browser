@@ -1,0 +1,114 @@
+/*
+ *  Lynket
+ *
+ *  Copyright (C) 2026 Arunkumar
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, either version 3 of the License, or
+ *  (at your option) any later version.
+ */
+
+package arun.com.chromer.ui.home
+
+import android.app.Application
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import arun.com.chromer.data.history.FailingHistory
+import arun.com.chromer.data.history.ModernHistoryRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferences
+import arun.com.chromer.home.ModernHomeViewModel
+import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
+import arun.com.chromer.ui.navigation.LynketNavigator
+import arun.com.chromer.ui.theme.ChromerTheme
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/**
+ * The real home over a history that cannot be read: the recents slot shows its error with Retry
+ * while the provider card stays, and Retry shows the recents once history opens.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class HomeRecentsErrorTest {
+
+  @get:Rule
+  val composeRule = createComposeRule()
+
+  @get:Rule(order = 99)
+  val accessibilityChecks = AccessibilityChecksRule(composeRule)
+
+  private val app: Application = ApplicationProvider.getApplicationContext()
+  private val history = FailingHistory(app)
+
+  @Before
+  fun realTimeMain() = Dispatchers.setMain(Dispatchers.Unconfined)
+
+  @After
+  fun tearDown() {
+    Dispatchers.resetMain()
+    history.close()
+  }
+
+  private fun showHome() {
+    val viewModel = ModernHomeViewModel(
+      savedState = SavedStateHandle(),
+      application = app,
+      historyRepository = ModernHistoryRepository(history.database, Dispatchers.IO),
+      preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true) {
+        every { userPreferencesFlow } returns flowOf(UserPreferences())
+      },
+      tabsManager = mockk(relaxed = true),
+      networkMonitor = mockk(relaxed = true),
+      suggestionsEngine = mockk(relaxed = true),
+      searchProviders = mockk(relaxed = true),
+    )
+    composeRule.setContent {
+      ChromerTheme { HomeScreen(navigator = LynketNavigator(mutableListOf()), viewModel = viewModel) }
+    }
+  }
+
+  private fun waitFor(matcher: androidx.compose.ui.test.SemanticsMatcher) =
+    composeRule.waitUntil(10_000) { composeRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+
+  @Test
+  fun recentsThatCannotBeReadShowTheirErrorBesideTheProviderCard() {
+    showHome()
+
+    waitFor(hasText("disk I/O error"))
+    composeRule.onNodeWithText("Retry").assertExists()
+    composeRule.onNodeWithTag("home-provider-card").assertExists()
+  }
+
+  @Test
+  fun retryShowsTheRecentsOnceHistoryOpensAndTheProviderCardStays() {
+    showHome()
+    waitFor(hasText("disk I/O error"))
+
+    history.failing = false
+    composeRule.onNodeWithText("Retry").performClick()
+
+    waitFor(hasText(FailingHistory.STORED_TITLE))
+    waitFor(hasTestTag("home-provider-card"))
+  }
+}

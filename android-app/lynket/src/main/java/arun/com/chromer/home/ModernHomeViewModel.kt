@@ -78,7 +78,17 @@ class ModernHomeViewModel @Inject constructor(
       val recentWebsites: List<Website>,
       val providerInfo: CustomTabProviderInfo,
     ) : HomeUiState
-    data class Error(val message: String) : HomeUiState
+    /**
+     * The recents could not be read ([providerInfo] is the provider card, which still shows), or
+     * the provider could not be looked up (no [providerInfo]).
+     */
+    data class Error(val message: String, val providerInfo: CustomTabProviderInfo? = null) : HomeUiState
+  }
+
+  /** One read of the recents: the rows, or why they could not be read. */
+  private sealed interface Recents {
+    data class Loaded(val websites: List<Website>) : Recents
+    data class Failed(val message: String) : Recents
   }
 
   /** Suggestions for the search bar, grouped as the old search view listed them. */
@@ -112,11 +122,21 @@ class ModernHomeViewModel @Inject constructor(
     .flowOn(Dispatchers.Default)
 
   // One flat combine, so the first recents and the provider arrive in the same pass. The retry
-  // counter restarts the whole read, so Retry recovers after an error.
+  // counter restarts the whole read, so Retry recovers after an error. A recents failure is caught
+  // on its own, so the provider card stays beside the recents error.
   val uiState: StateFlow<HomeUiState> = recentsRetry
     .flatMapLatest {
-      combine(historyRepository.getRecents(), providerCard) { recents, provider ->
-        HomeUiState.Success(recentWebsites = recents, providerInfo = provider) as HomeUiState
+      val recents = historyRepository.getRecents()
+        .map<List<Website>, Recents> { Recents.Loaded(it) }
+        .catch { exception ->
+          Timber.e(exception, "Recent history could not be read")
+          emit(Recents.Failed(exception.message ?: "Unknown error"))
+        }
+      combine(recents, providerCard) { read, provider ->
+        when (read) {
+          is Recents.Loaded -> HomeUiState.Success(recentWebsites = read.websites, providerInfo = provider)
+          is Recents.Failed -> HomeUiState.Error(read.message, providerInfo = provider)
+        }
       }
         .catch { exception ->
           Timber.e(exception, "Error loading home screen data")

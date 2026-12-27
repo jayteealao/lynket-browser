@@ -350,6 +350,18 @@ class ModernHomeViewModelTest {
     }
 
     @Test
+    fun `a recents error keeps the provider card`() = runTest {
+        every { historyRepository.getRecents() } returns flow { throw RuntimeException("Database error") }
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createDefaultPreferences())
+
+        viewModel = createViewModel()
+
+        val error = viewModel.uiState.first { it is ModernHomeViewModel.HomeUiState.Error } as ModernHomeViewModel.HomeUiState.Error
+        assertThat(error.message).contains("Database error")
+        assertThat(error.providerInfo).isNotNull()
+    }
+
+    @Test
     fun `Retry reads the recents again after an error`() = runTest {
         var reads = 0
         every { historyRepository.getRecents() } answers {

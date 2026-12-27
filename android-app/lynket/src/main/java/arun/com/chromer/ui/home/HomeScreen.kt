@@ -216,7 +216,7 @@ fun HomeScreen(
 
   val state = HomeContentState(
     recents = (uiState as? HomeUiState.Success)?.recentWebsites,
-    providerInfo = (uiState as? HomeUiState.Success)?.providerInfo,
+    providerInfo = (uiState as? HomeUiState.Success)?.providerInfo ?: (uiState as? HomeUiState.Error)?.providerInfo,
     openTabs = activeTabs.size,
     isOnline = isOnline,
     query = query,

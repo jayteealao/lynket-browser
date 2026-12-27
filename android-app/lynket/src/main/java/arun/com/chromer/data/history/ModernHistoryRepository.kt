@@ -49,14 +49,13 @@ class ModernHistoryRepository @Inject constructor(
     private val storedPages: StoredPages = StoredPages {},
 ) {
 
-    /** The most recent history rows (8), updated as history changes; empty when history cannot be read. */
+    /**
+     * The most recent history rows (8), updated as history changes. A history that cannot be read
+     * fails the flow, so the home shows its recents error with Retry.
+     */
     fun getRecents(): Flow<List<Website>> {
         return flow { emitAll(historyDatabase.dao().getRecentsFlow()) }
             .map { entities -> entities.map { it.toWebsite() } }
-            .catch {
-                Timber.e(it, "Recent history could not be read")
-                emit(emptyList())
-            }
             .flowOn(ioDispatcher)
     }
 

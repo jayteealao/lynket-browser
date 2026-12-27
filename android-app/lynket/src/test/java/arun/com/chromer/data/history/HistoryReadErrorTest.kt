@@ -16,6 +16,7 @@ import android.database.sqlite.SQLiteDiskIOException
 import androidx.paging.testing.asSnapshot
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -23,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
-/** A history that cannot be read is a load error of History and search, never an empty history. */
+/** A history that cannot be read is a load error of History, search and the recents, never an empty history. */
 @RunWith(RobolectricTestRunner::class)
 class HistoryReadErrorTest {
 
@@ -44,6 +45,13 @@ class HistoryReadErrorTest {
   @Test
   fun aSearchOfHistoryThatCannotBeReadIsALoadError() = runTest {
     val read = runCatching { repository.getPagedSearch("x").asSnapshot() }
+
+    assertThat(read.exceptionOrNull()).isInstanceOf(SQLiteDiskIOException::class.java)
+  }
+
+  @Test
+  fun recentsThatCannotBeReadFailInsteadOfBeingEmpty() = runTest {
+    val read = runCatching { repository.getRecents().first() }
 
     assertThat(read.exceptionOrNull()).isInstanceOf(SQLiteDiskIOException::class.java)
   }
