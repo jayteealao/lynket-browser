@@ -25,7 +25,9 @@ class CountMatchesTest {
 
   @Test(timeout = 10_000)
   fun anArticleWithVeryManyMatchesIsRead() {
-    val page = Jsoup.parse("<html><body><p>" + "px ".repeat(300_000) + "</p></body></html>")
+    // The extractor counts matches in the text of a block's child paragraphs, so the paragraph
+    // sits inside a block for its text to be counted.
+    val page = Jsoup.parse("<html><body><div><p>" + "px ".repeat(300_000) + "</p></div></body></html>")
 
     ArticleExtractor.with("https://example.com/a", page).extractMetadata().extractContent()
   }
