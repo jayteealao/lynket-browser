@@ -145,9 +145,17 @@ class PageHeadReadTest {
 
     assertThat(started.elapsedNow()).isLessThan(20.seconds)
     assertThat(website?.url).isEqualTo(server.url("/article"))
-    // The socket buffers of the loopback hold some bytes beyond what the reader took (about 0.5 MB
-    // on Windows), so this bound only shows that the read stopped.
-    assertThat(server.written.get()).isLessThan(HeadLimits.DEFAULT.maxBytes + 2L * 1024 * 1024)
+    // What the reader took, not what the server wrote: socket buffers hold some of that, and how
+    // much differs per computer. The one more is the line break that ends the last line read.
+    assertThat(WebsiteUtilities.headString(server.url("/article"))).hasLength(HeadLimits.DEFAULT.maxBytes + 1)
+    // Nothing goes on reading after both reads gave their answer, so the server stops writing.
+    val readsEnded = TimeSource.Monotonic.markNow()
+    var before: Long
+    do {
+      assertThat(readsEnded.elapsedNow()).isLessThan(5.seconds)
+      before = server.written.get()
+      Thread.sleep(300)
+    } while (server.written.get() != before)
   }
 
   @Test(timeout = 30_000)
