@@ -19,6 +19,7 @@ import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -54,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalResources
@@ -61,6 +63,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -120,7 +125,9 @@ fun RowScope.BrowsingTopBarActions(items: List<BrowsingMenuItem>, contentColour:
 /**
  * The bottom bar of the reader and the web view: labelled actions in one row in the old order, on
  * [containerColour] with [contentColour] (the Custom Tab bottom bar's icons and labels), above the
- * navigation bar. Each action is at least 48 dp tall.
+ * navigation bar. Each action is at least 48 dp tall. A label takes up to two centred lines, and the
+ * bar grows with them; when a single word of a label is wider than its action at a large text size,
+ * every label shrinks together until the widest word fits, but never below the default text size.
  */
 @Composable
 fun BrowsingBottomBar(
@@ -132,32 +139,58 @@ fun BrowsingBottomBar(
 ) {
   if (items.isEmpty()) return
   Surface(color = containerColour, contentColor = contentColour, modifier = modifier.fillMaxWidth().testTag("browsing-bottom-bar")) {
-    Row(
-      Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars),
-      horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
-      items.forEach { item ->
-        Column(
-          Modifier
-            .weight(1f)
-            .heightIn(min = 56.dp)
-            .clickable(role = Role.Button, onClickLabel = item.title) { onItem(item) }
-            .padding(vertical = 6.dp)
-            .testTag(menuTag(item)),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
-        ) {
-          MenuItemIcon(item, contentColour)
-          Text(
-            item.title,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColour,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+    BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+      val labelStyle = bottomBarLabelStyle(items, MaterialTheme.typography.labelSmall, constraints.maxWidth / items.size)
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        items.forEach { item ->
+          Column(
+            Modifier
+              .weight(1f)
+              .heightIn(min = 56.dp)
+              .clickable(role = Role.Button, onClickLabel = item.title) { onItem(item) }
+              .padding(vertical = 6.dp, horizontal = BOTTOM_BAR_LABEL_GAP / 2)
+              .testTag(menuTag(item)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+          ) {
+            MenuItemIcon(item, contentColour)
+            Text(
+              item.title,
+              style = labelStyle,
+              color = contentColour,
+              textAlign = TextAlign.Center,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.testTag(menuTag(item) + "-label"),
+            )
+          }
         }
       }
     }
+  }
+}
+
+/** The space kept between two bottom bar labels. */
+private val BOTTOM_BAR_LABEL_GAP = 4.dp
+
+/**
+ * The label style of a bottom bar whose actions are [itemWidthPx] wide: [style] as it is, or, when
+ * the widest single word of a label does not fit, [style] scaled down until it does, but never
+ * below the default text size, so a word is not broken in the middle at a large text size.
+ */
+@Composable
+private fun bottomBarLabelStyle(items: List<BrowsingMenuItem>, style: TextStyle, itemWidthPx: Int): TextStyle {
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  val titles = items.map { it.title }
+  return remember(titles, style, itemWidthPx, density) {
+    val room = itemWidthPx - with(density) { BOTTOM_BAR_LABEL_GAP.roundToPx() }
+    val widest = titles.flatMap { it.split(' ') }.filter { it.isNotEmpty() }.maxOfOrNull { word ->
+      measurer.measure(word, style, softWrap = false, maxLines = 1, density = density).size.width
+    } ?: 0
+    if (widest <= room || room <= 0) return@remember style
+    val fit = (room.toFloat() / widest).coerceAtLeast(1f / density.fontScale.coerceAtLeast(1f))
+    style.copy(fontSize = style.fontSize * fit, lineHeight = style.lineHeight * fit, letterSpacing = style.letterSpacing * fit)
   }
 }
 
