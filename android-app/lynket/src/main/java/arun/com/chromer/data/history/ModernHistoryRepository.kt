@@ -13,8 +13,10 @@ package arun.com.chromer.data.history
 
 import androidx.paging.Pager
 import androidx.paging.PagingData
+import androidx.paging.PagingSource
 import androidx.paging.map
 import arun.com.chromer.data.database.HistoryDatabase
+import arun.com.chromer.data.database.entity.WebsiteEntity
 import arun.com.chromer.data.database.entity.toEntity
 import arun.com.chromer.data.database.entity.toWebsite
 import arun.com.chromer.data.website.model.Website
@@ -58,35 +60,22 @@ class ModernHistoryRepository @Inject constructor(
             .flowOn(ioDispatcher)
     }
 
-    /** Every history row, newest first, in pages. */
-    fun getPagedHistory(): Flow<PagingData<Website>> {
-        return flow {
-            val dao = historyDatabase.dao()
-            emitAll(Pager(RoomHistoryStore.PAGING_CONFIG) { dao.getAllPaged() }.flow)
-        }
-            .map { pagingData -> pagingData.map { it.toWebsite() } }
-            .catch {
-                Timber.e(it, "History could not be read")
-                emit(PagingData.empty())
-            }
-            .flowOn(ioDispatcher)
-    }
+    /**
+     * Every history row, newest first, in pages. A history that cannot be read is a refresh error,
+     * which the screen shows with Retry.
+     */
+    fun getPagedHistory(): Flow<PagingData<Website>> = paged { historyDatabase.dao().getAllPaged() }
 
     /**
-     * History rows whose URL or title contains [query], every match, newest first, in pages.
+     * History rows whose URL or title contains [query], every match, newest first, in pages. A
+     * history that cannot be read is a refresh error.
      */
-    fun getPagedSearch(query: String): Flow<PagingData<Website>> {
-        return flow {
-            val dao = historyDatabase.dao()
-            emitAll(Pager(RoomHistoryStore.PAGING_CONFIG) { dao.searchPaged(query) }.flow)
-        }
+    fun getPagedSearch(query: String): Flow<PagingData<Website>> = paged { historyDatabase.dao().searchPaged(query) }
+
+    private fun paged(open: suspend () -> PagingSource<Int, WebsiteEntity>): Flow<PagingData<Website>> =
+        Pager(RoomHistoryStore.PAGING_CONFIG) { HistoryPagingSource(open) }.flow
             .map { pagingData -> pagingData.map { it.toWebsite() } }
-            .catch {
-                Timber.e(it, "History could not be read")
-                emit(PagingData.empty())
-            }
             .flowOn(ioDispatcher)
-    }
 
     /**
      * Puts a deleted row back as it was: its last-visit time, visit count and bookmark (the undo of
