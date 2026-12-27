@@ -243,7 +243,10 @@ class SettingsSystemPagesTest {
     val request = shadowOf(activity).lastRequestedPermission
     assertThat(request.requestedPermissions).asList().contains(Manifest.permission.POST_NOTIFICATIONS)
     if (!after.isZero) shadowOf(Looper.getMainLooper()).idleFor(after)
-    @Suppress("DEPRECATION") // sdlc-debt: the test answers the request the way the platform does; no newer test hook exists.
+    // sdlc-debt: the test answers the request through the deprecated activity callback, the way the
+    // platform does, because Robolectric has no newer hook for a permission answer. Upgrade path:
+    // answer it through Robolectric's permission request shadow once it can deliver a result.
+    @Suppress("DEPRECATION")
     activity.onRequestPermissionsResult(
       request.requestCode,
       arrayOf(Manifest.permission.POST_NOTIFICATIONS),
