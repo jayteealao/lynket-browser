@@ -33,7 +33,6 @@ import javax.inject.Inject
 class PageDownloads @Inject constructor(
   @ApplicationContext private val context: Context,
   @ApplicationScope private val scope: CoroutineScope,
-  private val hosts: DownloadHostCheck,
 ) {
   private val held = mutableListOf<PageDownload>()
 
@@ -66,15 +65,11 @@ class PageDownloads @Inject constructor(
   /**
    * Hands [download] to the system's downloads off the main thread (the request makes the folder
    * and the system writes its list), on the app's scope, so a page that closes at once still
-   * downloads. The page's cookies go only with a request that stays on its host: the system sends
-   * a request's headers again on each redirect. The message says whether it started.
+   * downloads. The message says whether it started.
    */
   internal fun enqueue(download: PageDownload) {
     scope.launch {
       val started = runCatching {
-        val cookies = download.cookies?.takeIf {
-          runCatching { hosts.staysOnHost(download.url, download.userAgent, it) }.getOrDefault(false)
-        }
         val request = with(download) { downloadRequest(url, userAgent, contentDisposition, mimeType, cookies) }!!
         context.getSystemService(DownloadManager::class.java)!!.enqueue(request)
       }.onFailure { Timber.e(it, "Download refused") }.isSuccess

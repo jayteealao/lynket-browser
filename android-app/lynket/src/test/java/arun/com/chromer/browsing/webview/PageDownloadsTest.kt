@@ -26,7 +26,6 @@ class PageDownloadsTest {
   private fun downloads() = PageDownloads(
     ApplicationProvider.getApplicationContext(),
     CoroutineScope(Dispatchers.Unconfined),
-    FakeDownloadHostCheck(),
   )
 
   private fun download(url: String, cookies: String? = null) =
