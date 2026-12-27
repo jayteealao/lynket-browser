@@ -103,3 +103,27 @@ class IncognitoTasks @Inject constructor() {
   @Synchronized
   operator fun contains(taskId: Int): Boolean = taskId in taskIds
 }
+
+/**
+ * Tasks whose Custom Tab this process started and whose provider page has not covered it yet. Such
+ * a task holds only the Custom Tab activity for a moment, as a tab whose browser died does, but it
+ * is alive, so the task search never takes it for dead. Injected beside [IncognitoTasks], so it
+ * lives and dies with the app component, and no test inherits another test's tasks.
+ */
+@Singleton
+class StartingTasks @Inject constructor() {
+  private val taskIds = mutableSetOf<Int>()
+
+  @Synchronized
+  fun add(taskId: Int) {
+    taskIds += taskId
+  }
+
+  @Synchronized
+  fun remove(taskId: Int) {
+    taskIds -= taskId
+  }
+
+  @Synchronized
+  operator fun contains(taskId: Int): Boolean = taskId in taskIds
+}

@@ -105,6 +105,7 @@ constructor(
   private val bubbleGate: BubbleGate,
   private val webViewWarmUp: WebViewWarmUp,
   private val incognitoTasks: IncognitoTasks,
+  private val startingTasks: StartingTasks,
 ) : TabsManager {
 
   // A backstop: a failure that escapes an open below is logged, never thrown at the app.
@@ -356,7 +357,7 @@ constructor(
     return info.baseIntent.component?.className == customTab &&
       info.numActivities <= 1 &&
       info.topActivity?.className == customTab &&
-      !CustomTabActivity.isStarting(DocumentUtils.taskIdOf(info))
+      DocumentUtils.taskIdOf(info) !in startingTasks
   }
 
   override fun minimizeTabByUrl(url: String, fromClass: String, privacy: Privacy) {

@@ -27,7 +27,6 @@ import arun.com.chromer.shared.Constants
 import arun.com.chromer.shared.Privacy
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
-import org.junit.After
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAppTask
@@ -46,10 +45,8 @@ class DeadTabReuseTest : LynketRobolectricSuite() {
 
   private val customTab = CustomTabActivity::class.java
 
-  @After
-  fun forgetStartingTabs() {
-    CustomTabActivity.startingTasks.clear()
-  }
+  @Inject
+  lateinit var startingTasks: StartingTasks
 
   /** One task of [address]: [activities] activities in it, and [top] on top. */
   private fun task(
@@ -151,7 +148,7 @@ class DeadTabReuseTest : LynketRobolectricSuite() {
     slideOver()
     // Opened a moment ago: the browser's page has not landed yet, so only Lynket's activity is in it.
     val starting = dead(44)
-    CustomTabActivity.startingTasks.add(44)
+    startingTasks.add(44)
     setTasks(starting)
 
     tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
