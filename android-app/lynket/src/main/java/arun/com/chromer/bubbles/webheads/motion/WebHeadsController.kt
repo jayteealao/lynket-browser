@@ -184,8 +184,12 @@ class WebHeadsController(
    * has the pixels of the old display, so its frames must not move the anchor.
    */
   private var anchorHeld = false
-  private var masterDownX = 0
-  private var masterDownY = 0
+
+  /**
+   * Where the next head goes when the front head closes: the closing head's rest place, noted by
+   * [destroy] as an edge and a share of the height, so the next head takes its place on a wall.
+   */
+  private var nextMasterAnchor: StackAnchor? = null
 
   private var chain: List<WebHeadState> = emptyList()
   private var displacementEnabled = true
@@ -390,8 +394,6 @@ class WebHeadsController(
     initialDownY = head.windowY
     downRawX = rawX
     downRawY = rawY
-    masterDownX = rawX.toInt()
-    masterDownY = rawY.toInt()
     cancelCoasting()
   }
 
@@ -492,8 +494,6 @@ class WebHeadsController(
     if (!acceptsTouch(head)) return
     if (closeOnOpen()) {
       head.shrinking = true
-      masterDownX = head.windowX
-      masterDownY = head.windowY
       scope.launch {
         delay(WebHeadMotion.CLOSE_ON_OPEN_MS)
         hideTrash()
@@ -750,6 +750,12 @@ class WebHeadsController(
   fun destroy(head: WebHeadState, receiveCallback: Boolean) {
     if (head.destroyed) return
     if (head.isMaster) {
+      // A head dragged or let go on the trash is not where the stack rests: the next head takes the
+      // place where the drag began. Any other front head is at its place, or on its way there.
+      val dragged = dragging || head.lockedToTrash
+      val restX = if (dragged) initialDownX else head.windowX
+      val restY = if (dragged) initialDownY else head.windowY
+      nextMasterAnchor = StackAnchor.of(restX, restY, bounds, dispWidth)
       cancelCoasting()
       resnapJob?.cancel()
       // The held master is gone, so its release never comes.
@@ -803,7 +809,11 @@ class WebHeadsController(
     next.lockedToTrash = false
     coasting = false
     updateChain()
-    springTo(next, masterDownX.toFloat(), masterDownY.toFloat(), WebHeadMotion.Fling)
+    // The noted place becomes a rest place on a wall of the current bounds, also when the head
+    // closed in flight, tucked in, or the display changed while it closed.
+    val (x, y) = (nextMasterAnchor ?: anchor ?: StackAnchor.of(next.windowX, next.windowY, bounds, dispWidth)).position(bounds)
+    nextMasterAnchor = null
+    springTo(next, x.toFloat(), y.toFloat(), WebHeadMotion.Fling)
   }
 
   /** Scales the trash out; [onEnd] runs when it is gone. */
