@@ -29,8 +29,11 @@ import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -39,6 +42,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import timber.log.Timber
 import javax.inject.Inject
 
 /** Names of the apps the browsing options rows show; null when not set. */
@@ -75,6 +79,10 @@ class SettingsViewModel @Inject constructor(
   val dialogs: StateFlow<List<SettingsDialog>>
     field = MutableStateFlow<List<SettingsDialog>>(emptyList())
 
+  /** One item each time a change could not be stored (a full disk, a broken file); the screen tells the person. */
+  val writeFailures: SharedFlow<Unit>
+    field = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
   val appLabels: StateFlow<AppLabels>
     field = MutableStateFlow(AppLabels())
 
@@ -101,8 +109,7 @@ class SettingsViewModel @Inject constructor(
     val result = SettingsRules.change(key, value, values.value, canReadUsageStats)
     if (result.dialogs.isNotEmpty()) dialogs.update { it + result.dialogs }
     viewModelScope.launch {
-      repository.setValues(result.writes)
-      if (key in APP_KEYS) loadAppLabels()
+      if (save(result.writes) && key in APP_KEYS) loadAppLabels()
     }
     if (key == SettingsKeyTable.WEB_HEADS_COLOR && value is Int) {
       // Heads on screen take the new colour at once, as they did from the old screen.
@@ -177,7 +184,22 @@ class SettingsViewModel @Inject constructor(
   }
 
   private fun write(writes: Map<String, Any?>) {
-    viewModelScope.launch { repository.setValues(writes) }
+    viewModelScope.launch { save(writes) }
+  }
+
+  /** Stores [writes] in one edit; a failed write is logged and reported on [writeFailures]. */
+  private suspend fun save(writes: Map<String, Any?>): Boolean {
+    if (writes.isEmpty()) return true
+    return try {
+      repository.setValues(writes)
+      true
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      Timber.e(e, "Settings could not be saved")
+      writeFailures.tryEmit(Unit)
+      false
+    }
   }
 
   companion object {
