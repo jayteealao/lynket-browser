@@ -5,12 +5,17 @@
 #             Lynket's WebViewActivity opens and its CustomTabActivity is not in the back stack (the
 #             old Browser key started CustomTabActivity directly, which hands the page to the
 #             simulator's browser).
-#   openwith  "Open with" for a page: NOT-VERIFIED when no other app takes web links (the simulator
-#             runs Lynket alone), else the pick opens it.
+#   openwith  The simulator's browser shows a page first; then "Open with" for another page, a tap
+#             on Browser: the browser's activity is on top with that page, Lynket's sheet is gone,
+#             and the browser's earlier page is still in the back stack (the old code cleared that
+#             task).
 #   shortcut  The three static shortcuts of the debug build (New tab, History, Tabs) name the debug
 #             package, and each opens its screen on top (the session runs with --launcher, which the
 #             shortcut commands need).
-#   deadtab   NOT-VERIFIED: the simulator has no browser whose tab could be stopped.
+#   deadtab   The other half of a tab whose browser was stopped: in Custom Tab mode the same link
+#             handed to the home screen twice leaves one tab of it, brought forward, not a second
+#             one. The stopped browser itself is NOT-VERIFIED: the simulator stops only the app
+#             (forceStop), never its browser alone.
 #   update    Needs [base-apk]: the session starts on the base build, opens two pages, turns "Show
 #             bottom bar" in Browsing options over, then `update`s to <apk> with the data kept: the
 #             History screen lists both pages and the switch keeps its new state (read from the
@@ -210,11 +215,49 @@ run_browser() {
   crashed browser && nope "browser: the app crashed (browser-log.txt)"
 }
 
+# The back stack saved in the file $1 as "<activity>|<data>" lines.
+stack_entries() {
+  node -e '
+    try {
+      const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result || {};
+      for (const a of r.activities || []) console.log((a.activity || "") + "|" + ((a.intent && a.intent.data) || ""));
+    } catch (e) {}' "$1"
+}
+
 run_openwith() {
+  # A page the person had open in the other app before.
+  sim "{\"cmd\":\"startActivity\",\"intent\":{\"action\":\"android.intent.action.VIEW\",\"data\":\"$PAGE_B\",\"component\":\"com.android.browser/.BrowserActivity\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\"]}}" > "$OUT/openwith-earlier.json"
+  sleep 3
+  back_stack openwith-before > /dev/null
+  stack_entries "$OUT/activities-openwith-before.json" > "$OUT/activities-openwith-before.txt"
   sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"arun.com.chromer.browsing.openwith.OpenIntentWithActivity\",\"data\":\"$PAGE_A\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\"],\"extras\":{\"EXTRA_KEY_ORIGINAL_URL\":\"$PAGE_A\"}}}" >/dev/null
   sleep 3
   shot openwith
-  unseen "openwith: the simulator runs Lynket alone, so no other app takes the link and no other app's task can be kept (JVM: OpenWithLaunchTest)"
+  if ! has_text "Browser"; then
+    unseen "openwith: the sheet shows no other app to pick (openwith.png)"
+  else
+    sim tap --text "Browser" >/dev/null
+    sleep 3
+    shot openwith-picked
+    back_stack openwith > /dev/null
+    stack_entries "$OUT/activities-openwith.json" > "$OUT/activities-openwith.txt"
+    local first
+    first="$(head -1 "$OUT/activities-openwith.txt")"
+    if file_has "$OUT/activities-openwith.txt" "OpenIntentWithActivity"; then
+      nope "openwith: Lynket's sheet is still in the back stack after the pick (activities-openwith.txt)"
+    elif [ "${first##*|}" != "$PAGE_A" ]; then
+      nope "openwith: the picked app does not show the page on top (top: $first; activities-openwith.txt)"
+    else
+      pass "openwith: the picked app opened the page on top ($first) and Lynket's sheet closed"
+    fi
+    if ! file_has "$OUT/activities-openwith-before.txt" "|$PAGE_B"; then
+      unseen "openwith: the other app's earlier page did not open first, so its staying cannot be seen (activities-openwith-before.txt)"
+    elif file_has "$OUT/activities-openwith.txt" "|$PAGE_B"; then
+      pass "openwith: the other app's earlier page is still in the back stack under the new one"
+    else
+      nope "openwith: the other app's earlier page is gone after Open with (activities-openwith.txt)"
+    fi
+  fi
   app_log openwith
   crashed openwith && nope "openwith: the app crashed (openwith-log.txt)"
 }
@@ -246,7 +289,26 @@ run_shortcut() {
 }
 
 run_deadtab() {
-  unseen "deadtab: the simulator has no Custom Tab browser to stop under an open tab (JVM: DeadTabReuseTest)"
+  # Custom Tab mode (the default, with the simulator's browser): the same link twice.
+  local page="https://example.net/" count
+  view_link "$page"
+  sleep 5
+  view_link "$page"
+  sleep 5
+  shot deadtab-live
+  back_stack deadtab > /dev/null
+  stack_entries "$OUT/activities-deadtab.json" > "$OUT/activities-deadtab.txt"
+  count="$(awk -F'|' -v p="$page" '$2 == p && $1 !~ /MainActivity$/ { n++ } END { print n + 0 }' "$OUT/activities-deadtab.txt")"
+  if [ "$count" -eq 0 ]; then
+    unseen "deadtab: the page's tab is not in the back stack, so its reuse cannot be seen (activities-deadtab.txt)"
+  elif [ "$count" -le 2 ] && [ "$(awk -F'|' -v p="$page" '$2 == p && $1 ~ /BrowserActivity$/ { n++ } END { print n + 0 }' "$OUT/activities-deadtab.txt")" -le 1 ]; then
+    pass "deadtab: the same link twice left one tab of the page ($count entries of it: Lynket's tab activity and the browser's page; activities-deadtab.txt)"
+  else
+    unseen "deadtab: the same link twice left $count entries of the page; the simulator may not list the app's tasks to Lynket, so reuse cannot be judged here (activities-deadtab.txt; JVM: DeadTabReuseTest)"
+  fi
+  unseen "deadtab: a tab whose browser was stopped, since the simulator stops only the app (forceStop), never its browser alone (JVM: DeadTabReuseTest)"
+  app_log deadtab
+  crashed deadtab && nope "deadtab: the app crashed (deadtab-log.txt)"
 }
 
 run_update() {
@@ -306,7 +368,8 @@ case "$MODE" in
       openwith) run_openwith ;;
       shortcut) run_shortcut ;;
       deadtab) run_deadtab ;;
-      all) run_browser; run_openwith; run_shortcut; run_deadtab; stop_session; run_update ;;
+      # deadtab first: browser then chooses Web View for the rest of the session.
+      all) run_deadtab; run_openwith; run_browser; run_shortcut; stop_session; run_update ;;
     esac
     ;;
 esac
