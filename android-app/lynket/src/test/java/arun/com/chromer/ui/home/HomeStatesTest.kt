@@ -142,6 +142,21 @@ class HomeStatesTest {
 
   @Config(qualifiers = "w360dp-h640dp-xxhdpi")
   @Test
+  fun aCardThatArrivesTogetherWithTheRecentsShowsWhole() {
+    // A cold start: the loading tiles are drawn first, then the card and the recents come at once.
+    var state by mutableStateOf(HomeContentState(recents = null))
+    composeRule.setContent { ChromerTheme { HomeScreenContent(state = state, actions = HomeActions()) } }
+    composeRule.waitForIdle()
+    val feedTop = composeRule.onNodeWithTag("home-feed").getBoundsInRoot().top
+
+    state = state.copy(recents = emptyList(), providerInfo = chrome)
+    composeRule.waitForIdle()
+
+    assertThat((composeRule.onNodeWithTag("home-provider-card").getBoundsInRoot().top - feedTop).value).isWithin(1f).of(16f)
+  }
+
+  @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+  @Test
   fun aCardThatArrivesLeavesAFeedThePersonScrolledWhereItIs() {
     val sites = (1..40).map { Website("https://site$it.example/") }
     var state by mutableStateOf(HomeContentState(recents = sites))
