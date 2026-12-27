@@ -30,6 +30,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
+import java.net.MalformedURLException
 import java.net.URL
 import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
@@ -202,7 +203,7 @@ internal object WebsiteUtilities {
       conn.connect()
       val responseCode = conn.responseCode
       if (responseCode >= 300 && responseCode < 400) {
-        return useDomainOfFirstArg4Second(url, conn.getHeaderField("Location"))
+        return resolveLocation(url, conn.getHeaderField("Location"))
       } else if (responseCode >= 200 && responseCode < 300) {
         return url
       }
@@ -214,57 +215,24 @@ internal object WebsiteUtilities {
     return url
   }
 
-  private fun useDomainOfFirstArg4Second(urlForDomain: String, path: String): String {
-    var modifiedPath = path
-    if (modifiedPath.startsWith("http"))
-      return modifiedPath
-
-    if ("favicon.ico" == modifiedPath)
-      modifiedPath = "/favicon.ico"
-
-    if (modifiedPath.startsWith("//")) {
-      // wikipedia special case, see tests
-      return if (urlForDomain.startsWith("https:"))
-        "https:$modifiedPath"
-      else
-        "http:$modifiedPath"
-    } else if (modifiedPath.startsWith("/")) {
-      return "http://" + extractHost(urlForDomain) + modifiedPath
-    } else if (modifiedPath.startsWith("../")) {
-      var modifiedUrlForDomain = urlForDomain
-      val slashIndex = modifiedUrlForDomain.lastIndexOf("/")
-      if (slashIndex > 0 && slashIndex + 1 < modifiedUrlForDomain.length)
-        modifiedUrlForDomain = modifiedUrlForDomain.substring(0, slashIndex + 1)
-      return modifiedUrlForDomain + modifiedPath
+  /**
+   * The address that a redirect from [base] to [location] leads to, resolved as a browser resolves
+   * it: a relative location keeps the scheme, host and port of [base]. A missing or malformed
+   * location, or one that leads to anything but a web page (`file:`, `intent:`, `market:`), gives
+   * [base].
+   */
+  internal fun resolveLocation(base: String, location: String?): String {
+    if (location.isNullOrBlank()) return base
+    return try {
+      val target = URL(URL(base), location.trim())
+      if (target.protocol.equals("http", ignoreCase = true) || target.protocol.equals("https", ignoreCase = true)) {
+        target.toString()
+      } else {
+        base
+      }
+    } catch (e: MalformedURLException) {
+      base
     }
-    return modifiedPath
-  }
-
-  private fun extractHost(url: String): String {
-    return extractDomain(url, false)
-  }
-
-  private fun extractDomain(url: String, aggressive: Boolean): String {
-    var modifiedUrl = url
-    if (modifiedUrl.startsWith("http://"))
-      modifiedUrl = modifiedUrl.substring("http://".length)
-    else if (modifiedUrl.startsWith("https://"))
-      modifiedUrl = modifiedUrl.substring("https://".length)
-
-    if (aggressive) {
-      if (modifiedUrl.startsWith("www."))
-        modifiedUrl = modifiedUrl.substring("www.".length)
-
-      // strip mobile from start
-      if (modifiedUrl.startsWith("m."))
-        modifiedUrl = modifiedUrl.substring("m.".length)
-    }
-
-    val slashIndex = modifiedUrl.indexOf("/")
-    if (slashIndex > 0)
-      modifiedUrl = modifiedUrl.substring(0, slashIndex)
-
-    return modifiedUrl
   }
 
   /**
