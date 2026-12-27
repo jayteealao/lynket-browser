@@ -21,15 +21,10 @@
   xmlns:tools="http://schemas.android.com/tools"
   package="arun.com.chromer">
 
-  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
   <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-  <!--suppress DeprecatedClassUsageInspection -->
-  <uses-permission android:name="android.permission.GET_TASKS" />
-  <uses-permission android:name="android.permission.REORDER_TASKS" />
-  <uses-permission android:name="android.permission.WAKE_LOCK" />
   <uses-permission
     android:name="android.permission.PACKAGE_USAGE_STATS"
     tools:ignore="ProtectedPermissions" />
@@ -250,7 +245,7 @@
     <activity
       android:name=".tabs.ui.TabsActivity"
       android:documentLaunchMode="intoExisting"
-      android:exported="true"
+      android:exported="false"
       android:label="@string/title_tabs"
       android:launchMode="singleInstance"
       android:theme="@style/AppTheme.NoActionBar"
