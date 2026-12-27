@@ -84,8 +84,11 @@ class AppScreensGoldenTest {
   )
 
   @Composable
-  private fun perAppError() = PerAppContent(
-    state = PerAppState(loadFailed = true),
+  private fun perAppError() = perApp(PerAppState(loadFailed = true))
+
+  @Composable
+  private fun perApp(state: PerAppState) = PerAppContent(
+    state = state,
     enabled = false,
     onBack = {},
     onSearch = {},
@@ -116,6 +119,10 @@ class AppScreensGoldenTest {
   @Test fun per_app_error_phone() = capture { perAppError() }
 
   @Test fun per_app_error_dark_phone() = capture(ThemeMode.Dark) { perAppError() }
+
+  @Test fun per_app_empty_phone() = capture { perApp(PerAppState(apps = emptyList())) }
+
+  @Test fun per_app_empty_dark_font200_phone() = capture(ThemeMode.Dark, fontScale = 2f) { perApp(PerAppState(apps = emptyList())) }
 }
 
 private const val PHONE = "w411dp-h891dp-xxhdpi"

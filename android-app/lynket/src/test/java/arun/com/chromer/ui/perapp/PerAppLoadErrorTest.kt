@@ -90,6 +90,29 @@ class PerAppLoadErrorTest {
     assertThat(refreshes).isEqualTo(1)
   }
 
+  @Test
+  fun aLoadedListWithNoAppsSaysSoInsteadOfStayingBlank() {
+    composeRule.setContent {
+      ChromerTheme {
+        PerAppContent(
+          state = PerAppState(apps = emptyList()),
+          enabled = false,
+          onBack = {},
+          onSearch = {},
+          onRefresh = {},
+          onMaster = {},
+          onBlacklist = { _, _ -> },
+          onIncognito = { _, _ -> },
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("row-blacklist_preference").assertIsDisplayed()
+    composeRule.onNodeWithTag("per-app-empty").assertIsDisplayed()
+    composeRule.onNodeWithTag("per-app-error").assertDoesNotExist()
+  }
+
   // The view model, on a test main dispatcher of its own (set only inside these cases).
 
   private val twoApps = listOf(App("Alpha", "com.alpha", false, false, 0), App("Beta", "com.beta", true, false, 0))

@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SearchOff
@@ -260,6 +261,15 @@ fun PerAppContent(
               modifier = Modifier.settingsColumn().testTag("per-app-no-match"),
             )
           }
+          // The list was read and names no app: say so, never a blank.
+          visible.isEmpty() -> item(key = "empty") {
+            EmptyState(
+              icon = Icons.Outlined.Apps,
+              title = stringResource(R.string.per_app_empty_title),
+              body = stringResource(R.string.per_app_empty_body),
+              modifier = Modifier.settingsColumn().testTag("per-app-empty"),
+            )
+          }
           else -> itemsIndexed(visible, key = { _, app -> app.packageName }) { index, app ->
             AppRuleRow(app, index, visible.lastIndex, onBlacklist, onIncognito)
           }
@@ -351,6 +361,25 @@ private fun PerAppErrorPreview() {
   ChromerTheme {
     PerAppContent(
       state = PerAppState(loadFailed = true),
+      enabled = false,
+      onBack = {},
+      onSearch = {},
+      onRefresh = {},
+      onMaster = {},
+      onBlacklist = { _, _ -> },
+      onIncognito = { _, _ -> },
+    )
+  }
+}
+
+@Preview(name = "Per app, no apps")
+@Preview(name = "Per app, no apps, dark", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Per app, no apps, large font", fontScale = 2f)
+@Composable
+private fun PerAppEmptyPreview() {
+  ChromerTheme {
+    PerAppContent(
+      state = PerAppState(apps = emptyList()),
       enabled = false,
       onBack = {},
       onSearch = {},

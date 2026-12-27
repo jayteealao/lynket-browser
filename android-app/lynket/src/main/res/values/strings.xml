@@ -473,6 +473,8 @@
   <string name="providers_error_body">The list of browsers on this phone could not be read. Try again; if it keeps failing, restart Lynket.</string>
   <string name="per_app_error_title">Apps could not be loaded</string>
   <string name="per_app_error_body">The list of installed apps could not be read. Try again; if it keeps failing, restart Lynket.</string>
+  <string name="per_app_empty_title">No apps found</string>
+  <string name="per_app_empty_body">Android listed no installed apps. Pull down to read the list again.</string>
   <string name="history_clear_all">Delete all history</string>
   <string name="history_more_options">More options for %1$s</string>
   <string name="history_open_amp">Open the AMP version of %1$s</string>
