@@ -242,37 +242,33 @@ object Utils {
         return (px / Resources.getSystem().displayMetrics.density).toInt()
     }
 
+    /**
+     * The letter drawn for a page that has no icon: the first letter or digit of its host, after a
+     * leading `www.`, or of its title when [address] is not a web address. With no letter or digit,
+     * the first character; "X" when there is none. A character outside the basic plane (an emoji)
+     * is given whole.
+     */
     fun getFirstLetter(address: String?): String {
-        var result = "X"
-        if (address != null) {
-            try {
-                val url = URL(address)
-                val host = url.host
-                if (host != null && host.isNotEmpty()) {
-                    result = if (host.startsWith("www")) {
-                        val splits = host.split("\\.".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()
-                        if (splits.size > 1) {
-                            splits[1][0].toString()
-                        } else {
-                            splits[0][0].toString()
-                        }
-                    } else {
-                        host[0].toString()
-                    }
-                } else {
-                    if (address.isNotEmpty()) {
-                        return address[0].toString()
-                    }
-                }
-            } catch (e: Exception) {
-                if (address.isNotEmpty()) {
-                    return address[0].toString()
-                } else {
-                    return result
-                }
-            }
+        if (address.isNullOrEmpty()) return "X"
+        val host = try {
+            URL(address).host
+        } catch (e: Exception) {
+            null
         }
-        return result
+        val label = when {
+            host.isNullOrEmpty() -> address
+            host.startsWith("www.", ignoreCase = true) && host.length > 4 -> host.substring(4)
+            else -> host
+        }
+        var first: Int? = null
+        var index = 0
+        while (index < label.length) {
+            val codePoint = label.codePointAt(index)
+            if (Character.isLetterOrDigit(codePoint)) return String(Character.toChars(codePoint))
+            if (first == null && !Character.isWhitespace(codePoint)) first = codePoint
+            index += Character.charCount(codePoint)
+        }
+        return first?.let { String(Character.toChars(it)) } ?: "X"
     }
 
     fun getRecognizerIntent(context: Context): Intent {
