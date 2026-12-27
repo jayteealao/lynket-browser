@@ -16,6 +16,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
+import android.view.View
 import android.widget.RemoteViews
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
@@ -74,7 +75,8 @@ object BottomBarManager {
     Action(R.id.bottom_bar_article_view, R.id.bottom_bar_article_view_img, R.id.bottom_bar_article_view_text, R.drawable.ic_article_24dp),
   )
 
-  fun createBottomBarRemoteViews(context: Context): RemoteViews {
+  /** The bar; without [minimize] (a tab opened as a sheet) the Minimize action is hidden. */
+  fun createBottomBarRemoteViews(context: Context, minimize: Boolean = true): RemoteViews {
     val colours = barColours(context)
     val remoteViews = RemoteViews(context.packageName, R.layout.widget_bottom_bar_layout)
     remoteViews.setInt(R.id.bottom_bar_root, "setBackgroundColor", colours.background)
@@ -83,10 +85,12 @@ object BottomBarManager {
       remoteViews.setImageViewIcon(action.image, icon)
       remoteViews.setTextColor(action.text, colours.content)
     }
+    if (!minimize) remoteViews.setViewVisibility(R.id.bottom_bar_minimize_tab, View.GONE)
     return remoteViews
   }
 
-  fun getClickableIDs(): IntArray = actions.map { it.id }.toIntArray()
+  fun getClickableIDs(minimize: Boolean = true): IntArray =
+    actions.map { it.id }.filter { minimize || it != R.id.bottom_bar_minimize_tab }.toIntArray()
 
   /**
    * The PendingIntent the provider sends when one of [getClickableIDs] is tapped. It is mutable and

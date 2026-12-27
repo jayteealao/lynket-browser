@@ -210,10 +210,7 @@ class CustomTabs @Inject constructor(
         // toolbar takes the same colour so no strip of the toolbar colour shows around it.
         activity?.let { builder!!.setSecondaryToolbarColor(bottomBarColor(it)) }
 
-        prepareAnimations()
-        prepareActionButton()
-        prepareMenuItems()
-        prepareBottomBar()
+        // The sheet is decided first: a sheet has no Minimize, in the menu or the bar.
         sheetOptions = activity?.let { SheetLaunch.options(Preferences.get(it)) }
         sheetLaunch = activity?.let {
             SheetLaunch.applyTo(
@@ -223,6 +220,10 @@ class CustomTabs @Inject constructor(
                 SheetLaunch.windowWidthPx(it),
             )
         } ?: false
+        prepareAnimations()
+        prepareActionButton()
+        prepareMenuItems()
+        prepareBottomBar()
         if (incognito) {
             builder!!.setEphemeralBrowsingEnabled(true)
         }
@@ -389,6 +390,8 @@ class CustomTabs @Inject constructor(
      */
     private fun prepareMinimize() {
         val act = activity ?: return
+        // A sheet closes as soon as the app behind it takes the focus, so it cannot be minimized.
+        if (sheetLaunch) return
         if (!Preferences.get(act).bottomBar() && Utils.ANDROID_LOLLIPOP) {
             val minimizeIntent = Intent(act, MinimizeBroadcastReceiver::class.java)
             minimizeIntent.putExtra(EXTRA_KEY_ORIGINAL_URL, url)
@@ -481,8 +484,8 @@ class CustomTabs @Inject constructor(
             return
         }
         builder!!.setSecondaryToolbarViews(
-            createBottomBarRemoteViews(act),
-            getClickableIDs(),
+            createBottomBarRemoteViews(act, minimize = !sheetLaunch),
+            getClickableIDs(minimize = !sheetLaunch),
             getOnClickPendingIntent(act, url!!, privacy)
         )
     }
