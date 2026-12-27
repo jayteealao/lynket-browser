@@ -94,8 +94,8 @@ night_screen() {  # $1 = name, $2 = activity
 a logcat -c -b crash >/dev/null 2>&1 || true
 night_screen home "$MAIN"
 night_screen history arun.com.chromer.history.HistoryActivity
-# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell.
-night_screen tabs arun.com.chromer.debug.OpenTabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell (tabs_start).
+night_screen tabs "$(tabs_start)"
 a logcat -d -b crash | tr -d '\r' > "$NIGHT/crash.txt"
 a shell am force-stop "$PKG"
 if grep -q "$PKG" "$NIGHT/crash.txt"; then log "night exit=1 (crash)"; else log "night exit=0"; fi

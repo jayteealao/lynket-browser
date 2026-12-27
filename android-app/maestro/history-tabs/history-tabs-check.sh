@@ -42,9 +42,8 @@ HT_HERE="$(hostpath "$(cd "$(dirname "$0")" && pwd)")"
 APK="${APK:-$HT_HERE/../../lynket/build/outputs/apk/debug/lynket-debug.apk}"
 HISTORY=arun.com.chromer.history.HistoryActivity
 MAIN=arun.com.chromer.MainActivity
-# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell; the screen
-# that shows is still TabsActivity.
-TABS=arun.com.chromer.debug.OpenTabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell (tabs_start,
+# which falls back to TabsActivity on an older build); the screen that shows is still TabsActivity.
 mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
 LOG_NAME="$MODE"
@@ -305,7 +304,7 @@ captures() {
   a logcat -c
   open_tabs "https://example.com/?t=1" "https://example.org/?t=2" "https://example.net/?t=3" "https://www.iana.org/?t=4"
   a shell dumpsys activity recents | tr -d '\r' > "$OUT/tabs-recents.txt"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_id tabs-list || fail "Tabs did not show"
   sleep 3
   capture tabs-default-phone
@@ -316,7 +315,7 @@ captures() {
   a shell am start -W -n "$PKG/$HISTORY" >/dev/null
   wait_text "No history yet" || fail "the empty History did not show"
   capture history-empty-phone
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_text "No tabs open" || fail "the empty Tabs did not show"
   capture tabs-empty-phone
   crash_check captures-empty
@@ -361,7 +360,7 @@ tabs_reorder() {
   log "app tasks before: $before_count; task of $first: ${first_task:-none}"
   [ -n "$first_task" ] || fail "no task holds $first"
   a logcat -c
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_id tabs-list || fail "Tabs did not show"
   maestro --device "$SERIAL" test -e OUT="$OUT" -e 'URL_RE=example\.com/\?t=a' -e 'OTHER_RE=example\.org/\?t=b' \
     "$HT_HERE/tabs-reorder.yaml" > "$OUT/tabs-reorder.maestro.txt" 2>&1 || { free_ui_automation; fail "tabs-reorder.yaml did not pass (see tabs-reorder.maestro.txt)"; }
@@ -434,7 +433,7 @@ legacy() {
   a logcat -c
   open_tabs "https://example.com/?t=1" "https://example.com/?t=2" "https://example.com/?t=3" "https://example.com/?t=4"
   a shell dumpsys activity recents | tr -d '\r' > "$OUT/tabs-legacy-recents.txt"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_text "Tabs" || true
   sleep 3
   capture tabs-legacy
@@ -498,7 +497,7 @@ worst() {
   crash_check worst-history
   open_tabs "https://www.docs.engineering-platform.example-company.co.uk/teams/mobile/android/release-notes/2026/q3/build-4821" \
     "https://github.com/" "http://192.168.1.1:8080/settings/network/wireless?band=5ghz"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_id tabs-list || fail "Tabs did not show"
   sleep 3
   cli_shot worst-tabs
@@ -506,7 +505,7 @@ worst() {
   if grep -qE 'text="(https?://|www\.)' "$OUT/worst-tabs.xml"; then fail "a Tabs line shows https:// or www."; fi
   a shell settings put system font_scale 2.0
   a shell am force-stop "$PKG"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_id tabs-list || fail "Tabs did not show at 200% font"
   sleep 3
   cli_shot worst-tabs-font200
@@ -542,7 +541,7 @@ motion() {  # $1 = the animation scale (10 for motion, 0 for motion-off), $2 = t
     > "$OUT/$name.history.maestro.txt" 2>&1 || { touch "$stop"; free_ui_automation; fail "row-motion.yaml (History) did not pass (see $name.history.maestro.txt)"; }
   free_ui_automation
   open_tabs "https://example.com/?t=1" "https://example.org/?t=2" "https://example.net/?t=3"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null
   wait_id tabs-list || { touch "$stop"; fail "Tabs did not show"; }
   maestro --device "$SERIAL" test -e OUT="$OUT" -e TABS=1 "$HT_HERE/row-motion.yaml" \
     > "$OUT/$name.tabs.maestro.txt" 2>&1 || { touch "$stop"; free_ui_automation; fail "row-motion.yaml (Tabs) did not pass (see $name.tabs.maestro.txt)"; }

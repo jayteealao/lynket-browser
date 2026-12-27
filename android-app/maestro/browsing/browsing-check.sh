@@ -32,9 +32,8 @@ OLD_APK="${OLD_APK:-$BD_HERE/../../build/old-apk/lynket-2.1.3-debug.apk}"
 APP=arun.com.chromer
 SHARE=$APP.browsing.shareintercept.ShareInterceptActivity
 ALIAS=$APP.activities.BrowserInterceptActivity
-# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell; the screen
-# that shows is still TabsActivity.
-TABS=arun.com.chromer.debug.OpenTabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell (tabs_start,
+# which falls back to TabsActivity on an older build); the screen that shows is still TabsActivity.
 HISTORY=$APP.history.HistoryActivity
 AMP_TILE=$APP.browsing.amp.qs.AmpTile
 ARTICLE_TILE=$APP.browsing.article.qs.ArticleTile
@@ -318,7 +317,7 @@ entry-points)
   sleep 10; capture ep-process-text; row ShareInterceptActivity "PROCESS_TEXT (words: search)" "$(top_activity)"
   a shell input keyevent KEYCODE_HOME
   a shell am start -W -n "$PKG/$MAIN" >/dev/null; sleep 4; capture ep-main; row MainActivity "MAIN launcher" "$(top_activity)"
-  a shell am start -W -n "$PKG/$TABS" >/dev/null; sleep 4; capture ep-tabs; row TabsActivity "am start -n" "$(top_activity)"
+  a shell am start -W -n "$PKG/$(tabs_start)" >/dev/null; sleep 4; capture ep-tabs; row TabsActivity "am start -n" "$(top_activity)"
   a shell am start -W -n "$PKG/$HISTORY" >/dev/null; sleep 4; capture ep-history; row HistoryActivity "am start -n (DUMP-guarded)" "$(top_activity)"
 
   for item in "Settings" "Tabs" "New tab" "History" "Add to Home Screen" "Open with…" "Open article view"; do

@@ -13,6 +13,16 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 hostpath() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 a() { adb -s "$SERIAL" "$@"; }
+# The activity that opens the Tabs screen from the shell. The Tabs screen is not exported, so a
+# current debug build opens it through its shell-only OpenTabsActivity; an older installed build has
+# no opener, and its Tabs screen is still exported.
+tabs_start() {
+  if a shell dumpsys package "$PKG" 2>/dev/null | tr -d '\r' | grep -q 'arun.com.chromer.debug.OpenTabsActivity'; then
+    echo arun.com.chromer.debug.OpenTabsActivity
+  else
+    echo arun.com.chromer.tabs.ui.TabsActivity
+  fi
+}
 log() { echo "$*" | tee -a "$OUT/${LOG_NAME:-check}.txt"; }
 fail() { echo "${CHECK_NAME:-check} failed: $*" | tee -a "$OUT/${LOG_NAME:-check}.txt" >&2; exit 1; }
 
