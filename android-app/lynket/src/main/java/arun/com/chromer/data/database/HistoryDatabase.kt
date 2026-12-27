@@ -64,8 +64,12 @@ internal constructor(
   @Volatile
   private var database: ChromerDatabase? = null
 
+  /**
+   * The open database. The instance is kept inside the open itself, so a caller that is cancelled
+   * while the open returns leaves it for the next caller instead of a second open.
+   */
   suspend fun get(): ChromerDatabase = database ?: mutex.withLock {
-    database ?: withContext(Dispatchers.IO) { openGuarded() }.also { database = it }
+    database ?: withContext(Dispatchers.IO) { openGuarded().also { database = it } }
   }
 
   suspend fun dao(): WebsiteDao = get().websiteDao()
