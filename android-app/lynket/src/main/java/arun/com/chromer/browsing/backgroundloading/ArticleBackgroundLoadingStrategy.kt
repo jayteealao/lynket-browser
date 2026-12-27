@@ -32,9 +32,11 @@ class ArticleBackgroundLoadingStrategy
 @Inject
 constructor(private val articlePreloader: ArticlePreloader) : BackgroundLoadingStrategy {
 
-  override fun prepare(url: String, privacy: Privacy) {
+  override fun prepare(url: String, privacy: Privacy): String? {
     articlePreloader.preloadArticle(Uri.parse(url), privacy) { success ->
       Timber.d("Article mode preloading: %b", success)
     }
+    // The article is read and stored; no tab starts.
+    return null
   }
 }

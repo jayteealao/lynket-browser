@@ -24,36 +24,18 @@ import android.app.Activity
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.VisibleForTesting
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
 import arun.com.chromer.browsing.webview.EmbeddableWebViewActivity
 import arun.com.chromer.browsing.webview.WebViewActivity
+import arun.com.chromer.shared.Constants.EXTRA_KEY_PRELOAD_TOKEN
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.ActivityLifeCycleCallbackAdapter
 import timber.log.Timber
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-
-typealias UnRegisterAction = () -> Unit
-
-private fun Application.safeActivityStarted(action: (Activity, UnRegisterAction) -> Unit) {
-  registerActivityLifecycleCallbacks(object : ActivityLifeCycleCallbackAdapter() {
-    override fun onActivityStarted(activity: Activity) {
-      super.onActivityStarted(activity)
-      val unRegisterAction: UnRegisterAction = {
-        Timber.i("Unregistering lifecycle callbacks")
-        unregisterActivityLifecycleCallbacks(this)
-      }
-      activity.let { startedActivity ->
-        try {
-          action(startedActivity, unRegisterAction)
-        } catch (e: Exception) {
-          Timber.e(e)
-          unRegisterAction()
-        }
-      }
-    }
-  })
-}
 
 abstract class BrowsingBackgroundLoadingStrategy(
   private val application: Application,
@@ -61,22 +43,53 @@ abstract class BrowsingBackgroundLoadingStrategy(
 
   abstract val activityClasses: List<Class<out Activity>>
 
-  // The tab itself carries the privacy of its page: this only moves the started tab to the back.
-  override fun prepare(url: String, privacy: Privacy) {
-    application.safeActivityStarted { startedActivity, unRegisterAction ->
-      if (activityClasses.any { it.isAssignableFrom(startedActivity.javaClass) }) {
-        val activityUrl = startedActivity.intent?.dataString
-        if (url == activityUrl) {
-          Handler(Looper.getMainLooper()).postDelayed({
-            startedActivity.moveTaskToBack(true)
-            Timber.d("Moved $activityUrl to back")
-            unRegisterAction()
-          }, 1000)
+  private val handler = Handler(Looper.getMainLooper())
+
+  /** The waiting callback of each token, until its tab starts, the wait ends or it is cancelled. */
+  private val waiting = ConcurrentHashMap<String, Application.ActivityLifecycleCallbacks>()
+
+  /**
+   * Waits for the tab that carries the returned token and moves it to the back 1 s after it starts.
+   * Any other tab, of this page too, is left alone. The tab carries the privacy of its page.
+   */
+  override fun prepare(url: String, privacy: Privacy): String {
+    val token = UUID.randomUUID().toString()
+    val callback = object : ActivityLifeCycleCallbackAdapter() {
+      override fun onActivityStarted(activity: Activity) {
+        super.onActivityStarted(activity)
+        try {
+          val mine = activityClasses.any { it.isAssignableFrom(activity.javaClass) } &&
+            activity.intent?.getStringExtra(EXTRA_KEY_PRELOAD_TOKEN) == token
+          if (!mine) return
+          cancel(token)
+          handler.postDelayed({
+            activity.moveTaskToBack(true)
+            Timber.d("Moved the preloaded tab to the back")
+          }, MOVE_DELAY_MS)
+        } catch (e: Exception) {
+          Timber.e(e)
+          cancel(token)
         }
-      } else {
-        Timber.d("No match for $startedActivity")
       }
     }
+    waiting[token] = callback
+    application.registerActivityLifecycleCallbacks(callback)
+    // A tab that never starts (a refused start) leaves no callback behind.
+    handler.postDelayed({ cancel(token) }, WAIT_LIMIT_MS)
+    return token
+  }
+
+  override fun cancel(token: String) {
+    waiting.remove(token)?.let(application::unregisterActivityLifecycleCallbacks)
+  }
+
+  /** Whether a callback still waits for the tab of [token]. */
+  @VisibleForTesting
+  internal fun isWaiting(token: String): Boolean = waiting.containsKey(token)
+
+  companion object {
+    const val MOVE_DELAY_MS = 1_000L
+    const val WAIT_LIMIT_MS = 10_000L
   }
 }
 

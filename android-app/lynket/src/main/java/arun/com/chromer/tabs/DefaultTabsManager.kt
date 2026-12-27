@@ -64,6 +64,7 @@ import arun.com.chromer.extenstions.isPackageInstalled
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants.EXTRA_KEY_BUBBLE_REFUSAL
 import arun.com.chromer.shared.Constants.EXTRA_KEY_LINK_SOURCE_APP
+import arun.com.chromer.shared.Constants.EXTRA_KEY_PRELOAD_TOKEN
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.shared.Constants.EXTRA_KEY_WEBSITE
 import arun.com.chromer.shared.Constants.NO_COLOR
@@ -668,21 +669,28 @@ constructor(
         // An incognito article is never read ahead: the read would store it.
         preferences.articleMode() -> if (!isIncognito) backgroundLoadingStrategyFactory[ARTICLE].prepare(url, resolved)
         else -> {
-          if (shouldUseWebView) {
-            backgroundLoadingStrategyFactory[WEB_VIEW].prepare(url, resolved)
-          } else {
-            backgroundLoadingStrategyFactory[CUSTOM_TAB].prepare(url, resolved)
+          val strategy = backgroundLoadingStrategyFactory[if (shouldUseWebView) WEB_VIEW else CUSTOM_TAB]
+          // Only the tab started here carries the token, so only it goes to the back.
+          val token = strategy.prepare(url, resolved)
+          val extras = token?.let { Bundle().apply { putString(EXTRA_KEY_PRELOAD_TOKEN, it) } }
+          val started = try {
+            openBrowsingTab(
+              context,
+              website,
+              smart = true,
+              fromNewTab = false,
+              activityNames = null,
+              privacy = resolved,
+              linkSource = linkSource,
+              extras = extras,
+              fromWebHead = true,
+            )
+          } catch (e: Exception) {
+            token?.let(strategy::cancel)
+            throw e
           }
-          openBrowsingTab(
-            context,
-            website,
-            smart = true,
-            fromNewTab = false,
-            activityNames = null,
-            privacy = resolved,
-            linkSource = linkSource,
-            fromWebHead = true,
-          )
+          // An open tab of the page came forward: nothing started, so nothing is waited for.
+          if (!started) token?.let(strategy::cancel)
         }
       }
     }

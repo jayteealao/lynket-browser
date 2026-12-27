@@ -78,6 +78,8 @@ object Constants {
     const val EXTRA_KEY_FROM_AMP = "EXTRA_KEY_FROM_AMP"
     const val EXTRA_KEY_INCOGNITO = "EXTRA_KEY_INCOGNITO"
     const val EXTRA_KEY_BUBBLE_REFUSAL = "EXTRA_KEY_BUBBLE_REFUSAL"
+    /** The mark of the tab a background load started: only that tab is moved to the back. */
+    const val EXTRA_KEY_PRELOAD_TOKEN = "EXTRA_KEY_PRELOAD_TOKEN"
     // The app a link came from (for the app-based toolbar colour), carried past the AMP lookup.
     const val EXTRA_KEY_LINK_SOURCE_APP = "EXTRA_KEY_LINK_SOURCE_APP"
 

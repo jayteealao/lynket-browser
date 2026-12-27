@@ -24,6 +24,12 @@ import arun.com.chromer.shared.Privacy
 
 interface BackgroundLoadingStrategy {
 
-  /** Prepares [url] in the background; an incognito link is never read ahead into a store. */
-  fun prepare(url: String, privacy: Privacy)
+  /**
+   * Prepares [url] in the background; an incognito link is never read ahead into a store. Returns
+   * the mark that the tab started for it must carry, or null when no tab is needed.
+   */
+  fun prepare(url: String, privacy: Privacy): String?
+
+  /** Forgets the preparation of [token], when its tab did not start. */
+  fun cancel(token: String) {}
 }
