@@ -122,6 +122,20 @@ class WebViewExternalLinkTest {
   }
 
   @Test
+  fun anAppLinkKeepsNoLaunchFlagsOfThePage() {
+    val activity = open()
+    val link = Intent("android.intent.action.VIEW", Uri.parse("zxing://scan/")).apply {
+      setPackage("com.example")
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
+    }.toUri(Intent.URI_INTENT_SCHEME)
+    assertThat(link).contains("launchFlags=")
+
+    assertThat(activity.follow(link)).isTrue()
+
+    assertThat(activity.started()!!.flags).isEqualTo(0)
+  }
+
+  @Test
   fun anAppLinkNoAppTakesLoadsItsWebFallbackInThePage() {
     val activity = open()
     shadowOf(application).checkActivities(true)
