@@ -2,12 +2,17 @@
 # The app screens in android-simulator (no emulator, no device). Modes:
 #   about     Home, the menu, About: no text on screen names Google+, and the credited names
 #             "Patryk Goworowski" and "Max Patchs" are there after scrolling down; a screenshot.
-#   drawer    Home, the menu button, then back: the drawer (home-drawer) leaves and home stays. A
-#             second run sends back right after the menu tap, while the drawer is opening, and checks
-#             the same; NOT-VERIFIED when the first hierarchy after that tap already shows the drawer
-#             settled open (the simulator was too slow to catch the opening).
-#   provider  Home, then the Custom Tab provider screen through MainActivity's destination extra; two
-#             taps on its back arrow with no wait: Lynket's home is on screen and the app did not leave.
+#   drawer    Home, the menu button, then back: the drawer leaves the screen and home stays. The
+#             drawer sheet stays composed off screen while closed, so it counts as shown only when
+#             its bounds reach into the screen. A second run sends the menu tap and back 80 ms apart
+#             through one attached stream, while the drawer is opening: FAIL when the drawer stays
+#             or home leaves; when the drawer closed and home stayed, NOT-VERIFIED, because the
+#             simulator cannot show that back came before the drawer settled.
+#   provider  Home, Browsing options, then the Custom Tab provider screen on top (MainActivity's
+#             destination extra pushes each); two taps on the provider screen's back arrow 120 ms
+#             apart through one attached stream: Browsing options stays on screen. FAIL when the
+#             provider screen stays or Lynket left; NOT-VERIFIED when home shows, since the second
+#             tap may then have come after the transition had settled.
 #   perapp    Per app settings through the destination extra: the app list or the error with Retry
 #             shows under the switch, never a blank area. NOT-VERIFIED for the error itself, which the
 #             simulator cannot make happen.
@@ -56,18 +61,42 @@ on_exit() {
 trap on_exit EXIT
 
 sim() { android-simulator cmd --session "$S" "$@" 2>/dev/null; }
-# Every node on screen, one per line: "<resource id>|<text>|<content description>".
+# Every node on screen, one per line: "<resource id>|<text>|<content description>|<l t r b>".
 screen() {
   sim hierarchy --flat | node -e '
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
       try {
         for (const n of JSON.parse(s).result.nodes) {
           const clean = (v) => (v || "").replace(/[|\n]/g, " ");
-          console.log([n.resourceId || "", clean(n.text), clean(n.contentDescription)].join("|"));
+          // android-simulator 1.31.0 gives bounds as [left, top, right, bottom].
+          const b = Array.isArray(n.bounds) ? n.bounds : [n.bounds?.left, n.bounds?.top, n.bounds?.right, n.bounds?.bottom];
+          console.log([n.resourceId || "", clean(n.text), clean(n.contentDescription), b.join(" ")].join("|"));
         }
       } catch (e) {}
     });'
 }
+# Whether the lines in $1 hold the drawer sheet reaching into the screen (its right edge past 10 px).
+drawer_shown() { printf '%s\n' "$1" | awk -F'|' '$1 == "home-drawer" { split($4, b, " "); if (b[3] + 0 > 10) f = 1 } END { exit !f }'; }
+# The centre "x y" of the first node whose content description is $1.
+centre_of_label() { screen | awk -F'|' -v d="$1" '$3 == d { split($4, b, " "); print int((b[1] + b[3]) / 2), int((b[2] + b[4]) / 2); exit }'; }
+# The lines on stdin (JSON commands) go down one attached control stream, $1 ms apart, after a short
+# wait for the stream to join; the attach output goes to <evidence-dir>/attach-$2.txt.
+stream() {
+  node -e '
+    const gap = Number(process.argv[1]);
+    let input = ""; process.stdin.on("data", (d) => (input += d)).on("end", () => {
+      const lines = input.split("\n").filter(Boolean);
+      setTimeout(() => {
+        let i = 0;
+        const timer = setInterval(() => {
+          if (i < lines.length) return process.stdout.write(lines[i++] + "\n");
+          clearInterval(timer);
+          setTimeout(() => process.stdout.write(JSON.stringify({ cmd: "quit" }) + "\n"), 2000);
+        }, gap);
+      }, 3000);
+    });' "$1" | android-simulator attach "$S" --name app-screens-sim-check > "$OUT/attach-$2.txt" 2>&1
+}
+touch_line() { printf '{"cmd":"touch","action":"%s","x":%s,"y":%s}\n' "$1" "$2" "$3"; }
 # Whether the lines in $1 hold a node with the resource id $2, or with the text $3 when $2 is empty.
 holds() { printf '%s\n' "$1" | awk -F'|' -v id="$2" -v t="${3:-}" '(id != "" && $1 == id) || (id == "" && $2 == t) { found = 1 } END { exit !found }'; }
 # Whether any text or description in the lines in $1 contains $2.
@@ -81,12 +110,6 @@ wait_id() {
 shot() { sim "{\"cmd\":\"screenshot\",\"path\":\"$OUT/$1.png\"}" >/dev/null; }
 tap_id() { sim "{\"cmd\":\"tap\",\"resourceId\":\"$1\"}" >/dev/null; }
 tap_text() { sim tap --text "$1" >/dev/null; }
-# A tap on the control whose accessibility label is $1; by its text when the label selector is refused.
-tap_label() {
-  local reply
-  reply="$(sim "{\"cmd\":\"tap\",\"contentDescription\":\"$1\"}")"
-  case "$reply" in "" | *rror*) sim tap --text "$1" >/dev/null ;; esac
-}
 swipe_up() { sim '{"cmd":"swipe","x1":270,"y1":800,"x2":270,"y2":300,"durationMs":400,"steps":20}' >/dev/null; }
 open_destination() {
   sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"$MAIN\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\",\"FLAG_ACTIVITY_CLEAR_TOP\"],\"extras\":{\"arun.com.chromer.extra.DESTINATION\":\"$1\"}}}" >/dev/null
@@ -112,7 +135,7 @@ run_about() {
   # About is not a destination of the extra; it is reached from the home menu, as a person does.
   open_home || { unseen "about: home did not show"; return; }
   tap_id home-menu
-  wait_id home-drawer 10 || { unseen "about: the drawer did not open"; shot about; return; }
+  sleep 2
   tap_id drawer-item-About
   wait_id about 20 || { unseen "about: About did not open"; shot about; return; }
   local seen="" names=0
@@ -140,54 +163,76 @@ $(screen)"
 
 run_drawer() {
   open_home || { unseen "drawer: home did not show"; return; }
+  if drawer_shown "$(screen)"; then unseen "drawer: the closed drawer reads as on screen; its bounds cannot be judged"; shot drawer; return; fi
   tap_id home-menu
-  wait_id home-drawer 10 || { unseen "drawer: the drawer did not open"; shot drawer; return; }
+  local opened=""
+  for _ in $(seq 1 10); do drawer_shown "$(screen)" && { opened=1; break; }; sleep 1; done
+  [ -n "$opened" ] || { unseen "drawer: the drawer did not open"; shot drawer; return; }
   shot drawer-open
-  sim back
+  sim back >/dev/null
   sleep 2
   shot drawer-closed
-  if has_id home-drawer; then
+  local after
+  after="$(screen)"
+  if drawer_shown "$after"; then
     nope "drawer: back left the open drawer on screen"
-  elif has_id home-menu; then
+  elif holds "$after" home-menu; then
     pass "drawer: back closed the open drawer and home stayed"
   else
     nope "drawer: back with the drawer open left home"
   fi
 
-  # Back while the drawer is still opening.
-  tap_id home-menu
-  sim back
-  local first
-  first="$(screen)"
+  # The menu tap and back 80 ms apart, while the drawer is opening.
+  local menu
+  menu="$(screen | awk -F'|' '$1 == "home-menu" { split($4, b, " "); print int((b[1] + b[3]) / 2), int((b[2] + b[4]) / 2); exit }')"
+  [ -n "$menu" ] || { unseen "drawer: the menu button has no bounds"; return; }
+  read -r mx my <<< "$menu"
+  if ! { touch_line down "$mx" "$my"; touch_line up "$mx" "$my"; echo '{"cmd":"back"}'; } | stream 40 drawer; then
+    unseen "drawer: the tap and back could not be sent together (attach failed, see attach-drawer.txt)"
+    return
+  fi
   sleep 2
   shot drawer-opening-closed
-  if has_id home-drawer; then
+  after="$(screen)"
+  if drawer_shown "$after"; then
     nope "drawer: back during the opening left the drawer on screen"
-  elif ! has_id home-menu; then
+  elif ! holds "$after" home-menu; then
     nope "drawer: back during the opening left home"
-  elif holds "$first" home-drawer; then
-    pass "drawer: back right after the menu tap closed the drawer and home stayed"
   else
-    pass "drawer: back right after the menu tap left home on screen with no drawer"
-    unseen "drawer: the first hierarchy after the tap came too late to see the drawer opening"
+    unseen "drawer: back right after the menu tap closed the drawer and home stayed, but the simulator cannot show that back came before the drawer settled"
   fi
 }
 
 run_provider() {
   open_home || { unseen "provider: home did not show"; return; }
+  open_destination BrowsingOptions
+  wait_id browsing-options 20 || { unseen "provider: Browsing options did not open"; shot provider; return; }
   open_destination ProviderSelection
-  if ! wait_id settings-list 20; then unseen "provider: the provider screen did not open"; shot provider; return; fi
+  if ! wait_id provider-webview 20; then unseen "provider: the provider screen did not open"; shot provider; return; fi
+  sleep 1
   shot provider
-  tap_label "Back"
-  tap_label "Back"
+  local back
+  back="$(centre_of_label Back)"
+  [ -n "$back" ] || { unseen "provider: the back arrow has no bounds"; return; }
+  read -r bx by <<< "$back"
+  # Each cmd call takes a second or more, longer than the 200 ms transition, so both taps go down
+  # one attached stream: down, up, down, up 40 ms apart.
+  if ! { touch_line down "$bx" "$by"; touch_line up "$bx" "$by"; touch_line down "$bx" "$by"; touch_line up "$bx" "$by"; } | stream 40 provider; then
+    unseen "provider: the two taps could not be sent together (attach failed, see attach-provider.txt)"
+    return
+  fi
   sleep 2
   shot provider-after
-  if has_id home-menu; then
-    pass "provider: two quick backs closed only the provider screen; home is on screen"
-  elif has_id settings-list; then
-    nope "provider: the provider screen is still on screen after two backs"
+  local after
+  after="$(screen)"
+  if holds "$after" provider-webview; then
+    nope "provider: the provider screen is still on screen after two taps on back"
+  elif holds "$after" browsing-options; then
+    pass "provider: two quick taps on back closed only the provider screen; Browsing options stayed"
+  elif holds "$after" home-menu; then
+    unseen "provider: home shows; the second tap may have come after the transition had settled"
   else
-    nope "provider: two quick backs left Lynket's home"
+    nope "provider: two quick taps on back left Lynket"
   fi
 }
 
