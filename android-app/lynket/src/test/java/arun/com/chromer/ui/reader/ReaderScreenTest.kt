@@ -20,7 +20,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -96,7 +108,13 @@ class ReaderScreenTest {
   private var increment by mutableIntStateOf(0)
 
   @Composable
-  private fun Reader(state: ReaderState, saved: Int = 0, bottomBar: Boolean = true) {
+  private fun Reader(state: ReaderState, saved: Int = 0, bottomBar: Boolean = true, fontScale: Float = 1f) {
+    val density = LocalDensity.current.density
+    CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) { ReaderWithEvents(state, saved, bottomBar) }
+  }
+
+  @Composable
+  private fun ReaderWithEvents(state: ReaderState, saved: Int, bottomBar: Boolean) {
     ReaderScreen(
       state = state,
       menuItems = readerMenu(text, bottomBar),
@@ -116,12 +134,13 @@ class ReaderScreenTest {
       },
       onSaveTextSize = { events += "save:$it" },
       privacy = Privacy.Normal,
+      onDragClose = { events += "drag:$it" },
     )
   }
 
-  private fun show(state: ReaderState, saved: Int = 0, bottomBar: Boolean = true) {
+  private fun show(state: ReaderState, saved: Int = 0, bottomBar: Boolean = true, fontScale: Float = 1f) {
     increment = saved
-    composeRule.setContent { ChromerTheme(themeMode = ThemeMode.Light) { Reader(state, saved, bottomBar) } }
+    composeRule.setContent { ChromerTheme(themeMode = ThemeMode.Light) { Reader(state, saved, bottomBar, fontScale) } }
   }
 
   @Test
@@ -260,7 +279,125 @@ class ReaderScreenTest {
     composeRule.onNodeWithTag("save-size-dialog").assertDoesNotExist()
     composeRule.onNodeWithTag("text-size-card").assertDoesNotExist()
   }
+
+  /** A window as short as a phone in landscape, at 200 % text: the error scrolls, and each button can be reached above the bottom bar. */
+  @Test
+  @Config(qualifiers = "w411dp-h320dp")
+  fun inAShortWindowAtLargeTextBothErrorButtonsCanBeReachedAboveTheBottomBar() {
+    show(ReaderState.Error, fontScale = 2f)
+    composeRule.onNodeWithText("Retry").performScrollTo().assertIsDisplayed()
+    composeRule.onNodeWithText("Open in browser").performScrollTo().assertIsDisplayed()
+    // Scrolled to its end, the error ends above the bar, so the bar covers neither button.
+    repeat(4) { composeRule.onNodeWithTag("reader-error").performTouchInput { swipeUp() } }
+    composeRule.waitForIdle()
+    val barTop = composeRule.onNodeWithTag("browsing-bottom-bar").getBoundsInRoot().top
+    listOf("Retry", "Open in browser").forEach { label ->
+      val button = composeRule.onNode(hasText(label) and hasClickAction()).assertIsDisplayed().getBoundsInRoot()
+      assertThat(button.bottom.value).isAtMost(barTop.value + 0.5f)
+      assertThat(button.top.value).isAtLeast(0f)
+    }
+    composeRule.onNodeWithText("Retry").performClick()
+    composeRule.onNodeWithText("Open in browser").performClick()
+    assertThat(events).containsExactly("retry", "open").inOrder()
+  }
+
+  /** Pulled down at the top and pushed part of the way back in one gesture: the page returns, the top bar stays whole. */
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun aPushBackAfterAPullReturnsThePageBeforeTheTopBarMoves() {
+    show(ReaderState.Content(longReaderArticle()))
+    val barHeight = composeRule.onNodeWithTag("reader-top-bar").getBoundsInRoot().let { it.bottom - it.top }
+    val columnTop = composeRule.onNodeWithTag("reader-column").getBoundsInRoot().top
+    composeRule.onNodeWithTag("article").performTouchInput {
+      down(center)
+      repeat(10) { moveBy(Offset(0f, 10.dp.toPx())) }
+    }
+    composeRule.waitForIdle()
+    val pulled = composeRule.onNodeWithTag("reader-column").getBoundsInRoot().top
+    assertThat(pulled.value).isGreaterThan(columnTop.value)
+    composeRule.onNodeWithTag("article").performTouchInput { repeat(5) { moveBy(Offset(0f, -10.dp.toPx())) } }
+    composeRule.waitForIdle()
+    val pushed = composeRule.onNodeWithTag("reader-column").getBoundsInRoot().top
+    val bar = composeRule.onNodeWithTag("reader-top-bar").getBoundsInRoot()
+    assertThat((bar.bottom - bar.top).value).isWithin(0.5f).of(barHeight.value)
+    assertThat(pushed.value).isLessThan(pulled.value)
+    assertThat(pushed.value).isGreaterThan(columnTop.value)
+    composeRule.onNodeWithTag("article").performTouchInput { up() }
+  }
+
+  /** The same gesture pushed past the column's place: once the page is back, the rest of the push moves the bars as before. */
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun aLongPushBackReturnsThePageAndThenMovesTheBarsInTheSameGesture() {
+    show(ReaderState.Content(longReaderArticle()))
+    val barHeight = composeRule.onNodeWithTag("reader-top-bar").getBoundsInRoot().let { it.bottom - it.top }
+    val columnTop = composeRule.onNodeWithTag("reader-column").getBoundsInRoot().top
+    composeRule.onNodeWithTag("article").performTouchInput {
+      down(center)
+      repeat(6) { moveBy(Offset(0f, 10.dp.toPx())) }
+      repeat(30) { moveBy(Offset(0f, -10.dp.toPx())) }
+    }
+    composeRule.waitForIdle()
+    assertThat(composeRule.onNodeWithTag("reader-column").getBoundsInRoot().top.value).isWithin(0.5f).of(columnTop.value)
+    val bar = composeRule.onNodeWithTag("reader-top-bar").getBoundsInRoot()
+    assertThat((bar.bottom - bar.top).value).isLessThan(barHeight.value)
+    composeRule.onNodeWithTag("article").performTouchInput { up() }
+  }
+
+  /** The card scrolled away with the bars: choosing Text size again brings it back. */
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun textSizeChosenAgainShowsTheCardThatScrolledAway() {
+    show(ReaderState.Content(longReaderArticle()))
+    composeRule.onNodeWithTag("menu-menu_text_size").performClick()
+    composeRule.onNodeWithTag("text-size-card").assertIsDisplayed()
+    repeat(3) { composeRule.onNodeWithTag("article").performTouchInput { swipeUp() } }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("text-size-card").assertIsNotDisplayed()
+    composeRule.onNodeWithTag("menu-menu_text_size").performSemanticsAction(SemanticsActions.OnClick)
+    composeRule.waitForIdle()
+    val root = composeRule.onRoot().getBoundsInRoot()
+    val card = composeRule.onNodeWithTag("text-size-card").assertIsDisplayed().getBoundsInRoot()
+    assertThat(card.bottom.value).isAtMost(root.bottom.value)
+    composeRule.onNodeWithTag("browsing-bottom-bar").assertIsDisplayed()
+  }
+
+  /** A short article pulled up past its end closes upward; pulled down past its top, downward. */
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun aDragCloseSaysWhichWayTheReaderWasPulled() {
+    show(ReaderState.Content(shortReaderArticle()))
+    composeRule.onNodeWithTag("article").performTouchInput {
+      down(Offset(centerX, bottom - 20.dp.toPx()))
+      repeat(30) { moveBy(Offset(0f, -10.dp.toPx())) }
+      up()
+    }
+    composeRule.waitForIdle()
+    assertThat(events).containsExactly("drag:Up")
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun aDragDownPastTheTopClosesDownward() {
+    show(ReaderState.Content(shortReaderArticle()))
+    composeRule.onNodeWithTag("article").performTouchInput {
+      down(Offset(centerX, top + 20.dp.toPx()))
+      repeat(30) { moveBy(Offset(0f, 10.dp.toPx())) }
+      up()
+    }
+    composeRule.waitForIdle()
+    assertThat(events).containsExactly("drag:Down")
+  }
 }
+
+/** The sample article with its blocks repeated, so it scrolls well past a tall window. */
+internal fun longReaderArticle(): ReaderArticle = sampleReaderArticle().let { it.copy(blocks = List(8) { _ -> it.blocks }.flatten()) }
+
+/** An article of one short paragraph: it fits the window, so any drag is past an edge. */
+internal fun shortReaderArticle(): ReaderArticle = sampleReaderArticle().copy(
+  keywords = emptyList(),
+  blocks = listOf(ArticleBlock(BlockKind.Paragraph, "A short article.")),
+)
 
 /**
  * A finger drag along the slider's middle line. It starts at the centre, because the close
