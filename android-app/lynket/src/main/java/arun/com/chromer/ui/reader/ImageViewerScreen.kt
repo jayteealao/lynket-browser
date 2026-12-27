@@ -11,7 +11,10 @@
 
 package arun.com.chromer.ui.reader
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.animateZoomBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -45,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +74,7 @@ import arun.com.chromer.util.image.rememberImageModel
 import coil3.compose.AsyncImagePainter
 import coil3.compose.SubcomposeAsyncImage
 import coil3.compose.SubcomposeAsyncImageContent
+import kotlinx.coroutines.launch
 import kotlin.math.max
 
 const val IMAGE_MIN_SCALE = 1f
@@ -129,13 +134,43 @@ class ImageZoom(scale: Float = IMAGE_MIN_SCALE, offset: Offset = Offset.Zero) {
     if (contentKnown) offset = clamp(offset)
   }
 
-  fun transform(zoomChange: Float, pan: Offset) {
-    scale = (scale * zoomChange).coerceIn(IMAGE_MIN_SCALE, IMAGE_MAX_SCALE)
-    offset = clamp(offset + pan)
+  /** Zooms about the viewer's centre and pans by [pan] px. */
+  fun transform(zoomChange: Float, pan: Offset) = transform(Offset.Unspecified, zoomChange, pan)
+
+  /**
+   * Zooms by [zoomChange] about [centroid] (in the viewer's px, from its top left), so the point of
+   * the image under it stays under it, then pans by [pan] px. An unspecified centroid zooms about
+   * the centre.
+   */
+  fun transform(centroid: Offset, zoomChange: Float, pan: Offset) {
+    val newScale = (scale * zoomChange).coerceIn(IMAGE_MIN_SCALE, IMAGE_MAX_SCALE)
+    val moved = if (centroid.isSpecified) {
+      val focus = centroid - Offset(size.width / 2f, size.height / 2f)
+      focus - (focus - offset) * (newScale / scale)
+    } else {
+      offset
+    }
+    scale = newScale
+    offset = clamp(moved + pan)
   }
 
   fun toggle() {
-    scale = if (zoomed) IMAGE_MIN_SCALE else IMAGE_DOUBLE_TAP_SCALE
+    scale = doubleTapTarget()
+    offset = clamp(offset)
+  }
+
+  /** The scale a double tap goes to: back to 1x when zoomed, else 1.75x. */
+  fun doubleTapTarget(): Float = if (zoomed) IMAGE_MIN_SCALE else IMAGE_DOUBLE_TAP_SCALE
+
+  /** The zoom change that takes the current scale to [doubleTapTarget]. */
+  fun doubleTapFactor(): Float = doubleTapTarget() / scale
+
+  /**
+   * Ends an animated zoom exactly on [target]: the animation multiplies many small changes, so it
+   * can stop a hair away, and a scale of 1.0000001 would still count as zoomed.
+   */
+  fun settleScale(target: Float) {
+    scale = target.coerceIn(IMAGE_MIN_SCALE, IMAGE_MAX_SCALE)
     offset = clamp(offset)
   }
 
@@ -164,8 +199,10 @@ fun ImageViewerScreen(
   // Recomposes when zoomed flips, not on every pinch frame.
   val zoomed by remember(zoom) { derivedStateOf { zoom.zoomed } }
   var hintSeen by rememberSaveable { mutableStateOf(false) }
-  val transformState = rememberTransformableState { zoomChange, pan, _ ->
-    zoom.transform(zoomChange, pan)
+  val scope = rememberCoroutineScope()
+  // The point under the fingers stays under them while they pinch.
+  val transformState = rememberTransformableState { centroid, zoomChange, pan, _ ->
+    zoom.transform(centroid, zoomChange, pan)
     if (zoom.zoomed) hintSeen = true
   }
   Surface(color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize().testTag("image-viewer")) {
@@ -182,9 +219,15 @@ fun ImageViewerScreen(
           .fillMaxSize()
           .onSizeChanged { zoom.size = it }
           .pointerInput(Unit) {
-            detectTapGestures(onDoubleTap = {
-              zoom.toggle()
+            // A double tap zooms smoothly in toward the tapped point, or back out to 1x. A pinch
+            // during the animation takes over from it where it is.
+            detectTapGestures(onDoubleTap = { tap ->
               hintSeen = true
+              val target = zoom.doubleTapTarget()
+              scope.launch {
+                transformState.animateZoomBy(zoom.doubleTapFactor(), DoubleTapZoomSpring, centroid = tap)
+                zoom.settleScale(target)
+              }
             })
           }
           .transformable(transformState, canPan = { zoom.canPan })
@@ -274,6 +317,9 @@ internal val imageZoomSaver = androidx.compose.runtime.saveable.Saver<ImageZoom,
   save = { listOf(it.scale, it.offset.x, it.offset.y) },
   restore = { ImageZoom(it[0], Offset(it[1], it[2])) },
 )
+
+/** The double tap zoom: no bounce, at the stiffness of the reader's drag return. */
+private val DoubleTapZoomSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
 /** One zoom in or out step of the accessibility actions. */
 private const val ZOOM_STEP = 1.5f
