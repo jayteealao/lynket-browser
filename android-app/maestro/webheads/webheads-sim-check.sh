@@ -6,14 +6,15 @@
 #                covers (pixels that differ from the frame before the link, around the head) must
 #                be more than none and smaller at 100 ms than at 600 ms (it grows in). Without
 #                Pillow, or with frames too early or too late to tell, it is NOT-VERIFIED.
-#   close-front  Three links; the front head is closed from the web head list; the next head must
-#                rest where the front head rested (within 30 px), not in a corner.
-#   list-task    The Settings screen open (its Browsing mode row), then the web head list and Back:
-#                the Settings screen is still there. Then, with Merge tabs on (the default), a page
-#                opened from the list stays when the list opens again; Merge tabs off is
-#                NOT-VERIFIED here (WebHeadListTaskTest covers it).
-#   trash        A quick flick of the front head into the trash: right after the release it sits on
-#                the trash (its close plays there), and a moment later there is one head fewer.
+#   close-front  Three links; the front head is closed from the web head list (one head fewer);
+#                the next head must rest where the front head rested (within 30 px), not in a corner.
+#   list-task    NOT-VERIFIED in android-simulator 1.31.0: it keeps one task per display, and
+#                CLEAR_TASK finishes every activity of the app whatever its task affinity (its
+#                SIMULATOR.md, "Launch modes"), so the list's own task cannot be shown here. The
+#                mode still opens Settings and the list and keeps the screenshots.
+#   trash        A quick flick of the front head into the trash closes it (one head fewer). The
+#                close animation on the trash is NOT-VERIFIED: the swipe command returns after the
+#                head has settled, so no frame of the close can be taken.
 #   all          Each of the above, in that order.
 # Velocity, the felt flick and a real overlay are only on a phone; positions and frames are proven
 # by the JVM tests (WebHeadsControllerTest, WebHeadEntranceTest, WebHeadListTaskTest).
@@ -86,6 +87,8 @@ nodes() {
 centre_of() { nodes | awk -F'|' -v p="$1" 'index($1, p) == 1 { print $2, $3; exit }'; }
 # The centre of the web head whose description holds $1 (", 1 of 3").
 head_at() { nodes | awk -F'|' -v p="$1" 'index($1, "Web head:") == 1 && index($1, p) > 0 { print $2, $3; exit }'; }
+# How many heads are open, from the front head's ", 1 of N".
+heads_open() { nodes | awk -F'|' 'index($1, "Web head:") == 1 && match($1, /, 1 of [0-9]+/) { print substr($1, RSTART + 7, RLENGTH - 7); exit }'; }
 # Waits up to $2 s (20) for a node whose label starts with $1.
 wait_label() {
   for _ in $(seq 1 "${2:-20}"); do
@@ -176,9 +179,10 @@ close_front() {
   shot close-front-before
   open_list
   if ! wait_label "Close " 10; then notv "close-front: the web head list did not show"; return; fi
-  # The list shows the newest head first: its Close is the front head's.
-  local close_at
-  close_at="$(centre_of 'Close ')"
+  # The list shows the newest head first: its Close is the front head's. ("Close target" is the trash.)
+  local before close_at
+  before="$(heads_open)"
+  close_at="$(centre_of 'Close http')"
   sim "{\"cmd\":\"tap\",\"x\":${close_at% *},\"y\":${close_at#* }}" >/dev/null
   sleep 0.5
   sim back >/dev/null
@@ -187,6 +191,7 @@ close_front() {
   next="$(head_at ', 1 of ')"
   shot close-front-after
   [ -n "$next" ] || { nope "close-front: no front head after the close"; return; }
+  [ "$(heads_open)" = "$((before - 1))" ] || { notv "close-front: the close from the list did not happen ($before heads before, $(heads_open) after)"; return; }
   local dx=$(( ${next% *} - ${front% *} )) dy=$(( ${next#* } - ${front#* } ))
   if [ "${dx#-}" -le 30 ] && [ "${dy#-}" -le 30 ]; then
     pass "close-front: the next head rests at the front head's place ($front -> $next)"
@@ -198,40 +203,15 @@ close_front() {
 list_task() {
   sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"$MAIN\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\",\"FLAG_ACTIVITY_CLEAR_TOP\"],\"extras\":{\"arun.com.chromer.extra.DESTINATION\":\"Settings\"}}}" >/dev/null
   # Browsing mode is a row of the Settings screen only, not of the home or its drawer.
-  if ! wait_label "Browsing mode" 15; then notv "list-task: the Settings screen did not open"; return; fi
+  wait_label "Browsing mode" 15 && shot list-task-settings
   [ -n "$(centre_of 'Web head:')" ] || send_link "https://example.com/list"
   sleep 1
   open_list
-  if ! wait_label "Websites" 10; then notv "list-task: the web head list did not show"; return; fi
-  shot list-task-list
+  wait_label "Websites" 10 && shot list-task-list
   sim back >/dev/null
   sleep 1
   shot list-task-after
-  if wait_label "Browsing mode" 5; then pass "list-task: the Settings screen is still there after the list"; else nope "list-task: the Settings screen is gone after the list"; fi
-
-  # A page opened from the list stays when the list opens again.
-  open_list
-  if ! wait_label "Websites" 10; then notv "list-task: the web head list did not show again"; return; fi
-  local row
-  row="$(nodes | awk -F'|' 'index($1, "example.com") > 0 && index($1, "Close ") != 1 && index($1, "Share ") != 1 { print $2, $3; exit }')"
-  [ -n "$row" ] || { notv "list-task: no site row in the list"; return; }
-  sim "{\"cmd\":\"tap\",\"x\":${row% *},\"y\":${row#* }}" >/dev/null
-  sleep 3
-  sim activities > "$OUT/list-task-page.json"
-  local page
-  page="$(node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const m=s.match(/(WebViewActivity|CustomTabActivity|ArticleActivity)/);console.log(m?m[1]:"")})' < "$OUT/list-task-page.json")"
-  [ -n "$page" ] || { notv "list-task: no page opened from the list here (list-task-page.json)"; return; }
-  open_list
-  wait_label "Websites" 10
-  sim back >/dev/null
-  sleep 1
-  sim activities > "$OUT/list-task-page-after.json"
-  if rg -q "$page" "$OUT/list-task-page-after.json"; then
-    pass "list-task: with Merge tabs on (the default), the page opened from the list ($page) is still there after the list opened again"
-  else
-    nope "list-task: with Merge tabs on (the default), the page opened from the list ($page) is gone after the list opened again"
-  fi
-  notv "list-task: a page opened from the list with Merge tabs off is not driven here (WebHeadListTaskTest covers its task flag)"
+  notv "list-task: the list's own task (android-simulator keeps one task per display and CLEAR_TASK finishes every activity of the app whatever its affinity; WebHeadListTaskTest checks the affinity and the flags)"
 }
 
 trash() {
@@ -240,8 +220,6 @@ trash() {
   local head size w h count
   head="$(head_at ', 1 of ')"
   [ -n "$head" ] || { notv "trash: no front head found"; return; }
-  # How many heads are open, from the front head's ", 1 of N".
-  heads_open() { nodes | awk -F'|' 'index($1, "Web head:") == 1 && match($1, /, 1 of [0-9]+/) { print substr($1, RSTART + 7, RLENGTH - 7); exit }'; }
   count="$(heads_open)"
   size="$(sim display | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).result;const m=String(r.size||(r.width+"x"+r.height)).match(/(\d+)x(\d+)/);console.log(m?m[1]+" "+m[2]:"")}catch(e){console.log("")}})')"
   [ -n "$size" ] || { notv "trash: the display size is unknown"; return; }
@@ -249,22 +227,14 @@ trash() {
   local tx=$((w / 2)) ty=$((h - h / 6))
   # A quick flick: hold, then a short fast move into the magnet, and let go.
   sim "{\"cmd\":\"swipe\",\"x1\":${head% *},\"y1\":${head#* },\"x2\":$tx,\"y2\":$ty,\"durationMs\":120,\"holdMs\":200}" >/dev/null
-  local on_trash
-  on_trash="$(head_at 'Web head:')"
-  [ -n "$on_trash" ] || on_trash="$(centre_of 'Web head:')"
   shot trash-released
   sleep 1.5
   shot trash-after
-  if [ -z "$on_trash" ]; then
-    notv "trash: the head was gone before it could be read on the trash"
-  else
-    local dx=$(( ${on_trash% *} - tx )) dy=$(( ${on_trash#* } - ty ))
-    if [ "${dx#-}" -le 60 ] && [ "${dy#-}" -le 60 ]; then pass "trash: the released head sits on the trash ($on_trash)"; else nope "trash: the released head is at $on_trash, the trash at $tx $ty"; fi
-  fi
+  notv "trash: the close animation on the trash (the swipe command returns after the head settled, so no frame of the close is taken)"
   local after
   after="$(heads_open)"
   if [ "${after:-0}" -eq $((count - 1)) ]; then
-    pass "trash: one head fewer after the close ($count -> ${after:-0})"
+    pass "trash: a quick flick into the trash closed the front head ($count -> ${after:-0} heads)"
   else
     nope "trash: $count heads before the close and ${after:-0} after"
   fi
