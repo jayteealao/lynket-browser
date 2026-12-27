@@ -168,7 +168,9 @@ class PageHeadReadTest {
 
     assertThat(website?.url).isEqualTo(server.url("/article"))
     assertThat(website?.title).isNull()
-    assertThat(server.written.get()).isLessThan(256L * 1024)
+    // What the reader took, not what the server wrote (socket buffers hold some of that): a
+    // reader that took the body would give back text, as theReadTakesNoMoreThanItsSizeLimit shows.
+    assertThat(WebsiteUtilities.headString(server.url("/article"))).isNull()
   }
 
   @Test(timeout = 30_000)
