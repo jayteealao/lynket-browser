@@ -274,6 +274,51 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
     verify(exactly = 0) { repository.getWebsiteRoundIconAndColor(match { it.url == A }, Privacy.Normal) }
   }
 
+  // The icon and the colour are looks: they say nothing of the page. For a site already known they
+  // are read before the page is, so their failure would come first and name the page's state.
+
+  private fun iconReadsGive(answer: () -> Pair<Drawable, Int>) {
+    every { repository.getWebsiteRoundIconAndColor(any(), any()) } answers { answer() }
+  }
+
+  private fun aKnownSiteStaysLoadingThenLoads() {
+    val service = serviceWith(A).get()
+
+    lookupOf(A).tryEmit(WebsiteLookup(Website(A).apply { title = "Known" }, fetchFailed = false, fromNetwork = false))
+    repeat(30) {
+      Thread.sleep(10)
+      idle()
+    }
+    verify { repository.getWebsiteRoundIconAndColor(match { it.url == A }, any()) }
+    assertThat(service.head(A).pageState).isEqualTo(PageState.Loading)
+
+    fetchOf(A).tryEmit(WebsiteLookup(Website(A), fetchFailed = false))
+    awaitState(service, A, PageState.Loaded)
+  }
+
+  @Test
+  fun an_icon_that_cannot_be_read_says_nothing_of_the_page() {
+    iconReadsGive { throw IllegalStateException("icon store broken") }
+    aKnownSiteStaysLoadingThenLoads()
+  }
+
+  @Test
+  fun an_icon_that_cannot_be_drawn_says_nothing_of_the_page() {
+    // A mock drawable throws when it is drawn.
+    iconReadsGive { Pair.create(mockk<Drawable>(), NO_COLOR) }
+    aKnownSiteStaysLoadingThenLoads()
+  }
+
+  @Test
+  fun a_page_that_cannot_be_read_still_fails_when_its_icon_cannot_either() {
+    iconReadsGive { throw IllegalStateException("icon store broken") }
+    val service = serviceWith(A).get()
+
+    finishLookup(A, fetchFailed = true)
+
+    awaitState(service, A, PageState.Failed)
+  }
+
   private companion object {
     const val A = "https://a.example"
     const val B = "https://b.example"

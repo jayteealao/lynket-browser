@@ -584,16 +584,19 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
             // page is read from the network.
             if (!lookup.fromNetwork) finishFromTheNetwork(head, isIncognito)
           }
-          .map { lookup -> websiteRepository.getWebsiteRoundIconAndColor(lookup.website, Privacy.of(isIncognito)) }
+          .map { lookup ->
+            iconStep { websiteRepository.getWebsiteRoundIconAndColor(lookup.website, Privacy.of(isIncognito)) }
+          }
           .flowOn(Dispatchers.IO)
           .catch { error ->
             Timber.e(error)
             pageTracker.finish(head, PageSignal.SiteDetails, failed = true)
           }
           .collect { iconAndColor ->
+            if (iconAndColor == null) return@collect
             controller?.get(webHeadUrl)?.let { shown ->
               // A site without an icon gives no drawable; the head keeps the first letter.
-              iconAndColor.first?.let { shown.favicon = it.toBitmap().asImageBitmap() }
+              iconAndColor.first?.let { icon -> iconStep { shown.favicon = icon.toBitmap().asImageBitmap() } }
               if (iconAndColor.second != Constants.NO_COLOR) shown.colour = Color(iconAndColor.second)
             }
           }
@@ -602,6 +605,19 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
         pageTracker.finish(head, PageSignal.SiteDetails, failed = true)
       }
     }
+  }
+
+  /**
+   * Runs [step], which reads or draws a head's icon or colour. A failure is logged and gives null:
+   * the head keeps its first letter, and its page state is left to the reads of the page itself.
+   */
+  private inline fun <T> iconStep(step: () -> T): T? = try {
+    step()
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Timber.e(e, "Web head icon not shown")
+    null
   }
 
   /** The details of the site of [webHeadUrl] arrived: its head and the web head list take them. */
