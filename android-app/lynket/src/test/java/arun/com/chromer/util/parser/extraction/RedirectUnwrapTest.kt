@@ -32,6 +32,14 @@ class RedirectUnwrapTest {
   }
 
   @Test
+  fun aGoogleLinkWithAnEmptyQOrSearchWordsInQUsesUrl() {
+    assertThat(unwrap("https://www.google.com/url?sa=t&rct=j&q=&esrc=s&url=https%3A%2F%2Fsite.com%2Fa&usg=x"))
+      .isEqualTo("https://site.com/a")
+    assertThat(unwrap("https://www.google.com/url?q=kotlin+flows&url=https%3A%2F%2Fsite.com%2Fc"))
+      .isEqualTo("https://site.com/c")
+  }
+
+  @Test
   fun aPartWithoutAnEqualsSignIsSkipped() {
     assertThat(unwrap("https://www.google.com/url?flag&q=https%3A%2F%2Fsite.com%2Fb")).isEqualTo("https://site.com/b")
   }

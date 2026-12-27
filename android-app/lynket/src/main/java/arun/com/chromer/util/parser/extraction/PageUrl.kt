@@ -96,18 +96,27 @@ class PageUrl private constructor(private var uri: URI) {
   private abstract class RedirectPattern {
     abstract fun matches(uri: URI): Boolean
 
-    /** The name of the query parameter that holds the target, or null when it has none. */
-    abstract fun targetParameter(parameters: Map<String, String>): String?
+    /** The query values that may hold the target, in the order they are tried. */
+    abstract fun candidates(parameters: Map<String, String>): List<String?>
 
-    fun resolveHandlingException(uri: URI): URI = try {
-      val target = targetParameter(getQueryParameters(uri))?.let(::URI)
-      val scheme = target?.scheme?.lowercase()
-      if (target != null && (scheme == "http" || scheme == "https")) target else uri
-    } catch (e: URISyntaxException) {
-      uri
-    } catch (e: IllegalArgumentException) {
-      // A value with a broken %-escape.
-      uri
+    /** The first candidate that is a web address, else [uri] itself. */
+    fun resolveHandlingException(uri: URI): URI {
+      val parameters = try {
+        getQueryParameters(uri)
+      } catch (e: IllegalArgumentException) {
+        // A query with a broken %-escape.
+        return uri
+      }
+      for (candidate in candidates(parameters)) {
+        val target = try {
+          URI(candidate ?: continue)
+        } catch (e: URISyntaxException) {
+          continue
+        }
+        val scheme = target.scheme?.lowercase()
+        if ((scheme == "http" || scheme == "https") && target.host != null) return target
+      }
+      return uri
     }
   }
 
@@ -150,7 +159,7 @@ class PageUrl private constructor(private var uri: URI) {
           return host != null && host.endsWith(".facebook.com") && "/l.php" == uri.path
         }
 
-        override fun targetParameter(parameters: Map<String, String>): String? = parameters["u"]
+        override fun candidates(parameters: Map<String, String>): List<String?> = listOf(parameters["u"])
       },
       object : RedirectPattern() { // Google.
         override fun matches(uri: URI): Boolean {
@@ -158,8 +167,9 @@ class PageUrl private constructor(private var uri: URI) {
           return host != null && host.endsWith(".google.com") && "/url" == uri.path
         }
 
-        // Google names the target `q` on search results and `url` on other links.
-        override fun targetParameter(parameters: Map<String, String>): String? = parameters["q"] ?: parameters["url"]
+        // Google names the target `q` on some links and `url` on others, where `q` is empty or
+        // holds the search words.
+        override fun candidates(parameters: Map<String, String>): List<String?> = listOf(parameters["q"], parameters["url"])
       },
     )
   }
