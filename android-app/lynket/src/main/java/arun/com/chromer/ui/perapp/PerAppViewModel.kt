@@ -46,7 +46,16 @@ import javax.inject.Inject
 data class PerAppRow(val packageName: String, val appName: String, val blacklisted: Boolean, val incognito: Boolean)
 
 /** The per-app list: null apps while the first load runs. */
-data class PerAppState(val apps: List<PerAppRow>? = null, val refreshing: Boolean = false, val query: String = "") {
+/**
+ * The per-app screen's state. [loadFailed] is true when the last load failed; with no list loaded
+ * yet ([apps] null) the screen shows the error with Retry, and with a list it keeps the list.
+ */
+data class PerAppState(
+  val apps: List<PerAppRow>? = null,
+  val refreshing: Boolean = false,
+  val query: String = "",
+  val loadFailed: Boolean = false,
+) {
   /** Apps whose name or package contains the query, ignoring case. */
   val visible: List<PerAppRow>?
     get() = apps?.let { all ->
@@ -110,10 +119,12 @@ class PerAppViewModel(
           appRepository.allApps().map { it.toRow() }
         }
         Timber.d("Per-app list: %d apps", apps.size)
-        uiState.update { it.copy(apps = apps, refreshing = false) }
+        uiState.update { it.copy(apps = apps, refreshing = false, loadFailed = false) }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Exception) {
         Timber.e(e, "Per-app list did not load")
-        uiState.update { it.copy(apps = it.apps ?: emptyList(), refreshing = false) }
+        uiState.update { it.copy(refreshing = false, loadFailed = it.apps == null) }
       }
     }
   }

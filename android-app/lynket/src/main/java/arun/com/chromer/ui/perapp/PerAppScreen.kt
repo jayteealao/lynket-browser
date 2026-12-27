@@ -84,6 +84,7 @@ import arun.com.chromer.R
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.components.SiteAvatar
 import arun.com.chromer.ui.components.EmptyState
+import arun.com.chromer.ui.components.ErrorState
 import arun.com.chromer.ui.components.LoadingList
 import arun.com.chromer.ui.navigation.LynketNavigator
 import arun.com.chromer.ui.settings.components.RowControl
@@ -233,6 +234,17 @@ fun PerAppContent(
         }
         val visible = state.visible
         when {
+          // The list could not be read and none was ever shown: say so, with Retry, never a blank.
+          state.loadFailed && state.apps == null -> item(key = "error") {
+            ErrorState(
+              title = stringResource(R.string.per_app_error_title),
+              body = stringResource(R.string.per_app_error_body),
+              retryLabel = stringResource(R.string.retry),
+              onRetry = onRefresh,
+              retryEnabled = !state.refreshing,
+              modifier = Modifier.settingsColumn().testTag("per-app-error"),
+            )
+          }
           visible == null -> item(key = "loading") {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.settingsColumn()) {
               LoadingList(modifier = Modifier.padding(vertical = 12.dp), rows = 8, loadingLabel = stringResource(R.string.loading))
