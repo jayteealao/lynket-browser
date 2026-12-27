@@ -236,7 +236,6 @@
   <string name="title_history">履歴</string>
   <string name="deleted_items">%1$d個の項目を削除しました。</string>
   <string name="are_you_sure">よろしいですか？</string>
-  <string name="history_deletion_confirmation_content">すべての履歴を削除します。復元はできません。</string>
   <string name="incognito_mode">シークレットモード</string>
   <string name="recents_intro">最近開いたリンクがここに表示されます</string>
   <string name="amp_article_combined_explanation"><![CDATA[<b>AMPと記事モードの両方を有効</b>にした場合、ページのAMP版が存在する場合はAMPモードで読み込み、存在しない場合は記事モードで読み込みます。]]></string>

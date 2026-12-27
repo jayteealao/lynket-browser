@@ -235,7 +235,6 @@
   <string name="title_history">História</string>
   <string name="deleted_items">Vymazaných položiek: %1$d</string>
   <string name="are_you_sure">Ste si istý?</string>
-  <string name="history_deletion_confirmation_content">Táto akcia vymaže celú históriu a nie je to možné vrátiť späť.</string>
   <string name="incognito_mode">Režim inkognito</string>
   <string name="recents_intro">Tu sa zobrazia nedávno otvorené odkazy</string>
   <string name="amp_article_combined_explanation"><![CDATA[Ak sú povolené režimy <b>AMP aj článok</b>, Lynket sa pokúsi načítať AMP verziu stránky, ak je dostupná. Ak nie, bude načítaná v režime článok.]]></string>

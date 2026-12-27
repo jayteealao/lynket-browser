@@ -239,7 +239,6 @@
   <string name="title_history">Histórico</string>
   <string name="deleted_items">%1$d itens apagados.</string>
   <string name="are_you_sure">Tem certeza</string>
-  <string name="history_deletion_confirmation_content">Esta ação irá excluir todo o histórico e é irreversível.</string>
   <string name="incognito_mode">Modo incógnito</string>
   <string name="recents_intro">Links abertos recentemente aparecem aqui</string>
   <string name="amp_article_combined_explanation"><![CDATA[Quando ambos os <b>modos AMP e Artigo estiverem ligados</b>, Lynket tentará carregar a versão AMP da página se existir. Se não, o modo artigo será carregado.]]></string>

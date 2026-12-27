@@ -232,7 +232,6 @@
   <string name="title_history">История</string>
   <string name="deleted_items">%1$d элементы удалены.</string>
   <string name="are_you_sure">Вы уверены?</string>
-  <string name="history_deletion_confirmation_content">Это удалит всю историю, действие не обратимо.</string>
   <string name="incognito_mode">Режим инкогнито</string>
   <string name="recents_intro">Здесь будут показаны недавно открытые ссылки</string>
   <string name="amp_article_combined_explanation"><![CDATA[Когда оба режима <b>AMP и Режим чтения включены</b>, Lynket попытается загрузить AMP версию страницы, если она существует. Если не существует - будет загружен Режим статьи.]]></string>

@@ -239,7 +239,6 @@
   <string name="title_history">Povijest</string>
   <string name="deleted_items">%1$d stavki je izbrisano.</string>
   <string name="are_you_sure">Jeste li sigurni?</string>
-  <string name="history_deletion_confirmation_content">Ova radnja će izbrisati cijelu povijest i ne može se poništiti.</string>
   <string name="incognito_mode">Anonimni način</string>
   <string name="recents_intro">Nedavno otvarane veze će se ovdje pojaviti</string>
   <string name="amp_article_combined_explanation"><![CDATA[Kada su i <b>AMP i način za članke uključeni</b>, Lynket će probati učitati AMP verziju stranice ako postoji. Ako ne, učitat će se način za članke.]]></string>
