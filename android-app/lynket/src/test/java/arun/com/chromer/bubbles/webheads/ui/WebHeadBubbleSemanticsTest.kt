@@ -15,6 +15,7 @@ import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.bubbles.webheads.motion.PageState
@@ -81,12 +83,42 @@ class WebHeadBubbleSemanticsTest {
 
   private fun theHead() = composeRule.onNodeWithTag(WEB_HEAD_TEST_TAG)
 
-  private fun show(vararg heads: WebHeadState) {
+  private fun show(vararg heads: WebHeadState, with: WebHeadGestures = gestures) {
     composeRule.setContent {
       ChromerTheme {
-        Column { heads.forEach { WebHeadBubble(it, WebHeadMotion.HEAD_DP.dp, gestures) } }
+        Column { heads.forEach { WebHeadBubble(it, WebHeadMotion.HEAD_DP.dp, with) } }
       }
     }
+  }
+
+  @Test
+  fun open_and_the_list_reach_every_head_with_that_head() {
+    val opened = mutableListOf<String>()
+    val listed = mutableListOf<String>()
+    val recording = object : WebHeadGestures by gestures {
+      override fun onOpen(head: WebHeadState) {
+        opened += head.url
+      }
+
+      override fun onShowList(head: WebHeadState) {
+        listed += head.url
+      }
+    }
+    show(
+      head("https://example.com/front", "Front", position = 1, count = 3),
+      head("https://example.com/next", "Next", position = 2, count = 3),
+      head("https://example.com/back", "Back", position = 3, count = 3),
+      with = recording,
+    )
+    val nodes = composeRule.onAllNodesWithTag(WEB_HEAD_TEST_TAG)
+
+    nodes[1].performSemanticsAction(SemanticsActions.OnClick)
+    nodes[2].performSemanticsAction(SemanticsActions.OnClick)
+    nodes[1].performSemanticsAction(SemanticsActions.OnLongClick)
+    nodes[2].performSemanticsAction(SemanticsActions.OnLongClick)
+
+    assertThat(opened).containsExactly("https://example.com/next", "https://example.com/back").inOrder()
+    assertThat(listed).containsExactly("https://example.com/next", "https://example.com/back").inOrder()
   }
 
   @Test
