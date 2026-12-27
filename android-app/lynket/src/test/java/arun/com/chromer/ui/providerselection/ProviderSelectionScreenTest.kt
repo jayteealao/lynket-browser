@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -262,5 +263,37 @@ class ProviderSelectionScreenTest {
 
     composeRule.onNodeWithTag("provider-confirm").assertTextEquals(string(R.string.use)).performClick()
     assertThat(used).containsExactly("org.mozilla.firefox")
+  }
+
+  @Test
+  fun aReturnAfterTheActivityWasMadeAgainStillRefreshes() {
+    val owner = TestOwner()
+    composeRule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+    val calls = Calls()
+    val navigator = LynketNavigator(mutableStateListOf(LynketKey.Home, LynketKey.ProviderSelection))
+    val restoration = StateRestorationTester(composeRule)
+    restoration.setContent {
+      CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+        ChromerTheme {
+          ProviderSelectionRoute(
+            navigator = navigator,
+            state = success,
+            selectProvider = {},
+            selectWebView = {},
+            refresh = { calls.refreshes++ },
+            openPlayStore = {},
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.runOnUiThread { owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
+
+    // The person is in the store; the phone turns and the screen is made again from saved state.
+    restoration.emulateSavedInstanceStateRestore()
+    composeRule.runOnUiThread { owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
+    composeRule.waitForIdle()
+
+    assertThat(calls.refreshes).isEqualTo(1)
   }
 }

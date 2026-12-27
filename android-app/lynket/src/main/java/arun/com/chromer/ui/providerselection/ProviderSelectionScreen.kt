@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,8 +98,9 @@ internal fun ProviderSelectionRoute(
   openPlayStore: (String) -> Unit,
 ) {
   // A browser installed from the store while the person was away is listed on return. The first
-  // resume is the screen opening, which the view model has loaded for already.
-  var resumedOnce by remember { mutableStateOf(false) }
+  // resume is the screen opening, which the view model has loaded for already. The mark is saved,
+  // so a return after the activity was made again (a turn of the phone) still reads the list.
+  var resumedOnce by rememberSaveable { mutableStateOf(false) }
   LifecycleResumeEffect(Unit) {
     if (resumedOnce) refresh() else resumedOnce = true
     onPauseOrDispose { }
