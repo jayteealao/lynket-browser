@@ -95,7 +95,7 @@ internal object WebsiteUtilities {
    *
    * @return null, without reading the body, when the answer names a type that is not a web page
    * (a file, an image, a stream); such a page has no details to read
-   * @throws IOException when the page could not be read
+   * @throws IOException when the page could not be read, or answered with an error status
    */
   @WorkerThread
   @Throws(IOException::class)
@@ -104,6 +104,9 @@ internal object WebsiteUtilities {
     urlConnection.instanceFollowRedirects = true
     var body: InputStream? = null
     try {
+      // An error answer is a failed read, whatever its type: it is not the page.
+      val status = urlConnection.responseCode
+      if (status >= 400) throw IOException("The page answered with status $status")
       val contentType: String? = urlConnection.contentType
       if (!isPage(contentType)) {
         Timber.d("Not a web page (%s), so its details are not read", contentType)

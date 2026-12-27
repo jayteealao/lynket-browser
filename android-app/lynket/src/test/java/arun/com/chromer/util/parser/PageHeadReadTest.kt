@@ -187,4 +187,16 @@ class PageHeadReadTest {
 
     assertThat(read(PageServer.page(null, page))?.title).isEqualTo("Untyped page")
   }
+
+  private fun failing(status: String, contentType: String, body: String) = PageServer { method, _, out ->
+    val bytes = body.toByteArray()
+    out.write(PageServer.head(status, listOf("Content-Type: $contentType", "Content-Length: ${bytes.size}")))
+    if (method != "HEAD") out.write(bytes)
+  }
+
+  @Test(timeout = 30_000)
+  fun anErrorAnswerThatIsNotAPageIsAFailedRead() {
+    assertThat(read(failing("503 Service Unavailable", "text/plain", "upstream connect error"))).isNull()
+    assertThat(read(failing("404 Not Found", "application/json", "{\"error\":\"not found\"}"))).isNull()
+  }
 }
