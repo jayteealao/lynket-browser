@@ -71,6 +71,7 @@
   <string name="lunch">Lunch</string>
   <string name="premium_donation">Premium Donation</string>
   <string name="invalid_link">Invalid link</string>
+  <string name="link_open_failed">The link could not be opened</string>
   <string name="copied">Copied</string>
   <string name="copy_link">Copy link</string>
   <string name="add_to_homescreen">Add to Home Screen</string>

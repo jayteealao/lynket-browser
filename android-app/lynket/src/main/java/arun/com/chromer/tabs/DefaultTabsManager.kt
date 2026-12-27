@@ -76,6 +76,8 @@ import arun.com.chromer.util.SafeIntent
 import arun.com.chromer.util.Utils
 import arun.com.chromer.util.events.EventBus
 import arun.com.chromer.util.events.Event
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -104,7 +106,10 @@ constructor(
   private val incognitoTasks: IncognitoTasks,
 ) : TabsManager {
 
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+  // A backstop: a failure that escapes an open below is logged, never thrown at the app.
+  private val scope = CoroutineScope(
+    SupervisorJob() + Dispatchers.Main + CoroutineExceptionHandler { _, e -> Timber.e(e, "A link open failed") },
+  )
 
   override fun openUrl(
     context: Context,
@@ -117,16 +122,26 @@ constructor(
     linkSource: LinkSource,
   ) {
     scope.launch(Dispatchers.IO) {
-      openUrlInternal(
-        context,
-        website,
-        fromApp,
-        fromWebHeads,
-        fromNewTab,
-        fromAmp,
-        privacy,
-        linkSource,
-      )
+      try {
+        openUrlInternal(
+          context,
+          website,
+          fromApp,
+          fromWebHeads,
+          fromNewTab,
+          fromAmp,
+          privacy,
+          linkSource,
+        )
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        // Android refused the start, for example an address too large to pass. No address in the log.
+        Timber.e(e, "Could not open a link")
+        withContext(Dispatchers.Main) {
+          Toast.makeText(context.applicationContext, R.string.link_open_failed, Toast.LENGTH_SHORT).show()
+        }
+      }
     }
   }
 
