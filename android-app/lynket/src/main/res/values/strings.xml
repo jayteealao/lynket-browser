@@ -467,6 +467,7 @@
   <string name="history_search_empty">No history matches \"%1$s\"</string>
   <string name="history_removed">Removed from history</string>
   <string name="history_error_title">History could not be loaded</string>
+  <string name="home_error_body">Home could not load. Try again; if it keeps failing, restart Lynket.</string>
   <string name="history_error_body">Your history could not be read. Try again; if it keeps failing, restart Lynket.</string>
   <string name="providers_error_title">Browsers could not be loaded</string>
   <string name="providers_error_body">The list of browsers on this phone could not be read. Try again; if it keeps failing, restart Lynket.</string>
