@@ -1226,6 +1226,20 @@ class WebHeadsControllerTest {
   }
 
   @Test
+  fun the_front_head_closed_while_tucked_in_hands_on_its_wall_inside_the_bounds() = runTest {
+    val c = controller()
+    val next = c.add("https://a.example")
+    val front = c.add("https://b.example")
+    settle(WebHeadMotion.COASTING_DELAY_MS + 2_000)
+    assertThat(host.windows.getValue(front.url).first).isGreaterThan(c.bounds.right)
+
+    c.close(front.url)
+    settle(2_000)
+
+    assertNear(host.windows[next.url], c.bounds.right to height / 3)
+  }
+
+  @Test
   fun a_follower_closed_in_the_middle_closes_the_gap_and_shows_the_waiting_head_beside_the_stack() = runTest {
     val c = controller()
     (1..6).forEach { c.add("https://$it.example") }
@@ -1369,7 +1383,11 @@ class WebHeadsControllerTest {
     // The old head's close goes on, but never moves the window that its address now names.
     assertThat(host.movesByHead.drop(after).map { it.first }).doesNotContain(old)
     assertThat(c[old.url]).isSameInstanceAs(replaced)
-    assertThat(host.windows).containsKey(old.url)
+    // The new head rests on a wall inside the bounds, not at the trash's lock point.
+    val (x, y) = host.windows.getValue(old.url)
+    assertThat(x).isAnyOf(c.bounds.left, c.bounds.right)
+    assertThat(y).isIn(Range.closed(c.bounds.top, c.bounds.bottom))
+    assertThat(x to y).isNotEqualTo(c.trashLock())
   }
 
   @Test
