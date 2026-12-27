@@ -122,10 +122,11 @@ class HomeSearchRestoreTest {
 
     // No onQueryChange: the text comes back from the saved state alone.
     val restored = runBlocking { withTimeout(5_000) { vm.suggestions.first { it.history.isNotEmpty() } } }
-    assertThat(vm.query.value).isEqualTo("kotlin")
+    val query = vm.query.value
+    assertThat(query).isEqualTo("kotlin")
     assertThat(restored.query).isEqualTo("kotlin")
 
-    composeRule.setContent { Host(query = vm.query.value, suggestions = restored) }
+    composeRule.setContent { Host(query = query, suggestions = restored) }
     openSearch()
 
     composeRule.searchField().assert(hasText("kotlin"))
