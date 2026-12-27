@@ -42,7 +42,9 @@ HT_HERE="$(hostpath "$(cd "$(dirname "$0")" && pwd)")"
 APK="${APK:-$HT_HERE/../../lynket/build/outputs/apk/debug/lynket-debug.apk}"
 HISTORY=arun.com.chromer.history.HistoryActivity
 MAIN=arun.com.chromer.MainActivity
-TABS=arun.com.chromer.tabs.ui.TabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell; the screen
+# that shows is still TabsActivity.
+TABS=arun.com.chromer.debug.OpenTabsActivity
 mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
 LOG_NAME="$MODE"

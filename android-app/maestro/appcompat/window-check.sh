@@ -86,6 +86,7 @@ night_capture() {  # $1 = screen name, $2 = phase
 night_screen() {  # $1 = name, $2 = activity
   a shell am force-stop "$PKG"
   a shell am start -W -n "$PKG/$2" >/dev/null 2>&1
+  sleep 1  # A debug opener (Tabs) starts its screen after it is drawn.
   night_capture "$1" day
   a shell cmd uimode night yes >/dev/null; night_capture "$1" night
   a shell cmd uimode night no >/dev/null; night_capture "$1" day-again
@@ -93,7 +94,8 @@ night_screen() {  # $1 = name, $2 = activity
 a logcat -c -b crash >/dev/null 2>&1 || true
 night_screen home "$MAIN"
 night_screen history arun.com.chromer.history.HistoryActivity
-night_screen tabs arun.com.chromer.tabs.ui.TabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell.
+night_screen tabs arun.com.chromer.debug.OpenTabsActivity
 a logcat -d -b crash | tr -d '\r' > "$NIGHT/crash.txt"
 a shell am force-stop "$PKG"
 if grep -q "$PKG" "$NIGHT/crash.txt"; then log "night exit=1 (crash)"; else log "night exit=0"; fi

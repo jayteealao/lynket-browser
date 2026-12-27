@@ -32,7 +32,9 @@ OLD_APK="${OLD_APK:-$BD_HERE/../../build/old-apk/lynket-2.1.3-debug.apk}"
 APP=arun.com.chromer
 SHARE=$APP.browsing.shareintercept.ShareInterceptActivity
 ALIAS=$APP.activities.BrowserInterceptActivity
-TABS=$APP.tabs.ui.TabsActivity
+# Tabs is not exported: the debug build's OpenTabsActivity opens it for the shell; the screen
+# that shows is still TabsActivity.
+TABS=arun.com.chromer.debug.OpenTabsActivity
 HISTORY=$APP.history.HistoryActivity
 AMP_TILE=$APP.browsing.amp.qs.AmpTile
 ARTICLE_TILE=$APP.browsing.article.qs.ArticleTile
