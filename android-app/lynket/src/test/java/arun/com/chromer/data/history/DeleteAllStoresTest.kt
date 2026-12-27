@@ -27,6 +27,7 @@ import arun.com.chromer.data.website.stores.WebsiteDiskStore
 import arun.com.chromer.util.TestClock
 import com.google.common.truth.Truth.assertThat
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -53,7 +54,7 @@ class DeleteAllStoresTest {
     historyDatabase = HistoryDatabase(context, legacyImport = null, clock = TestClock()) { database },
     ioDispatcher = UnconfinedTestDispatcher(),
     storedPages = CachedStoredPages(
-      DefaultWebsiteRepository(pages, mockk(relaxed = true), mockk(relaxed = true), mockk<UserPreferencesRepository>(relaxed = true)),
+      DefaultWebsiteRepository(pages, mockk(relaxed = true), mockk(relaxed = true), mockk<UserPreferencesRepository>(relaxed = true), Dispatchers.IO),
       DefaultWebArticleRepository(mockk(relaxed = true), articles, mockk<UserPreferencesRepository>(relaxed = true)),
     ),
   )

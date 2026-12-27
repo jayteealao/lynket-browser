@@ -32,13 +32,16 @@ import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
+import arun.com.chromer.di.hilt.IoDispatcher
 import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.shared.Privacy
 import arun.com.chromer.util.WebUrl
 import arun.com.chromer.util.blockingWait
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -52,6 +55,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -67,9 +71,13 @@ internal constructor(
   @param:Network private val webNetworkStore: WebsiteStore,
   private val historyRepository: HistoryRepository,
   private val preferencesRepository: UserPreferencesRepository,
+  @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) : WebsiteRepository {
 
-  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+  /** Network reads in flight by address; every lookup of an address joins the read that runs. */
+  private val inFlight = ConcurrentHashMap<String, Deferred<Website?>>()
 
   /** Counts the clears of the stored pages; a read that started before a clear stores nothing after it. */
   private val generation = AtomicInteger()
@@ -129,7 +137,7 @@ internal constructor(
       return@flow
     }
 
-    val remote = webNetworkStore.getWebsite(url).filterNotNull().firstOrNull()
+    val remote = readNetwork(url)
     if (remote != null) {
       if (saves != Saves.NOTHING) {
         launchLogged(url, "Page write") {
@@ -152,7 +160,34 @@ internal constructor(
   }.catch { throwable ->
     Timber.e(throwable)
     emit(WebsiteLookup(Website(url), fetchFailed = true))
-  }.flowOn(Dispatchers.IO)
+  }.flowOn(ioDispatcher)
+
+  /**
+   * The page read from the network, shared by every caller that asks while one read of the same
+   * address runs, so the page is fetched once. The read runs in the repository's scope: a caller
+   * that is cancelled stops waiting, and the read goes on for the others. It stores nothing; each
+   * caller decides what it stores. A failure reaches every waiter.
+   */
+  private suspend fun readNetwork(url: String): Website? {
+    val key = url.trim()
+    val read = inFlight[key] ?: run {
+      // Made lazy and started only after it is in the map, so its removal can never run while
+      // the map is still adding it.
+      val fresh = scope.async(start = CoroutineStart.LAZY) {
+        webNetworkStore.getWebsite(url).filterNotNull().firstOrNull()
+      }
+      val running = inFlight.putIfAbsent(key, fresh)
+      if (running != null) {
+        fresh.cancel()
+        running
+      } else {
+        fresh.invokeOnCompletion { inFlight.remove(key, fresh) }
+        fresh.start()
+        fresh
+      }
+    }
+    return read.await()
+  }
 
   /**
    * Runs a background write of a read on the repository's scope. A failure, such as a full disk or
