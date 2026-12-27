@@ -466,6 +466,8 @@
   <string name="history_removed">Removed from history</string>
   <string name="history_error_title">History could not be loaded</string>
   <string name="history_error_body">Your history could not be read. Try again; if it keeps failing, restart Lynket.</string>
+  <string name="providers_error_title">Browsers could not be loaded</string>
+  <string name="providers_error_body">The list of browsers on this phone could not be read. Try again; if it keeps failing, restart Lynket.</string>
   <string name="history_clear_all">Delete all history</string>
   <string name="history_more_options">More options for %1$s</string>
   <string name="history_open_amp">Open the AMP version of %1$s</string>

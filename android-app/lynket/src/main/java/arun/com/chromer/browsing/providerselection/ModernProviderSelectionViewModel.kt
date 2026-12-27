@@ -52,6 +52,7 @@ class ModernProviderSelectionViewModel @Inject constructor(
         /** No enabled package can render Custom Tabs. */
         data class NoProvider(val providers: List<Provider>, val usingWebView: Boolean) : ProviderSelectionUiState
 
+        /** The providers could not be read. [message] is for the log only; the screen says it in words. */
         data class Error(val message: String) : ProviderSelectionUiState
     }
 

@@ -104,13 +104,14 @@ fun ProviderSelectionContent(
   SettingsScaffold(title = stringResource(R.string.custom_tab_provider), onBack = onBack) {
     when (state) {
       ProviderSelectionUiState.Loading -> item("loading") { LoadingList(Modifier.settingsColumn()) }
+      // The error's own message goes to the log only; the screen says what failed in words.
       is ProviderSelectionUiState.Error -> item("error") {
         ErrorState(
-          title = stringResource(R.string.no_provider_title),
-          body = state.message,
+          title = stringResource(R.string.providers_error_title),
+          body = stringResource(R.string.providers_error_body),
           retryLabel = stringResource(R.string.retry),
           onRetry = onRetry,
-          modifier = Modifier.settingsColumn(),
+          modifier = Modifier.settingsColumn().testTag("providers-error"),
         )
       }
       is ProviderSelectionUiState.NoProvider -> item("no-provider") {
