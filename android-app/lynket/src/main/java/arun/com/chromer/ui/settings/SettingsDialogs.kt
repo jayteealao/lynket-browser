@@ -15,13 +15,13 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -77,9 +77,8 @@ fun notificationsAllowed(context: Context): Boolean =
 private class NotificationAsk(var at: Long = 0L, var rationaleBefore: Boolean = false)
 
 /** Whether Android would show the notification permission's rationale; false without an activity. */
-private fun showsNotificationRationale(context: Context): Boolean {
-  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-  val activity = context.findActivity() ?: return false
+private fun showsNotificationRationale(activity: Activity?): Boolean {
+  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || activity == null) return false
   return ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
 }
 
@@ -97,12 +96,6 @@ private fun openNotificationSettings(context: Context, viewModel: SettingsViewMo
   }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-  is Activity -> this
-  is ContextWrapper -> baseContext.findActivity()
-  else -> null
-}
-
 /** The actions behind the settings dialogs; the host wires them to the system screens. */
 class SettingsDialogActions(
   val onDismiss: () -> Unit,
@@ -118,6 +111,7 @@ class SettingsDialogActions(
 @Composable
 fun SettingsDialogHost(dialog: SettingsDialog?, viewModel: SettingsViewModel) {
   val context = LocalContext.current
+  val activity = LocalActivity.current
   val overlay = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
     viewModel.onOverlayResult(Settings.canDrawOverlays(context), notificationsAllowed(context))
   }
@@ -131,7 +125,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, viewModel: SettingsViewModel) {
     // prompt, so it opens nothing.
     if (!granted && askedAt != 0L && !notificationAsk.rationaleBefore &&
       endedWithoutAsking(SystemClock.elapsedRealtime() - askedAt) &&
-      !showsNotificationRationale(context)
+      !showsNotificationRationale(activity)
     ) {
       openNotificationSettings(context, viewModel)
     }
@@ -158,7 +152,7 @@ fun SettingsDialogHost(dialog: SettingsDialog?, viewModel: SettingsViewModel) {
       onRequestNotifications = {
         viewModel.dismissDialog()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-          notificationAsk.rationaleBefore = showsNotificationRationale(context)
+          notificationAsk.rationaleBefore = showsNotificationRationale(activity)
           notificationAsk.at = SystemClock.elapsedRealtime()
           notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
