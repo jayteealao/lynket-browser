@@ -27,19 +27,20 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.util.Pair
 import androidx.annotation.ColorInt
+import arun.com.chromer.data.common.LazyDiskCache
 import arun.com.chromer.data.website.model.WebColor
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.shared.Constants.NO_COLOR
 import `in`.arunkumarsampath.diskcache.ParcelDiskCache
 // Phase 3: PaperDB removed - using in-memory cache for colors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import timber.log.Timber
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,28 +55,19 @@ class WebsiteDiskStore @Inject constructor(
     context: Application
 ) : WebsiteStore {
 
-    // Cache to store our data.
-    private var webSiteDiskCache: ParcelDiskCache<Website>? = null
+    // Pages, opened at first use on the IO dispatcher, never on the thread that makes the store.
+    private val webSiteDiskCache = LazyDiskCache {
+        ParcelDiskCache.open(context, Website::class.java, "WebSiteCache", DISK_CACHE_SIZE)
+    }
 
     // Phase 3: In-memory cache for theme colors (replaces PaperDB)
     private val colorCache = ConcurrentHashMap<String, WebColor>()
 
-    init {
-        try {
-            webSiteDiskCache = ParcelDiskCache.open(
-                context,
-                Website::class.java,
-                "WebSiteCache",
-                DISK_CACHE_SIZE
-            )
-        } catch (e: IOException) {
-            Timber.e(e)
-        }
-    }
-
     override fun getWebsite(url: String): Flow<Website?> = flow {
         val webSite = try {
-            webSiteDiskCache?.get(url.trim())
+            webSiteDiskCache.get()?.get(url.trim())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Timber.e(e)
             null
@@ -93,15 +85,17 @@ class WebsiteDiskStore @Inject constructor(
     override suspend fun clearCache() {
         withContext(Dispatchers.IO) {
             colorCache.clear()
-            webSiteDiskCache?.clear()
+            webSiteDiskCache.require().clear()
         }
     }
 
     override suspend fun saveWebsite(website: Website): Website? {
         return withContext(Dispatchers.IO) {
             val result = try {
-                webSiteDiskCache?.set(website.url, website)
-            } catch (e: Exception) {
+                webSiteDiskCache.get()?.set(website.url, website)
+            } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
                 Timber.e(e)
                 null
             }

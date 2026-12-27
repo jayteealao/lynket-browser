@@ -23,13 +23,13 @@
 package arun.com.chromer.data.webarticle.stores
 
 import android.app.Application
+import arun.com.chromer.data.common.LazyDiskCache
 import arun.com.chromer.data.webarticle.WebArticleStore
 import arun.com.chromer.data.webarticle.model.WebArticle
 import `in`.arunkumarsampath.diskcache.ParcelDiskCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import timber.log.Timber
-import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,25 +41,16 @@ class WebArticleCacheStore @Inject constructor(
     application: Application
 ) : WebArticleStore {
 
-    // Disk LRU cache to store articles
-    private var webSiteDiskCache: ParcelDiskCache<WebArticle>? = null
-
-    init {
-        try {
-            webSiteDiskCache = ParcelDiskCache.open(
-                application,
-                WebArticle::class.java,
-                WebArticle::class.java.name,
-                DISK_CACHE_SIZE
-            )
-        } catch (ignored: IOException) {
-            Timber.e(ignored)
-        }
+    // Disk LRU cache to store articles, opened at first use on the IO dispatcher.
+    private val webSiteDiskCache = LazyDiskCache {
+        ParcelDiskCache.open(application, WebArticle::class.java, WebArticle::class.java.name, DISK_CACHE_SIZE)
     }
 
     override suspend fun getWebArticle(url: String): WebArticle? = withContext(Dispatchers.IO) {
         try {
-            webSiteDiskCache?.get(url.trim())
+            webSiteDiskCache.get()?.get(url.trim())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             null
         }
@@ -67,15 +58,17 @@ class WebArticleCacheStore @Inject constructor(
 
     override suspend fun saveWebArticle(webSite: WebArticle, url: String): WebArticle = withContext(Dispatchers.IO) {
         try {
-            webSiteDiskCache?.set(url, webSite)
+            webSiteDiskCache.get()?.set(url, webSite)
             webSite
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             webSite
         }
     }
 
     override suspend fun clearCache() = withContext(Dispatchers.IO) {
-        webSiteDiskCache?.clear()
+        webSiteDiskCache.require().clear()
         Unit
     }
 
