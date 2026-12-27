@@ -57,6 +57,25 @@ class ManifestEntriesTest {
     assertThat(requested).containsAtLeast("android.permission.INTERNET", "android.permission.SYSTEM_ALERT_WINDOW")
   }
 
+  @Test
+  fun theExportedDebugStubsAreGuardedByTheDumpPermission() {
+    val stubs = listOf(
+      "arun.com.chromer.debug.VoiceStubActivity",
+      "arun.com.chromer.debug.VoiceStubTranslucent",
+      "arun.com.chromer.debug.ChooserProbeActivity",
+      "arun.com.chromer.debug.OpenTabsActivity",
+    )
+
+    stubs.forEach { name ->
+      val info = application.packageManager.getActivityInfo(
+        ComponentName(application.packageName, name),
+        PackageManager.MATCH_DISABLED_COMPONENTS,
+      )
+      assertThat(info.exported).isTrue()
+      assertThat(info.permission).isEqualTo("android.permission.DUMP")
+    }
+  }
+
   /** The target package and class of each shortcut intent, as the launcher reads them. */
   private fun shortcutTargets(): List<Pair<String, String?>> {
     val targets = mutableListOf<Pair<String, String?>>()

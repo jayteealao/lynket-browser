@@ -19,9 +19,10 @@ import android.os.Looper
 import android.speech.RecognizerIntent
 
 /**
- * A speech recogniser for the device checks: an emulator cannot hear speech, so this answers
- * [RecognizerIntent.ACTION_RECOGNIZE_SPEECH] with a fixed text after 3 s, about the time a person
- * takes to say a few words, as a recogniser that covers the screen would. The text is the `stub_text` extra, or `example.org`.
+ * A speech recogniser for the device checks: a device or simulator under test cannot hear speech,
+ * so this answers [RecognizerIntent.ACTION_RECOGNIZE_SPEECH] with a fixed text after 3 s, about the
+ * time a person takes to say a few words, as a recogniser that covers the screen would. The text is
+ * the `stub_text` extra, or `example.org`.
  *
  * Disabled in the manifest; a check turns on the opaque activity or [VoiceStubTranslucent] with
  * [VoiceStubSwitchReceiver] (Android 14 and later refuse `pm enable` from the shell), and off
