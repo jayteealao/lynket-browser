@@ -22,7 +22,8 @@ tabs_start() {
   answer="$(a shell cmd package resolve-activity --brief -n "$PKG/$opener" 2>&1 | tr -d '\r')"
   case "$answer" in
     *"No activity found"*) echo arun.com.chromer.tabs.ui.TabsActivity ;;
-    *"$opener"*) echo "$opener" ;;
+    # --brief prints the short form (arun.com.chromer.debug/.OpenTabsActivity) or the long one.
+    *OpenTabsActivity*) echo "$opener" ;;
     *) echo arun.com.chromer.tabs.ui.TabsActivity ;;
   esac
 }
