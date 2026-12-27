@@ -78,6 +78,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.compose.ui.tooling.preview.Preview
+import arun.com.chromer.ui.theme.ChromerTheme
 
 /** The action button a page carries, as the old intro pages had them. */
 enum class IntroAction(@StringRes val label: Int) {
@@ -335,4 +337,10 @@ private fun IntroPageContent(
     }
     Spacer(Modifier.height(24.dp))
   }
+}
+
+@Preview(name = "Intro, narrow at double text size", widthDp = 320, heightDp = 640, fontScale = 2f)
+@Composable
+private fun IntroNarrowLargeFontPreview() {
+  ChromerTheme { IntroContent(onClose = {}, onAction = {}, onSetDefaultBrowser = {}) }
 }

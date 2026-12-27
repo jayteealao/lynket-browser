@@ -45,10 +45,10 @@ import javax.inject.Inject
 /** One app row: its rules as stored in the per-app rule store. */
 data class PerAppRow(val packageName: String, val appName: String, val blacklisted: Boolean, val incognito: Boolean)
 
-/** The per-app list: null apps while the first load runs. */
 /**
- * The per-app screen's state. [loadFailed] is true when the last load failed; with no list loaded
- * yet ([apps] null) the screen shows the error with Retry, and with a list it keeps the list.
+ * The per-app list: null [apps] while the first load runs. [loadFailed] is true only when a load
+ * failed before any list was loaded, and the screen then shows the error with Retry; a refresh
+ * that fails keeps the shown list and leaves [loadFailed] false.
  */
 data class PerAppState(
   val apps: List<PerAppRow>? = null,

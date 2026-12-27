@@ -81,6 +81,9 @@ import arun.com.chromer.ui.navigation.navigateToChangelog
 import arun.com.chromer.ui.components.ScreenTitle
 import timber.log.Timber
 import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.compose.ui.tooling.preview.Preview
+import android.content.res.Configuration
+import arun.com.chromer.ui.theme.ChromerTheme
 
 /** One About row: a title, an optional line under it, and where a tap goes (null: no action). */
 data class AboutRow(
@@ -243,4 +246,16 @@ private fun AboutSectionCard(section: AboutSection, onRow: (AboutRow) -> Unit, m
       }
     }
   }
+}
+
+@Preview(name = "About on a tablet", widthDp = 840, heightDp = 900)
+@Composable
+private fun AboutTabletPreview() {
+  ChromerTheme { AboutContent(onBack = {}, onRow = {}) }
+}
+
+@Preview(name = "About, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AboutDarkPreview() {
+  ChromerTheme { AboutContent(onBack = {}, onRow = {}) }
 }

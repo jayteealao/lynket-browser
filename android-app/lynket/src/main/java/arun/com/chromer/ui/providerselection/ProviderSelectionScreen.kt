@@ -60,6 +60,8 @@ import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.settings.components.settingsColumn
 import arun.com.chromer.util.Utils
 import coil3.compose.AsyncImage
+import androidx.compose.ui.tooling.preview.Preview
+import arun.com.chromer.ui.theme.ChromerTheme
 
 /**
  * Custom Tab provider: the System WebView first, then every known or installed provider, as on the
@@ -282,4 +284,36 @@ private fun ProviderDialog(provider: Provider, onConfirm: () -> Unit, onDismiss:
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
     modifier = Modifier.testTag("provider-dialog"),
   )
+}
+
+@Preview(name = "Providers that could not be loaded")
+@Composable
+private fun ProviderErrorPreview() {
+  ChromerTheme {
+    ProviderSelectionContent(
+      state = ProviderSelectionUiState.Error("preview"),
+      onBack = {},
+      onUseProvider = {},
+      onInstall = {},
+      onUseWebView = {},
+      onGetChrome = {},
+      onRetry = {},
+    )
+  }
+}
+
+@Preview(name = "Providers loading")
+@Composable
+private fun ProviderLoadingPreview() {
+  ChromerTheme {
+    ProviderSelectionContent(
+      state = ProviderSelectionUiState.Loading,
+      onBack = {},
+      onUseProvider = {},
+      onInstall = {},
+      onUseWebView = {},
+      onGetChrome = {},
+      onRetry = {},
+    )
+  }
 }

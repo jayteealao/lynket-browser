@@ -96,6 +96,8 @@ import arun.com.chromer.util.appicon.ApplicationIcon
 import arun.com.chromer.ui.components.ScreenTitle
 import timber.log.Timber
 import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.compose.ui.tooling.preview.Preview
+import arun.com.chromer.ui.theme.ChromerTheme
 
 /** Per-app settings: the master switch, then every app with its secondary browser and incognito rules. */
 @Composable
@@ -340,5 +342,39 @@ private fun RuleToggle(
     },
   ) {
     Icon(icon, contentDescription = null)
+  }
+}
+
+@Preview(name = "Per app, the list could not be loaded")
+@Composable
+private fun PerAppErrorPreview() {
+  ChromerTheme {
+    PerAppContent(
+      state = PerAppState(loadFailed = true),
+      enabled = false,
+      onBack = {},
+      onSearch = {},
+      onRefresh = {},
+      onMaster = {},
+      onBlacklist = { _, _ -> },
+      onIncognito = { _, _ -> },
+    )
+  }
+}
+
+@Preview(name = "Per app, loading")
+@Composable
+private fun PerAppLoadingPreview() {
+  ChromerTheme {
+    PerAppContent(
+      state = PerAppState(),
+      enabled = false,
+      onBack = {},
+      onSearch = {},
+      onRefresh = {},
+      onMaster = {},
+      onBlacklist = { _, _ -> },
+      onIncognito = { _, _ -> },
+    )
   }
 }

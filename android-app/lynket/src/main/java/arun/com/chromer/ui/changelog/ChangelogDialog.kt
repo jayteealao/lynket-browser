@@ -39,6 +39,10 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
+import androidx.compose.ui.tooling.preview.Preview
+import arun.com.chromer.ui.theme.ChromerTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * The changelog, shown as a dialog destination over home: the release notes from
@@ -100,3 +104,11 @@ fun ChangelogDialog(onOk: () -> Unit, onRate: () -> Unit) {
 }
 
 private val STYLE_BLOCK = Regex("<style[^>]*>.*?</style>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+
+@Preview(name = "Changelog in a short window", widthDp = 640, heightDp = 320)
+@Composable
+private fun ChangelogShortPreview() {
+  ChromerTheme {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ChangelogDialog(onOk = {}, onRate = {}) }
+  }
+}
