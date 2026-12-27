@@ -74,8 +74,20 @@ object CssColor {
     return number?.let { Math.round(it.coerceIn(0f, 1f) * 255f) }
   }
 
+  /** CSS names whose value differs from the one Android's colour parser gives them. */
+  private val CSS_NAMES = mapOf(
+    "green" to 0xFF008000.toInt(),
+    "gray" to 0xFF808080.toInt(),
+    "grey" to 0xFF808080.toInt(),
+    "darkgray" to 0xFFA9A9A9.toInt(),
+    "darkgrey" to 0xFFA9A9A9.toInt(),
+    "lightgray" to 0xFFD3D3D3.toInt(),
+    "lightgrey" to 0xFFD3D3D3.toInt(),
+  )
+
   private fun named(name: String): Int? {
     if (name.equals("transparent", ignoreCase = true)) return 0
+    CSS_NAMES[name.lowercase()]?.let { return it }
     return try {
       Color.parseColor(name)
     } catch (e: IllegalArgumentException) {

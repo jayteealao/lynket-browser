@@ -39,6 +39,10 @@ class CssColorTest {
     "rgb(0 0 255 / 50%)" to 0xFF0000FF.toInt(),
     "rgb(100%, 0%, 0%)" to 0xFFFF0000.toInt(),
     "red" to 0xFFFF0000.toInt(),
+    // CSS values, where Android's own names differ.
+    "green" to 0xFF008000.toInt(),
+    "Gray" to 0xFF808080.toInt(),
+    "lightgrey" to 0xFFD3D3D3.toInt(),
     // White is kept apart from "no colour", which is the number of opaque white.
     "#fff" to 0xFFFFFFFE.toInt(),
     "#FFFFFF" to 0xFFFFFFFE.toInt(),
