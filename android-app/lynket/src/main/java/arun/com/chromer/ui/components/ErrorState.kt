@@ -13,12 +13,18 @@ package arun.com.chromer.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Button
@@ -29,8 +35,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
@@ -38,7 +46,7 @@ import androidx.compose.ui.unit.dp
  * (only where retrying can help) and a filled primary action. [compact] fits it inside a card.
  * [showBlob] false drops the picture: a short window loses it first, so the title and the actions
  * stay. [retryEnabled] false draws Retry disabled while a retry is in progress, so a second tap
- * does nothing.
+ * does nothing. [bodyMaxLines] holds a long body, such as an address, to that many lines.
  */
 @Composable
 fun ErrorState(
@@ -53,6 +61,7 @@ fun ErrorState(
   onAction: (() -> Unit)? = null,
   showBlob: Boolean = true,
   compact: Boolean = false,
+  bodyMaxLines: Int = Int.MAX_VALUE,
 ) {
   Column(
     modifier = modifier
@@ -83,6 +92,8 @@ fun ErrorState(
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       textAlign = TextAlign.Center,
+      maxLines = bodyMaxLines,
+      overflow = TextOverflow.Ellipsis,
       modifier = Modifier.widthIn(max = 360.dp),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,3 +106,39 @@ fun ErrorState(
     }
   }
 }
+
+/**
+ * A full-page error that every window can use: the content fills the page and scrolls when it is
+ * taller, so each action stays reachable in a short window or at a large text size. The picture
+ * goes first: [content] gets `showBlob` false below [ERROR_BLOB_MIN_HEIGHT], raised with the text
+ * size. [contentPadding] keeps room for bars drawn over the page.
+ */
+@Composable
+fun ReachableErrorState(
+  modifier: Modifier = Modifier,
+  verticalArrangement: Arrangement.Vertical = Arrangement.Center,
+  contentPadding: PaddingValues = PaddingValues(0.dp),
+  content: @Composable ColumnScope.(showBlob: Boolean) -> Unit,
+) {
+  BoxWithConstraints(modifier.fillMaxSize()) {
+    // The words grow with the text size and the picture does not, so the line grows with it.
+    val showBlob = maxHeight >= ERROR_BLOB_MIN_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Column(
+      Modifier
+        .fillMaxWidth()
+        .verticalScroll(rememberScrollState())
+        .heightIn(min = if (constraints.hasBoundedHeight) maxHeight else 0.dp)
+        .padding(contentPadding),
+      verticalArrangement = verticalArrangement,
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      content(showBlob)
+    }
+  }
+}
+
+/**
+ * The page height below which the error picture leaves at the default text size: the picture, the
+ * title, two lines of body, the actions and their gaps take about 330 dp. A larger text size raises it.
+ */
+internal val ERROR_BLOB_MIN_HEIGHT = 360.dp

@@ -13,14 +13,7 @@ package arun.com.chromer.ui.webview
 
 import android.net.Uri
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
@@ -29,18 +22,16 @@ import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
 import arun.com.chromer.ui.components.ErrorState
+import arun.com.chromer.ui.components.ReachableErrorState
 
 /** What the page area shows for one cause: its icon, its title, and a body that may name the site. */
 internal data class WebPageErrorContent(
@@ -79,35 +70,18 @@ fun WebPageError(failure: PageLoad.Failed, onRetry: () -> Unit, modifier: Modifi
     onRefresh = { if (!failure.retrying) onRetry() },
     modifier = modifier.fillMaxSize(),
   ) {
-    BoxWithConstraints(Modifier.fillMaxSize().testTag("webview-error").semantics { liveRegion = LiveRegionMode.Polite }) {
-      // The words grow with the text size and the picture does not, so the line grows with it.
-      val showBlob = maxHeight >= BLOB_MIN_PAGE_HEIGHT * LocalDensity.current.fontScale.coerceAtLeast(1f)
-      Column(
-        Modifier
-          .fillMaxWidth()
-          .verticalScroll(rememberScrollState())
-          .heightIn(min = if (constraints.hasBoundedHeight) maxHeight else 0.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-      ) {
-        ErrorState(
-          title = stringResource(content.title),
-          body = body,
-          icon = content.icon,
-          // The words change with the retry, so the live region says that it began, and says the
-          // cause again when it fails with the same cause.
-          retryLabel = stringResource(if (failure.retrying) R.string.web_page_error_retrying else R.string.retry),
-          onRetry = onRetry,
-          retryEnabled = !failure.retrying,
-          showBlob = showBlob,
-        )
-      }
+    ReachableErrorState(Modifier.testTag("webview-error").semantics { liveRegion = LiveRegionMode.Polite }) { showBlob ->
+      ErrorState(
+        title = stringResource(content.title),
+        body = body,
+        icon = content.icon,
+        // The words change with the retry, so the live region says that it began, and says the
+        // cause again when it fails with the same cause.
+        retryLabel = stringResource(if (failure.retrying) R.string.web_page_error_retrying else R.string.retry),
+        onRetry = onRetry,
+        retryEnabled = !failure.retrying,
+        showBlob = showBlob,
+      )
     }
   }
 }
-
-/**
- * The page-area height below which the picture leaves at the default text size: the picture, the
- * title, two lines of body, Retry and their gaps take about 330 dp. A larger text size raises it.
- */
-private val BLOB_MIN_PAGE_HEIGHT = 360.dp
