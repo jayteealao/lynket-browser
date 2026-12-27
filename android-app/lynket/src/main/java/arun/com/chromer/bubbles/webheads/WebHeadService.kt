@@ -309,7 +309,12 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     Timber.d("Exiting webhead service")
     serviceScope.cancel()
     removeOverlay()
-    customTabManager?.unbindCustomTabsService(this)
+    // The manager lives in the companion: it lets go of this service, and the companion of it.
+    customTabManager?.let {
+      it.unbindCustomTabsService(this)
+      it.clearCallbacks()
+    }
+    customTabManager = null
     unregisterReceivers()
     super.onDestroy()
   }
@@ -723,6 +728,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     const val MAX_VISIBLE_WEB_HEADS = WebHeadMotion.MAX_VISIBLE_WEB_HEADS
     private const val PRELOAD_DELAY_MS = 300L
     private var customTabManager: CustomTabManager? = null
+
+    /** The tab manager the companion holds, for tests: none once the service ended. */
+    @VisibleForTesting
+    internal val heldTabManager: CustomTabManager? get() = customTabManager
 
     @JvmStatic
     fun getTabSession(): CustomTabsSession? {

@@ -83,6 +83,12 @@ class CustomTabManager : ServiceConnectionCallback {
         this.mConnectionCallback = connectionCallback
     }
 
+    /** Drops both callbacks, so this manager keeps nothing of the component that set them alive. */
+    fun clearCallbacks() {
+        mConnectionCallback = null
+        mNavigationCallback = null
+    }
+
     /**
      * Register a Callback to be called when Navigation occurs..
      */
