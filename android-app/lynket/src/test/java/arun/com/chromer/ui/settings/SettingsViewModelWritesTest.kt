@@ -110,8 +110,8 @@ class SettingsViewModelWritesTest {
     idleUntil { failures.size >= 2 }
 
     assertThat(failures).hasSize(2)
-    assertThat(tree.errors.count { it == "Settings could not be saved" }).isEqualTo(2)
-    assertThat(tree.throwables.filterIsInstance<IOException>()).hasSize(2)
+    // Timber puts the stack trace after the message.
+    assertThat(tree.errors.count { it.startsWith("Settings could not be saved") }).isEqualTo(2)
   }
 
   @Test

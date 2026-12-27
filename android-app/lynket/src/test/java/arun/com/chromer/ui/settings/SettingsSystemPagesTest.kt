@@ -15,7 +15,10 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.app.role.RoleManager
+import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -25,13 +28,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.R
@@ -40,6 +42,7 @@ import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.preferences.TestStore
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.settings.Preferences
+import arun.com.chromer.shared.Constants
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.navigation.LynketKey
@@ -85,7 +88,31 @@ class SettingsSystemPagesTest {
 
   private fun string(id: Int) = activity.getString(id)
 
+  /**
+   * Another browser is the default: the manifest's own link handler would otherwise answer the
+   * default browser lookup, so Lynket would read as the default and no card would show.
+   */
+  private fun anotherDefaultBrowser() {
+    shadowOf(activity.packageManager).addResolveInfoForIntent(
+      Constants.WEB_INTENT,
+      ResolveInfo().apply {
+        activityInfo = ActivityInfo().apply {
+          packageName = "org.example.browser"
+          name = "org.example.browser.Main"
+          applicationInfo = ApplicationInfo().apply { packageName = "org.example.browser" }
+        }
+      },
+    )
+  }
+
+  /** The actions of every activity started so far, without the permission prompt of Android itself. */
+  private fun startedActions(): List<String?> = generateSequence { shadowOf(activity).nextStartedActivity }
+    .map { it.action }
+    .filterNot { it == "android.content.pm.action.REQUEST_PERMISSIONS" }
+    .toList()
+
   private fun showSettings() {
+    anotherDefaultBrowser()
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
       shadowOf(activity.getSystemService(RoleManager::class.java)).addAvailableRole(RoleManager.ROLE_BROWSER)
     }
@@ -112,7 +139,8 @@ class SettingsSystemPagesTest {
     assertThat(started).isNotNull()
     assertThat(started.intent.action).isEqualTo(ACTION_REQUEST_ROLE)
     assertThat(started.intent.getStringExtra(EXTRA_ROLE_NAME)).isEqualTo(RoleManager.ROLE_BROWSER)
-    assertThat(shadowOf(activity).nextStartedActivity).isNull()
+    // Nothing but the role request: no app details page, no link.
+    assertThat(startedActions()).containsExactly(ACTION_REQUEST_ROLE)
   }
 
   @Test
@@ -125,7 +153,7 @@ class SettingsSystemPagesTest {
     shadowOf(activity).receiveResult(request.intent, Activity.RESULT_CANCELED, null)
     composeRule.waitForIdle()
 
-    assertThat(shadowOf(activity).nextStartedActivity?.action).isEqualTo(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+    assertThat(startedActions()).containsExactly(ACTION_REQUEST_ROLE, Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
   }
 
   @Test
@@ -139,7 +167,7 @@ class SettingsSystemPagesTest {
     shadowOf(activity).receiveResult(request.intent, Activity.RESULT_CANCELED, null)
     composeRule.waitForIdle()
 
-    assertThat(shadowOf(activity).nextStartedActivity).isNull()
+    assertThat(startedActions()).containsExactly(ACTION_REQUEST_ROLE)
   }
 
   @Test
@@ -156,6 +184,7 @@ class SettingsSystemPagesTest {
   @Test
   @Config(qualifiers = "w411dp-h400dp")
   fun aReturnFromASubScreenKeepsThePlaceWithTheCardShown() {
+    anotherDefaultBrowser()
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
       shadowOf(activity.getSystemService(RoleManager::class.java)).addAvailableRole(RoleManager.ROLE_BROWSER)
     }
@@ -170,10 +199,10 @@ class SettingsSystemPagesTest {
     }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed()
-    composeRule.onNodeWithTag("settings-list").performScrollToNode(hasTestTag("row-about"))
+    // Scrolled down to About, which is below the first screen of this short window.
+    composeRule.onNodeWithTag("settings-list").performScrollToIndex(2)
     composeRule.waitForIdle()
-    assertThat(composeRule.onAllNodesWithTag("default-browser-card").fetchSemanticsNodes().isEmpty() ||
-      runCatching { composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed() }.isFailure).isTrue()
+    val scrolled = aboutTop()
 
     // A sub-screen covers settings, then Back shows it again: the card is still needed, the place stays.
     onScreen = false
@@ -181,9 +210,11 @@ class SettingsSystemPagesTest {
     onScreen = true
     composeRule.waitForIdle()
 
-    composeRule.onNodeWithTag("row-about").assertIsDisplayed()
-    assertThat(runCatching { composeRule.onNodeWithTag("default-browser-card").assertIsDisplayed() }.isFailure).isTrue()
+    // With the card read again as hidden on the way back, it would come back and scroll the list to its top.
+    assertThat(aboutTop()).isEqualTo(scrolled)
   }
+
+  private fun aboutTop() = composeRule.onNodeWithTag("row-about").getUnclippedBoundsInRoot().top
 
   // Grant on the notification explainer
 
@@ -232,11 +263,14 @@ class SettingsSystemPagesTest {
     showNotificationExplainer()
     refuse()
 
-    val started = shadowOf(activity).nextStartedActivity
-    assertThat(started).isNotNull()
-    assertThat(started.action).isAnyOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-    if (started.action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
-      assertThat(started.getStringExtra(Settings.EXTRA_APP_PACKAGE)).isEqualTo(activity.packageName)
+    val started = generateSequence { shadowOf(activity).nextStartedActivity }
+      .filterNot { it.action == "android.content.pm.action.REQUEST_PERMISSIONS" }
+      .toList()
+    assertThat(started).hasSize(1)
+    val page = started.single()
+    assertThat(page.action).isAnyOf(Settings.ACTION_APP_NOTIFICATION_SETTINGS, Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+    if (page.action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
+      assertThat(page.getStringExtra(Settings.EXTRA_APP_PACKAGE)).isEqualTo(activity.packageName)
     }
   }
 
@@ -246,7 +280,7 @@ class SettingsSystemPagesTest {
     showNotificationExplainer()
     refuse()
 
-    assertThat(shadowOf(activity).nextStartedActivity).isNull()
+    assertThat(startedActions()).isEmpty()
   }
 
   @Test
@@ -255,6 +289,6 @@ class SettingsSystemPagesTest {
     // The prompt showed, and the person closed it with Back a moment later.
     refuse(after = Duration.ofSeconds(2))
 
-    assertThat(shadowOf(activity).nextStartedActivity).isNull()
+    assertThat(startedActions()).isEmpty()
   }
 }

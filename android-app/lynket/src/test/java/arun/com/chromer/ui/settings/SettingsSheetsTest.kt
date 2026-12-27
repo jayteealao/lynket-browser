@@ -23,6 +23,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -111,6 +114,9 @@ class SettingsSheetsTest {
     assertThat(composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
   }
 
+  /** A choice of the open list sheet; the row under it shows the stored label too. */
+  private fun choice(label: String) = composeRule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("list-dialog")))
+
   @Test
   fun theListSheetReportsAPickThenSlidesAway() {
     show {
@@ -120,8 +126,8 @@ class SettingsSheetsTest {
     assertPickThenSlideAway(
       tag = "list-dialog",
       picks = { writes.count { it.first == ANIMATION_TYPE } },
-      pick = { composeRule.onNodeWithText(choices[1]).performClick() },
-      again = { composeRule.onNodeWithText(choices[2]).performClick() },
+      pick = { choice(choices[1]).performClick() },
+      again = { choice(choices[2]).performClick() },
     )
     assertThat(writes).containsExactly(ANIMATION_TYPE to labels(R.array.animationKeys)[1].toInt())
   }
@@ -172,7 +178,8 @@ class SettingsSheetsTest {
       composeRule.onAllNodesWithTag(APP_PICKER_SETTLED, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     }
     assertPickThenSlideAway(
-      tag = "app-picker",
+      // The grid inside the sheet: it moves with the sheet as it slides away.
+      tag = APP_PICKER_SETTLED,
       picks = { picked.size },
       pick = { composeRule.onNodeWithText("Browser One").performClick() },
       again = { composeRule.onNodeWithText("Browser Two").performClick() },
