@@ -43,7 +43,7 @@ jobs:
           - check: release-build
             command: cd android-app && ./gradlew :lynket:assembleRelease
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -55,7 +55,7 @@ jobs:
 
       - name: Set up the JetBrains Runtime
         if: matrix.check != 'compose-only'
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: jetbrains
           java-version: ${{ steps.jdk.outputs.version }}
@@ -75,7 +75,7 @@ jobs:
 
       - name: Upload the reports
         if: failure() && matrix.check != 'compose-only'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.check }}-reports
           path: |
