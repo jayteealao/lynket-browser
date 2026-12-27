@@ -234,7 +234,8 @@ constructor(
     website: Website,
     activityNames: List<String>?
   ): Boolean {
-    return findTaskAndExecuteAction(context, website, activityNames) { task ->
+    // A tab whose browser died is finished too: here it is not reused, it goes.
+    return findTaskAndExecuteAction(context, website, activityNames, reuse = false) { task ->
       Timber.d("Finishing task $website")
       task.finishAndRemoveTask()
     }
@@ -273,13 +274,15 @@ constructor(
    * Talks to activity manager and finds all active task. Then find a task that matches the input
    * criteria which is base url and optionally and preferred activity name the url belongs to.
    * Upon finding the task, executes {@param foundAction}. When [privacy] is given, only a task
-   * whose incognito mark equals it matches.
+   * whose incognito mark equals it matches. When [reuse] is true, a matching tab whose browser
+   * died ([isDeadCustomTab]) is removed and the search goes on, so the link opens in a new tab.
    */
   private fun findTaskAndExecuteAction(
     context: Context,
     website: Website,
     activityNames: List<String>?,
     privacy: Privacy? = null,
+    reuse: Boolean = true,
     foundAction: (task: ActivityManager.AppTask) -> Unit
   ): Boolean {
     try {
@@ -306,6 +309,12 @@ constructor(
               val modeMatches = privacy == null || taskIncognito == privacy.isIncognito
 
               if (taskComponentMatches && urlMatches && modeMatches) {
+                if (reuse && isDeadCustomTab(info)) {
+                  // Brought forward, it would only close itself and the link would be lost.
+                  Timber.w("Removed a tab whose browser is gone")
+                  task.finishAndRemoveTask()
+                  continue
+                }
                 foundAction(task)
                 return true
               }
@@ -319,6 +328,19 @@ constructor(
       Timber.e(e)
     }
     return false
+  }
+
+  /**
+   * A Custom Tab task whose browser's page is gone (the browser was stopped): only Lynket's
+   * Custom Tab activity is left in it, on top. A tab this process is starting looks the same for a
+   * moment, so it is never taken for dead.
+   */
+  private fun isDeadCustomTab(info: ActivityManager.RecentTaskInfo): Boolean {
+    val customTab = CustomTabActivity::class.java.name
+    return info.baseIntent.component?.className == customTab &&
+      info.numActivities <= 1 &&
+      info.topActivity?.className == customTab &&
+      !CustomTabActivity.isStarting(DocumentUtils.taskIdOf(info))
   }
 
   override fun minimizeTabByUrl(url: String, fromClass: String, privacy: Privacy) {

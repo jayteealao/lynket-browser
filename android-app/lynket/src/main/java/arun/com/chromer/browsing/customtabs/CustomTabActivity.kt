@@ -29,6 +29,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
 import arun.com.chromer.util.WebUrl
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -58,6 +59,7 @@ class CustomTabActivity : BrowsingActivity() {
     val toolbarColor = intent.getIntExtra(EXTRA_KEY_TOOLBAR_COLOR, 0)
 
     if (savedInstanceState == null) {
+      startingTasks.add(taskId)
       sheetLaunch = customTabs
         .forUrl(intent.dataString!!, privacy)
         .toolbarColor(toolbarColor)
@@ -105,6 +107,8 @@ class CustomTabActivity : BrowsingActivity() {
 
   override fun onStop() {
     super.onStop()
+    // The provider's page covers this activity now: the tab has started.
+    startingTasks.remove(taskId)
     if (refusalPending) {
       refusalPending = false
       BubbleRefusedActivity.showIfRefused(this)
@@ -113,6 +117,22 @@ class CustomTabActivity : BrowsingActivity() {
 
   override fun onWebsiteLoaded(website: Website) {
 
+  }
+
+  override fun onDestroy() {
+    startingTasks.remove(taskId)
+    super.onDestroy()
+  }
+
+  companion object {
+    /**
+     * Tasks whose tab this process started and whose provider page has not covered it yet. Such a
+     * task holds only this activity for a moment, as a tab whose browser died does, but it is alive.
+     */
+    internal val startingTasks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+    /** Whether the tab of task [taskId] is still starting in this process. */
+    fun isStarting(taskId: Int): Boolean = taskId in startingTasks
   }
 
 }
