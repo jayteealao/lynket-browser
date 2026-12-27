@@ -7,9 +7,11 @@
 #                    the browser role request (or the default apps page). PASS for either, FAIL for the
 #                    app details page of another browser, NOT-VERIFIED when the logs name no page.
 #   notifications    Browsing mode, Web heads, with the notification permission refused when the
-#                    simulator lets the shell refuse it; Grant is tapped twice and the logs are read for
-#                    the app's notification settings page. NOT-VERIFIED when the simulator cannot refuse
-#                    the permission or names no page.
+#                    simulator lets the shell refuse it; Grant of the notification explainer ("Show web
+#                    head controls", never the overlay explainer) is tapped twice, and only the log
+#                    lines written after the taps are read for the app's notification settings page.
+#                    NOT-VERIFIED when the simulator cannot refuse the permission, shows the overlay
+#                    explainer instead, or names no page.
 #   sheets           Look and feel, the opening animation sheet: a choice is picked, and screenshots are
 #                    taken at once and 1 s later. PASS when the sheet is still in the first hierarchy and
 #                    gone in the second; NOT-VERIFIED when the first hierarchy came too late to see it.
@@ -88,6 +90,8 @@ open_settings() {
 app_log() { android-simulator logs --session "$S" --tail 400 > "$OUT/$1-log.txt" 2>&1; cat "$OUT/$1-log.txt"; }
 # Whether the text in $1 matches the extended regular expression $2.
 mentions() { [[ "$1" =~ $2 ]]; }
+# The lines of the log in $2 that the log in $1 did not hold: what was written between the two reads.
+new_lines() { awk 'NR == FNR { seen[$0] = 1; next } !($0 in seen)' "$1" "$2"; }
 
 log "android-simulator $(android-simulator --version 2>/dev/null | head -1), APK $APK, mode $MODE"
 if ! android-simulator start --session "$S" --timeout 300000 "$APK" > "$OUT/sim-start.log" 2>&1; then
@@ -112,7 +116,7 @@ shot probe
 
 run_default_browser() {
   open_settings Settings
-  wait_id settings-list 20
+  wait_id settings 20
   if has_id default-browser-card; then
     pass "default-browser: the card is on the first screen of Settings"
   else
@@ -121,11 +125,13 @@ run_default_browser() {
     return
   fi
   shot default-browser
+  app_log default-browser-before >/dev/null
   tap_text "Set"
   sleep 3
   shot default-browser-after
+  app_log default-browser >/dev/null
   local logs
-  logs="$(app_log default-browser)"
+  logs="$(new_lines "$OUT/default-browser-before-log.txt" "$OUT/default-browser-log.txt")"
   if mentions "$logs" "APPLICATION_DETAILS_SETTINGS"; then
     nope "default-browser: Set opened an app details page"
   elif mentions "$logs" "REQUEST_ROLE|MANAGE_DEFAULT_APPS_SETTINGS"; then
@@ -143,12 +149,19 @@ run_notifications() {
     return
   fi
   open_settings BrowsingMode
-  wait_id mode-web-heads 20 || { unseen "notifications: Browsing mode did not open"; return; }
+  wait_id browsing-mode 20 || { unseen "notifications: Browsing mode did not open"; return; }
   tap_id mode-web-heads
   sleep 2
-  local logs
+  if has_text "Allow web heads to float"; then
+    shot notifications
+    unseen "notifications: the overlay explainer shows first (no overlay permission in the simulator); its Grant is not the one checked"
+    return
+  fi
+  app_log notifications-before >/dev/null
+  local logs taps=0
   for _ in 1 2; do
-    if has_text "Grant"; then
+    if has_text "Show web head controls" && has_text "Grant"; then
+      taps=$((taps + 1))
       tap_text "Grant"
       sleep 2
       # The permission prompt, when the simulator draws one, is refused.
@@ -159,7 +172,12 @@ run_notifications() {
     fi
   done
   shot notifications
-  logs="$(app_log notifications)"
+  if [ "$taps" -eq 0 ]; then
+    unseen "notifications: the notification explainer did not show (the simulator may allow notifications)"
+    return
+  fi
+  app_log notifications >/dev/null
+  logs="$(new_lines "$OUT/notifications-before-log.txt" "$OUT/notifications-log.txt")"
   if mentions "$logs" "APP_NOTIFICATION_SETTINGS|APPLICATION_DETAILS_SETTINGS"; then
     pass "notifications: Grant opened the notification settings after the refusals"
   else
@@ -169,7 +187,7 @@ run_notifications() {
 
 run_sheets() {
   open_settings LookAndFeel
-  wait_id settings-list 20 || { unseen "sheets: Look and feel did not open"; return; }
+  wait_id look-and-feel 20 || { unseen "sheets: Look and feel did not open"; return; }
   tap_text "Opening animation"
   if ! wait_id list-dialog 10; then unseen "sheets: the opening animation sheet did not open"; shot sheets; return; fi
   tap_text "Slide Up"
