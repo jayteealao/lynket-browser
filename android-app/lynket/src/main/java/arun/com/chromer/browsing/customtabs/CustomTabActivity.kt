@@ -27,9 +27,9 @@ import arun.com.chromer.browsing.BrowsingActivity
 import arun.com.chromer.bubbles.system.BubbleRefusedActivity
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.shared.Constants.EXTRA_KEY_TOOLBAR_COLOR
+import arun.com.chromer.tabs.StartingTasks
 import arun.com.chromer.util.WebUrl
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -48,6 +48,9 @@ class CustomTabActivity : BrowsingActivity() {
 
   @Inject
   lateinit var customTabs: CustomTabs
+
+  @Inject
+  lateinit var startingTasks: StartingTasks
 
   /** Only web links go to the Custom Tab provider (no javascript:, file:, content: or intent:). */
   override fun acceptsLink(url: String): Boolean = WebUrl.hasWebScheme(url)
@@ -123,16 +126,4 @@ class CustomTabActivity : BrowsingActivity() {
     startingTasks.remove(taskId)
     super.onDestroy()
   }
-
-  companion object {
-    /**
-     * Tasks whose tab this process started and whose provider page has not covered it yet. Such a
-     * task holds only this activity for a moment, as a tab whose browser died does, but it is alive.
-     */
-    internal val startingTasks: MutableSet<Int> = ConcurrentHashMap.newKeySet()
-
-    /** Whether the tab of task [taskId] is still starting in this process. */
-    fun isStarting(taskId: Int): Boolean = taskId in startingTasks
-  }
-
 }

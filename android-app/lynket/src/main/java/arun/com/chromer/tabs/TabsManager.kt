@@ -124,35 +124,14 @@ interface TabsManager {
   suspend fun closeAllTabs(): List<Tab>
 
   /**
-   * Returns true if it is determined that we already have any of our browsing activity has opened
-   * this url.
-   *
-   * Optionally specify which Activity class should be brought to front
-   */
-  fun reOrderTabByUrl(
-    context: Context,
-    website: Website,
-    activityNames: List<String>? = null
-  ): Boolean
-
-  /**
-   * Same as {@link reOrderTabByUrl} but instead of reordering, finishes and removes the task.
-   */
-  fun finishTabByUrl(
-    context: Context,
-    website: Website,
-    activityNames: List<String>? = null
-  ): Boolean
-
-  /**
    * Brings the task of [tab] to the front. Returns false when that task is gone. A tab with no
-   * known task is found by its address, as [reOrderTabByUrl] does.
+   * known task is found by its address, and so is the first task of that address.
    */
   fun reOrderTab(context: Context, tab: Tab): Boolean
 
   /**
    * Finishes and removes the task of [tab]. Returns false when that task is gone. A tab with no
-   * known task is found by its address, as [finishTabByUrl] does.
+   * known task is found by its address, and so is the first task of that address.
    */
   fun finishTab(context: Context, tab: Tab): Boolean
 
