@@ -446,7 +446,8 @@ class WebHeadsController(
     caughtInFlight = false
     anchorHeld = false
     var flung = false
-    if (dragging && (abs(velocityX) > minFlingVelocity || abs(velocityY) > minFlingVelocity)) {
+    // A head let go on the trash closes there: no fling carries it away first.
+    if (!head.lockedToTrash && dragging && (abs(velocityX) > minFlingVelocity || abs(velocityY) > minFlingVelocity)) {
       val (fromX, fromY) = if (recentMoves.size >= 2) recentMoves[recentMoves.size - 2] else downRawX to downRawY
       val (toX, toY) = recentMoves.lastOrNull() ?: (upRawX to upRawY)
       val (vx, vy) = WebHeadMotion.adjustVelocities(fromX, fromY, toX, toY, velocityX, velocityY)
@@ -792,6 +793,10 @@ class WebHeadsController(
     head.destroyed = true
     head.xTarget = null
     head.yTarget = null
+    if (head.lockedToTrash) {
+      closeOnTrash(head, receiveCallback)
+      return
+    }
     scope.launch { head.x.stop(); head.y.stop() }
     if (isAtTrash(head)) {
       head.closing = true
@@ -800,6 +805,26 @@ class WebHeadsController(
         finishDestroy(head, receiveCallback)
       }
     } else {
+      finishDestroy(head, receiveCallback)
+    }
+  }
+
+  /**
+   * A head let go on the trash springs onto it and turns into a red X there, however far from the
+   * lock point the finger left it. Its frames move its window here, since [onFrame] skips a closed
+   * head; with animations off it lands at once.
+   */
+  private fun closeOnTrash(head: WebHeadState, receiveCallback: Boolean) {
+    head.closing = true
+    val lockX = trashLockX.toFloat()
+    val lockY = trashLockY.toFloat()
+    scope.launch {
+      val moveToLock = listOf(
+        launch { head.x.animateTo(lockX, WebHeadMotion.Snap) { host.moveHeadWindow(head, head.windowX, head.windowY) } },
+        launch { head.y.animateTo(lockY, WebHeadMotion.Snap) { host.moveHeadWindow(head, head.windowX, head.windowY) } },
+      )
+      delay(WebHeadMotion.TRASH_CLOSE_MS)
+      moveToLock.joinAll()
       finishDestroy(head, receiveCallback)
     }
   }
