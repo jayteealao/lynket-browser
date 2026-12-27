@@ -162,8 +162,7 @@ class Preferences @Inject constructor(
 
   /**
    * The stored provider when it is installed, else the default provider. The default is stored
-   * as the new provider (and Web View mode turned off, as [customTabPackage] with a value does)
-   * on the application scope, so a caller on the main thread does not wait for the disk; the
+   * as the new provider on the application scope (the person's Web View choice stays as it is), so a caller on the main thread does not wait for the disk; the
    * value returned is the same either way, and a provider chosen meanwhile is not overwritten.
    */
   fun customTabPackage(): String? {
@@ -175,7 +174,7 @@ class Preferences @Inject constructor(
     appScope.launch {
       val default = SettingsSchema.require(PREFERRED_CUSTOM_TAB_PACKAGE).default(context) as String?
       runCatching {
-        repository.setValuesIf(mapOf(USE_WEBVIEW_PREF to false, PREFERRED_CUSTOM_TAB_PACKAGE to fallback)) {
+        repository.setValuesIf(mapOf(PREFERRED_CUSTOM_TAB_PACKAGE to fallback)) {
           it.readString(PREFERRED_CUSTOM_TAB_PACKAGE, default) == stored
         }
       }.onFailure { Timber.e(it, "Default Custom Tab provider could not be saved") }
