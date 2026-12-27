@@ -103,16 +103,13 @@ class WebsiteNetworkStoreTest {
   }
 
   @Test
-  fun aPageThatCannotBeUnpackedIsAPageWithoutDetails() = runBlocking<Unit> {
-    // Neither form of deflate.
+  fun aPageThatCannotBeUnpackedGivesNoWebsite() = runBlocking<Unit> {
+    // Neither form of deflate: nothing of the page can be read.
     val packed = byteArrayOf(-1, -1, -1, -1)
     server("Content-Encoding: deflate\r\nContent-Length: ${packed.size}", packed).use { whole ->
       val url = "http://127.0.0.1:${whole.localPort}/article"
 
-      val website = store.getWebsite(url).first()
-
-      assertThat(website?.url).isEqualTo(url)
-      assertThat(website?.title).isNull()
+      assertThat(store.getWebsite(url).first()).isNull()
     }
   }
 

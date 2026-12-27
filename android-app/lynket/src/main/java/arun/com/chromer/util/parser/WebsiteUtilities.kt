@@ -35,7 +35,6 @@ import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
-import java.util.zip.ZipException
 
 /**
  * Created by Arunkumar on 16/02/17.
@@ -68,7 +67,11 @@ internal object WebsiteUtilities {
 
   /**
    * Up to [count] bytes from the start of [input], which is left where it was. One read may give
-   * fewer bytes than are on the way, so this reads until it has [count] or the body ends.
+   * fewer bytes than are on the way, so this reads until it has [count] or the body ends. A body
+   * that breaks off after some bytes gives those: the read of the head meets the same end and keeps
+   * what arrived.
+   *
+   * @throws IOException when the body breaks off before its first byte
    */
   @Throws(IOException::class)
   private fun firstBytes(input: BufferedInputStream, count: Int): ByteArray {
@@ -81,9 +84,10 @@ internal object WebsiteUtilities {
         if (n < 0) break
         read += n
       }
-    } finally {
-      input.reset()
+    } catch (e: IOException) {
+      if (read == 0) throw e
     }
+    input.reset()
     return bytes.copyOf(read)
   }
 
@@ -226,42 +230,40 @@ internal object WebsiteUtilities {
   private class Converter {
 
     /**
-     * Reads the lines from `<head` to `</head>`. A page that breaks off inside its head gives the
-     * whole lines that arrived.
+     * Reads the lines from the `<head>` tag to `</head>`, in any case. A page that breaks off
+     * inside its head gives the whole lines that arrived. HTML lets a page leave out its head tag
+     * (the parser makes the head itself), so a page with text but no head tag gives all of its
+     * text, for the extractor to find the title in.
      *
-     * @throws IOException when the page breaks off before a whole line of its head arrived
+     * @throws IOException when the page gives no text, cannot be unpacked, or breaks off before
+     * a whole line of its head arrived
      */
     @Throws(IOException::class)
     fun grabHeadTag(inputStream: InputStream, charset: Charset): String {
-      val headTagContents = StringBuilder()
-
+      val head = StringBuilder()
+      val text = StringBuilder()
       try {
-        InputStreamReader(inputStream, charset).use { inputStreamReader ->
-          BufferedReader(inputStreamReader).use { bufferedReader ->
-            var temp: String?
-            var insideHeadTag = false
-            while (bufferedReader.readLine().also { temp = it } != null) {
-              if (temp!!.contains("<head")) {
-                insideHeadTag = true
-              }
-              if (insideHeadTag) {
-                headTagContents.append(temp)
-              }
-              if (temp!!.contains("</head>")) {
-                // Exit
-                break
-              }
-            }
-          }
+        val reader = BufferedReader(InputStreamReader(inputStream, charset))
+        var insideHead = false
+        while (true) {
+          val line = reader.readLine() ?: break
+          if (!insideHead && HEAD_START.containsMatchIn(line)) insideHead = true
+          if (insideHead) head.append(line) else text.append(line).append('\n')
+          if (insideHead && HEAD_END.containsMatchIn(line)) break
         }
-      } catch (e: ZipException) {
-        // The page arrived, but cannot be unpacked: it is a page without details too.
-        Timber.e(e)
       } catch (e: IOException) {
-        if (headTagContents.isEmpty()) throw e
-        Timber.e(e)
+        if (head.isEmpty()) throw e
+        Timber.e(e, "The page broke off inside its head")
       }
-      return headTagContents.toString()
+      if (head.isNotEmpty()) return head.toString()
+      if (text.isNotBlank()) return text.toString()
+      throw IOException("The page gave no text")
+    }
+
+    private companion object {
+      /** `<head>`, `<HEAD lang=en>` or `<head` at the end of a line, but not `<header>`. */
+      val HEAD_START = Regex("""<head(?=[\s>/]|$)""", RegexOption.IGNORE_CASE)
+      val HEAD_END = Regex("</head", RegexOption.IGNORE_CASE)
     }
   }
 }

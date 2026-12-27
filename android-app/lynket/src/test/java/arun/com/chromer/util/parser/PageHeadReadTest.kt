@@ -63,4 +63,51 @@ class PageHeadReadTest {
 
     assertThat(website?.title).isEqualTo("Café 東京")
   }
+
+  @Test(timeout = 30_000)
+  fun aQuotedCharsetStillGivesTitleIconAndColour() {
+    val page = "<html>\n<head>\n<title>Café</title>\n<link rel=\"icon\" href=\"/i.png\">\n" +
+      "<meta name=\"theme-color\" content=\"#0B6E4F\">\n</head>\n</html>\n"
+    val server = serve(PageServer.page("text/html; charset=\"utf-8\"", page))
+
+    val website = read(server)
+
+    assertThat(website?.title).isEqualTo("Café")
+    assertThat(website?.faviconUrl).isEqualTo(server.url("/i.png"))
+    assertThat(website?.themeColor).isEqualTo("#0B6E4F")
+  }
+
+  @Test(timeout = 30_000)
+  fun anUppercaseHeadTagIsRead() {
+    val page = "<HTML>\n<HEAD>\n<TITLE>Shouting page</TITLE>\n</HEAD>\n<BODY></BODY>\n</HTML>\n"
+
+    assertThat(read(PageServer.page("text/html", page))?.title).isEqualTo("Shouting page")
+  }
+
+  @Test(timeout = 30_000)
+  fun aPageWithoutAHeadTagKeepsTheTitleOfItsText() {
+    // HTML lets a page leave out its head tag; a <header> in the body is not a head.
+    val page = "<!doctype html>\n<title>Plain page</title>\n<body>\n<header>Top</header>\n<p>Text</p>\n</body>\n"
+
+    val website = read(PageServer.page("text/html", page))
+
+    assertThat(website?.title).isEqualTo("Plain page")
+  }
+
+  @Test(timeout = 30_000)
+  fun aPageWithOnlyAHeaderAndNoTitleIsAPageWithoutDetails() {
+    val page = "<html>\n<body>\n<header>Top</header>\n<p>Text</p>\n</body>\n</html>\n"
+    val server = serve(PageServer.page("text/html", page))
+
+    val website = read(server)
+
+    assertThat(website).isNotNull()
+    assertThat(website?.url).isEqualTo(server.url("/article"))
+  }
+
+  @Test(timeout = 30_000)
+  fun anEmptyPageIsAFailedRead() {
+    assertThat(read(PageServer.page("text/html", ""))).isNull()
+    assertThat(read(PageServer.page("text/html", "\n  \n"))).isNull()
+  }
 }
