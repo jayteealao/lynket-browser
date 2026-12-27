@@ -22,6 +22,7 @@ import arun.com.chromer.util.debug.DebugHooks
 import arun.com.chromer.ui.settings.SettingsKeyTable
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -58,6 +59,9 @@ data class PerAppState(val apps: List<PerAppRow>? = null, val refreshing: Boolea
 sealed interface PerAppEvent {
   data class MasterSwitched(val on: Boolean) : PerAppEvent
   data object NeedsUsageAccess : PerAppEvent
+
+  /** The master switch could not be stored; the switch keeps the stored value. */
+  data object WriteFailed : PerAppEvent
 }
 
 /**
@@ -131,16 +135,27 @@ class PerAppViewModel(
       return
     }
     viewModelScope.launch {
-      preferencesRepository.setValue(SettingsKeyTable.PER_APP_SETTINGS, on)
-      messages.emit(PerAppEvent.MasterSwitched(on))
+      if (saveMasterSwitch(on)) messages.emit(PerAppEvent.MasterSwitched(on))
     }
   }
 
   /** On opening the screen the switch stays on only while usage access is granted, as before. */
   fun syncWithUsageAccess(canReadUsageStats: Boolean) {
     if (!canReadUsageStats && perAppEnabled.value) {
-      viewModelScope.launch { preferencesRepository.setValue(SettingsKeyTable.PER_APP_SETTINGS, false) }
+      viewModelScope.launch { saveMasterSwitch(false) }
     }
+  }
+
+  /** Stores the master switch; a failed write is logged and reported as [PerAppEvent.WriteFailed]. */
+  private suspend fun saveMasterSwitch(on: Boolean): Boolean = try {
+    preferencesRepository.setValue(SettingsKeyTable.PER_APP_SETTINGS, on)
+    true
+  } catch (e: CancellationException) {
+    throw e
+  } catch (e: Exception) {
+    Timber.e(e, "Per app switch could not be saved")
+    messages.emit(PerAppEvent.WriteFailed)
+    false
   }
 
   private fun update(packageName: String, write: suspend () -> App) {

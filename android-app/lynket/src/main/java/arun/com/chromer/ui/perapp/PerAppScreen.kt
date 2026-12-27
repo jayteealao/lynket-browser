@@ -115,6 +115,7 @@ fun PerAppScreen(navigator: LynketNavigator, viewModel: PerAppViewModel = hiltVi
         PerAppEvent.NeedsUsageAccess -> askUsage = true
         is PerAppEvent.MasterSwitched ->
           snackbar.showSnackbar(resources.getString(if (event.on) R.string.per_apps_on else R.string.per_apps_off))
+        PerAppEvent.WriteFailed -> snackbar.showSnackbar(resources.getString(R.string.setting_not_saved))
       }
     }
   }
