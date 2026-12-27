@@ -514,6 +514,31 @@ class WebHeadsController(
 
   fun onTap(head: WebHeadState) {
     if (!acceptsTouch(head)) return
+    openHead(head)
+  }
+
+  fun onLongPress(head: WebHeadState) {
+    if (!acceptsTouch(head)) return
+    host.onHeadsLongPress()
+  }
+
+  /**
+   * Opens the page of any shown head, front or not, as a screen reader, switch access or a
+   * keyboard asks: no finger holds the stack, so the front-head rule of a touch does not apply. A
+   * closed head or one hidden in the queue opens nothing.
+   */
+  fun openWithoutTouch(head: WebHeadState) {
+    if (head.destroyed || head.queued) return
+    openHead(head)
+  }
+
+  /** Shows the list of heads from any head that is not closed, as a screen reader asks. */
+  fun showListWithoutTouch(head: WebHeadState) {
+    if (head.destroyed) return
+    host.onHeadsLongPress()
+  }
+
+  private fun openHead(head: WebHeadState) {
     if (closeOnOpen()) {
       head.shrinking = true
       scope.launch {
@@ -525,11 +550,6 @@ class WebHeadsController(
       hideTrash()
       host.onHeadClick(head)
     }
-  }
-
-  fun onLongPress(head: WebHeadState) {
-    if (!acceptsTouch(head)) return
-    host.onHeadsLongPress()
   }
 
   private fun acceptsTouch(head: WebHeadState) = !head.destroyed && head.isMaster && !head.queued

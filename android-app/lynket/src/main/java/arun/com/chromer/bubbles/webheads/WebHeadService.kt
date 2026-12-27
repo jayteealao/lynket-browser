@@ -447,7 +447,11 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   }
 
   override fun onOpen(head: WebHeadState) {
-    controller?.onTap(head)
+    controller?.openWithoutTouch(head)
+  }
+
+  override fun onShowList(head: WebHeadState) {
+    controller?.showListWithoutTouch(head)
   }
 
   override fun onClose(head: WebHeadState) {

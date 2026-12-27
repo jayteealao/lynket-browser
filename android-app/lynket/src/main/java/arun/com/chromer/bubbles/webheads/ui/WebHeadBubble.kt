@@ -94,6 +94,9 @@ interface WebHeadGestures {
   /** Opens the page without a touch: screen readers, switch access and keyboards. */
   fun onOpen(head: WebHeadState) {}
 
+  /** Shows the list of heads without a touch, from any head: screen readers, switch access and keyboards. */
+  fun onShowList(head: WebHeadState) = onLongPress(head)
+
   /** Closes the head without dragging it to the trash. */
   fun onClose(head: WebHeadState) {}
 
@@ -207,7 +210,7 @@ fun WebHeadBubble(
         if (gestures != null) {
           role = Role.Button
           onClick(label = openLabel) { gestures.onOpen(head); true }
-          onLongClick(label = listLabel) { gestures.onLongPress(head); true }
+          onLongClick(label = listLabel) { gestures.onShowList(head); true }
           customActions = listOf(CustomAccessibilityAction(closeLabel) { gestures.onClose(head); true })
         }
       }
