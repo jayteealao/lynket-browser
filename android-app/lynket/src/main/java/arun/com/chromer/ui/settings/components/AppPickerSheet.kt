@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import arun.com.chromer.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** The test tag of the app picker's list once it is read: the empty text or the grid. */
+const val APP_PICKER_SETTLED = "app-picker-settled"
 
 /** An app that can handle the picker's intent. */
 data class PickableApp(val component: ComponentName, val label: String, val icon: ImageBitmap?)
@@ -74,7 +79,10 @@ fun pickableApps(context: Context, intent: Intent): List<PickableApp> {
 
 /**
  * The app picker of the secondary browser and favourite share rows: a sheet with a grid of the
- * apps that handle [intent], as the old picker sheet showed them.
+ * apps that handle [intent], as the old picker sheet showed them. A tap on an app reports it to
+ * [onPick] at once; the sheet then slides away and [onDismiss] runs when it is gone, so the caller
+ * closes the sheet only in [onDismiss]. A second tap while it slides away is ignored. The list,
+ * once read, carries the test tag `app-picker-settled` (the empty text or the grid).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,9 +96,19 @@ fun AppPickerSheet(
   val context = LocalContext.current
   var apps by remember { mutableStateOf<List<PickableApp>?>(null) }
   LaunchedEffect(intent) { apps = withContext(Dispatchers.IO) { pickableApps(context, intent) } }
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val scope = rememberCoroutineScope()
+  var closing by remember { mutableStateOf(false) }
+  val pick: (PickableApp) -> Unit = { app ->
+    if (!closing) {
+      closing = true
+      onPick(app)
+      scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+    }
+  }
   ModalBottomSheet(
     onDismissRequest = onDismiss,
-    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    sheetState = sheetState,
     modifier = Modifier.testTag("app-picker"),
   ) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
@@ -109,24 +127,24 @@ fun AppPickerSheet(
       when {
         loaded == null -> Text(
           stringResource(R.string.loading),
-          modifier = Modifier.padding(24.dp),
+          modifier = Modifier.padding(24.dp).testTag("app-picker-loading"),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         loaded.isEmpty() -> Text(
           stringResource(R.string.no_apps_for_choice),
-          modifier = Modifier.padding(24.dp),
+          modifier = Modifier.padding(24.dp).testTag(APP_PICKER_SETTLED),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         else -> LazyVerticalGrid(
           columns = GridCells.Fixed(4),
-          modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp).testTag(APP_PICKER_SETTLED),
           verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           items(loaded, key = { it.component.flattenToString() }) { app ->
             Column(
               horizontalAlignment = Alignment.CenterHorizontally,
               modifier = Modifier
-                .clickable(role = Role.Button) { onPick(app) }
+                .clickable(role = Role.Button) { pick(app) }
                 .padding(8.dp),
             ) {
               app.icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(48.dp)) }
