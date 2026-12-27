@@ -88,10 +88,6 @@ data class RuleResult(val writes: Map<String, Any?>, val dialogs: List<SettingsD
  */
 object SettingsRules {
 
-  /** Aggressive loading is in effect only in web heads mode. */
-  private fun aggressiveLoading(values: SettingsValues) =
-    selectedMode(values) == BrowsingMode.WebHeads && values.bool(AGGRESSIVE_LOADING)
-
   /** The writes and dialogs for setting [key] to [value]. */
   fun change(key: String, value: Any?, current: SettingsValues, canReadUsageStats: Boolean): RuleResult {
     val writes = linkedMapOf(key to value)
@@ -112,7 +108,9 @@ object SettingsRules {
       DYNAMIC_COLOR_APP -> if (value == true && !canReadUsageStats) {
         dialogs += SettingsDialog.UsageAccessForAppColour
       }
-      MERGE_TABS -> if (value == false && aggressiveLoading(current)) {
+      // A stored aggressive loading flag goes off with merge tabs in every mode, so the pair never
+      // reads as aggressive loading without merge tabs when web heads come back.
+      MERGE_TABS -> if (value == false && current.bool(AGGRESSIVE_LOADING)) {
         writes[AGGRESSIVE_LOADING] = false
         dialogs += SettingsDialog.MergeTabsOff
       }
@@ -135,8 +133,10 @@ object SettingsRules {
   }
 
   /**
-   * Choosing a browsing mode. Web heads turn on only with the overlay permission; without it the
-   * explainer shows and web heads stay off. Native bubbles show their beta warning first.
+   * Choosing a browsing mode. Web heads turn on only with the overlay permission: without the
+   * permission nothing is written and the explainer shows; web heads turn on only in
+   * [overlayGranted], which also turns native bubbles off. Native bubbles show their beta warning
+   * first.
    */
   fun chooseMode(mode: BrowsingMode, overlayGranted: Boolean, notificationsAllowed: Boolean): RuleResult =
     when (mode) {
@@ -148,8 +148,8 @@ object SettingsRules {
       BrowsingMode.WebHeads -> if (overlayGranted) {
         overlayGranted(notificationsAllowed)
       } else {
-        // Without the permission web heads stay off: the stored mode is slide over.
-        RuleResult(BrowsingMode.SlideOver.switches(), listOf(SettingsDialog.OverlayPermission))
+        // Without the permission the stored mode stays as it is until the person grants it.
+        RuleResult(emptyMap(), listOf(SettingsDialog.OverlayPermission))
       }
     }
 
@@ -174,18 +174,34 @@ object SettingsRules {
   fun selectedMode(values: SettingsValues): BrowsingMode =
     BrowsingMode.resolve(webHeads = values.bool(WEB_HEAD_ENABLED), nativeBubbles = values.bool(NATIVE_BUBBLES))
 
+  /** Whether Minimize in slide over opens a web head. */
+  fun minimizesToWebHead(values: SettingsValues): Boolean =
+    values.string(SettingsKeyTable.MINIMIZE_BEHAVIOR) == arun.com.chromer.settings.Preferences.MINIMIZE_BEHAVIOR_PREFERENCE_KEY
+
   /**
-   * Whether the row of [key] takes input. The web head rows take input only in web heads mode.
-   * Minimize behavior takes none in native bubble mode, where Minimize always opens a bubble.
+   * Whether web heads can show in the current mode, so their colour, spawn, size and close-on-open
+   * rows apply: in web heads mode, and in slide over when Minimize opens a web head.
+   */
+  fun webHeadRowsInUse(values: SettingsValues): Boolean = when (selectedMode(values)) {
+    BrowsingMode.WebHeads -> true
+    BrowsingMode.SlideOver -> minimizesToWebHead(values)
+    BrowsingMode.NativeBubbles -> false
+  }
+
+  /**
+   * Whether the row of [key] takes input. The web head rows take input while web heads can show
+   * ([webHeadRowsInUse]); aggressive loading only in web heads mode. Minimize behavior takes none in
+   * native bubble mode, where Minimize always opens a bubble. The toolbar colour always takes input,
+   * because it colours the whole app; dynamic colour follows the coloured toolbar switch.
    */
   fun isEnabled(key: String, values: SettingsValues): Boolean = when (key) {
-    SettingsKeyTable.TOOLBAR_COLOR, DYNAMIC_COLOR -> values.bool(TOOLBAR_COLOR_PREF)
+    DYNAMIC_COLOR -> values.bool(TOOLBAR_COLOR_PREF)
     ANIMATION_SPEED -> values.int(ANIMATION_TYPE) != 0
     SettingsKeyTable.WEB_HEADS_COLOR,
     SettingsKeyTable.WEB_HEAD_SPAWN,
     SettingsKeyTable.WEB_HEAD_SIZE,
-    AGGRESSIVE_LOADING,
-    SettingsKeyTable.WEB_HEAD_CLOSE_ON_OPEN -> selectedMode(values) == BrowsingMode.WebHeads
+    SettingsKeyTable.WEB_HEAD_CLOSE_ON_OPEN -> webHeadRowsInUse(values)
+    AGGRESSIVE_LOADING -> selectedMode(values) == BrowsingMode.WebHeads
     SettingsKeyTable.MINIMIZE_BEHAVIOR -> selectedMode(values) != BrowsingMode.NativeBubbles
     else -> true
   }
@@ -212,8 +228,19 @@ object SettingsRules {
     else -> true
   }
 
-  /** The web head groups carry a note while the browsing mode is not web heads (slide over or native bubbles). */
-  fun showsOutsideWebHeadsNotice(values: SettingsValues): Boolean = selectedMode(values) != BrowsingMode.WebHeads
+  /** The Look and feel web heads group carries a note while web heads cannot show ([webHeadRowsInUse]). */
+  fun showsOutsideWebHeadsNotice(values: SettingsValues): Boolean = !webHeadRowsInUse(values)
+
+  /**
+   * The note of the Browsing options web heads group: none in web heads mode; in slide over with
+   * Minimize to a web head, only aggressive loading is out of use; otherwise the whole group is.
+   */
+  @StringRes
+  fun browsingOptionsWebHeadsNotice(values: SettingsValues): Int? = when {
+    selectedMode(values) == BrowsingMode.WebHeads -> null
+    webHeadRowsInUse(values) -> R.string.aggressive_loading_only_in_web_heads
+    else -> R.string.only_used_in_web_heads_mode
+  }
 
   /** The dynamic colour summary of the old screen. */
   @StringRes

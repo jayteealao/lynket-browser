@@ -114,7 +114,7 @@ object SettingsKeyTable {
     SettingsEntry(THEME_MODE, SettingsScreenId.LookAndFeel, R.string.settings_theme, 1, ControlKind.Chips),
     SettingsEntry(USE_WALLPAPER_COLOURS, SettingsScreenId.LookAndFeel, R.string.settings_theme, 2, ControlKind.Switch),
     SettingsEntry(TOOLBAR_COLOR_PREF, SettingsScreenId.LookAndFeel, R.string.personalization, 3, ControlKind.Switch),
-    SettingsEntry(TOOLBAR_COLOR, SettingsScreenId.LookAndFeel, R.string.personalization, 4, ControlKind.Colour, dependsOn = TOOLBAR_COLOR_PREF),
+    SettingsEntry(TOOLBAR_COLOR, SettingsScreenId.LookAndFeel, R.string.personalization, 4, ControlKind.Colour),
     SettingsEntry(DYNAMIC_COLOR, SettingsScreenId.LookAndFeel, R.string.personalization, 5, ControlKind.Switch, dependsOn = TOOLBAR_COLOR_PREF),
     SettingsEntry(DYNAMIC_COLOR_APP, SettingsScreenId.LookAndFeel, R.string.personalization, 6, ControlKind.SubCheckbox, dependsOn = DYNAMIC_COLOR),
     SettingsEntry(DYNAMIC_COLOR_WEB, SettingsScreenId.LookAndFeel, R.string.personalization, 7, ControlKind.SubCheckbox, dependsOn = DYNAMIC_COLOR),
