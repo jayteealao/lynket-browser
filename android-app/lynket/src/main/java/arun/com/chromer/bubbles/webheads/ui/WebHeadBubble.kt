@@ -157,9 +157,12 @@ fun WebHeadBubble(
     head.revealed -> 1f
     else -> 0f
   }
+  // The animator duration scale of the window; 0 is the person's reduced motion setting.
+  val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
   // A new head starts from nothing and springs to its size; the window composes after the head is
-  // revealed, so a state animation would start at its target and skip the entrance.
-  val scaleAnimation = remember(head) { Animatable(if (head.entrancePending) 0f else scaleTarget) }
+  // revealed, so a state animation would start at its target and skip the entrance. With reduced
+  // motion it shows at its size on its first frame.
+  val scaleAnimation = remember(head) { Animatable(if (head.entrancePending && motionScale != 0f) 0f else scaleTarget) }
   LaunchedEffect(head, head.shrinking, head.revealed) {
     head.entrancePending = false
     scaleAnimation.animateTo(
@@ -171,7 +174,8 @@ fun WebHeadBubble(
       },
     )
   }
-  val scale = scaleAnimation.value
+  // Read only in the layers below, so a frame of the entrance redraws them and recomposes nothing.
+  val scale by scaleAnimation.asState()
   val alpha by animateFloatAsState(if (head.shrinking) 0.5f else 1f, tween(WebHeadMotion.CLOSE_ON_OPEN_MS.toInt()), label = "headAlpha")
   val colours = MaterialTheme.colorScheme
   val fill by animateColorAsState(
@@ -181,8 +185,6 @@ fun WebHeadBubble(
   )
   val xRotation by animateFloatAsState(if (head.closing) 180f else 0f, tween(250), label = "closeRotation")
 
-  // The animator duration scale of the window; 0 is the person's reduced motion setting.
-  val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
   val look = headLook(head.pageState, isFront = head.isMaster, reducedMotion = motionScale == 0f, closing = head.closing)
   val sweep by animateFloatAsState(
     targetValue = when (look.ring) {
