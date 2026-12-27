@@ -83,8 +83,13 @@ class SettingsViewModel @Inject constructor(
   val writeFailures: SharedFlow<Unit>
     field = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-  val appLabels: StateFlow<AppLabels>
-    field = MutableStateFlow(AppLabels())
+  /** The app names of the browsing options rows; null until the first read, which starts at once. */
+  val appLabels: StateFlow<AppLabels?>
+    field = MutableStateFlow<AppLabels?>(null)
+
+  init {
+    viewModelScope.launch { loadAppLabels() }
+  }
 
   /** The app's bubble setting in Android, read again by [refreshBubbleSetting]. */
   val bubbleSetting: StateFlow<BubbleSetting>

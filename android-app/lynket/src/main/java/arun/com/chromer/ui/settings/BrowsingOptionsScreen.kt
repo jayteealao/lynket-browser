@@ -146,7 +146,7 @@ private val BottomBarActions = listOf(
 @Composable
 fun BrowsingOptionsContent(
   values: SettingsValues,
-  labels: AppLabels,
+  labels: AppLabels?,
   onBack: () -> Unit,
   onSet: (String, Any?) -> Unit,
   onOpen: (LynketKey) -> Unit,
@@ -169,10 +169,10 @@ fun BrowsingOptionsContent(
           AppRow(
             key = PREFERRED_PACKAGE,
             category = stringResource(R.string.default_provider),
-            name = labels.providerName ?: stringResource(R.string.not_found),
-            packageName = labels.providerPackage,
+            name = if (labels == null) null else labels.providerName ?: stringResource(R.string.not_found),
+            packageName = labels?.providerPackage,
             fallback = Icons.Outlined.Web,
-            missing = labels.providerName == null,
+            missing = labels != null && labels.providerName == null,
             onClick = { onOpen(LynketKey.ProviderSelection) },
           )
         }
@@ -180,8 +180,8 @@ fun BrowsingOptionsContent(
           AppRow(
             key = SECONDARY_BROWSER,
             category = stringResource(R.string.choose_secondary_browser),
-            name = labels.secondaryName ?: stringResource(R.string.not_set),
-            packageName = labels.secondaryPackage,
+            name = if (labels == null) null else labels.secondaryName ?: stringResource(R.string.not_set),
+            packageName = labels?.secondaryPackage,
             fallback = Icons.AutoMirrored.Outlined.OpenInNew,
             onClick = { onPickApp(SECONDARY_BROWSER) },
           )
@@ -190,8 +190,8 @@ fun BrowsingOptionsContent(
           AppRow(
             key = FAV_SHARE,
             category = stringResource(R.string.fav_share_app),
-            name = labels.favShareName ?: stringResource(R.string.not_set),
-            packageName = labels.favSharePackage,
+            name = if (labels == null) null else labels.favShareName ?: stringResource(R.string.not_set),
+            packageName = labels?.favSharePackage,
             fallback = Icons.Outlined.Share,
             onClick = { onPickApp(FAV_SHARE) },
           )
@@ -260,12 +260,15 @@ fun BrowsingOptionsContent(
   }
 }
 
-/** An app preference row: the category above the app's name, with the app's icon. */
+/**
+ * An app preference row: the category above the app's name, with the app's icon. A null [name]
+ * means the names are still being read: the row says "Loading…" with the neutral icon.
+ */
 @Composable
 private fun AppRow(
   key: String,
   category: String,
-  name: String,
+  name: String?,
   packageName: String?,
   fallback: ImageVector,
   onClick: () -> Unit,
@@ -285,7 +288,14 @@ private fun AppRow(
     colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
     overlineContent = { Text(category) },
     headlineContent = {
-      Text(name, color = if (missing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+      Text(
+        name ?: stringResource(R.string.loading),
+        color = when {
+          name == null -> MaterialTheme.colorScheme.onSurfaceVariant
+          missing -> MaterialTheme.colorScheme.error
+          else -> MaterialTheme.colorScheme.onSurface
+        },
+      )
     },
     leadingContent = {
       val bitmap = icon
