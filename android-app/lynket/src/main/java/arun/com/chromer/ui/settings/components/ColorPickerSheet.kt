@@ -23,8 +23,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
 import arun.com.chromer.ui.theme.readableContentColor
+import kotlinx.coroutines.launch
 
 /** The primary colours of the old colour chooser (MaterialDialogs `ColorPalette.PRIMARY_COLORS`). */
 val PrimaryPalette: List<Int> = listOf(
@@ -74,8 +78,10 @@ fun parseHex(text: String): Int? {
 }
 
 /**
- * The colour sheet: the primary palette of the old chooser and a hex field. Done returns the chosen
- * opaque colour; it is disabled while the hex text is not a `#RRGGBB` colour.
+ * The colour sheet: the primary palette of the old chooser and a hex field. Done reports the chosen
+ * opaque colour to [onDone] at once; the sheet then slides away and [onDismiss] runs when it is
+ * gone, so the caller closes the sheet only in [onDismiss]. Done is disabled while the hex text is
+ * not a `#RRGGBB` colour, and a second Done while the sheet slides away is ignored.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,17 +92,26 @@ fun ColorPickerSheet(
   onDismiss: () -> Unit,
   sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
 ) {
+  val scope = rememberCoroutineScope()
+  var closing by remember { mutableStateOf(false) }
   ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.testTag("colour-sheet")) {
-    ColorPickerContent(title, initial, onDone)
+    ColorPickerContent(title, initial) { colour ->
+      if (!closing) {
+        closing = true
+        onDone(colour)
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+      }
+    }
   }
 }
 
+/** The palette and the hex field of the colour sheet; they scroll in a short window or at a large text size. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ColorPickerContent(title: String, initial: Int, onDone: (Int) -> Unit) {
   var hex by rememberSaveable { mutableStateOf(hexOf(initial)) }
   val parsed = remember(hex) { parseHex(hex) }
-  Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
+  Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding().padding(bottom = 16.dp)) {
     Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
     Text(
       stringResource(R.string.color_sheet_body),
