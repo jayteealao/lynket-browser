@@ -12,9 +12,9 @@
 #                CLEAR_TASK finishes every activity of the app whatever its task affinity (its
 #                SIMULATOR.md, "Launch modes"), so the list's own task cannot be shown here. The
 #                mode still opens Settings and the list and keeps the screenshots.
-#   trash        A quick flick of the front head into the trash closes it (one head fewer). The
-#                close animation on the trash is NOT-VERIFIED: the swipe command returns after the
-#                head has settled, so no frame of the close can be taken.
+#   trash        A quick flick of the front head into the trash (single touch events, answered at
+#                once): right after the release the head is read on the trash, where its close
+#                plays (NOT-VERIFIED when no such frame can be read), and then there is one head fewer.
 #   all          Each of the above, in that order.
 # Velocity, the felt flick and a real overlay are only on a phone; positions and frames are proven
 # by the JVM tests (WebHeadsControllerTest, WebHeadEntranceTest, WebHeadListTaskTest).
@@ -225,12 +225,24 @@ trash() {
   [ -n "$size" ] || { notv "trash: the display size is unknown"; return; }
   w="${size% *}"; h="${size#* }"
   local tx=$((w / 2)) ty=$((h - h / 6))
-  # A quick flick: hold, then a short fast move into the magnet, and let go.
-  sim "{\"cmd\":\"swipe\",\"x1\":${head% *},\"y1\":${head#* },\"x2\":$tx,\"y2\":$ty,\"durationMs\":120,\"holdMs\":200}" >/dev/null
+  # A quick flick as single pointer events, each answered at once without settling: down on the
+  # head, three moves into the magnet, up; then the heads are read at once, during the close.
+  local hx=${head% *} hy=${head#* }
+  sim "{\"cmd\":\"touch\",\"action\":\"down\",\"x\":$hx,\"y\":$hy}" >/dev/null
+  for i in 1 2 3; do
+    sim "{\"cmd\":\"touch\",\"action\":\"move\",\"x\":$((hx + (tx - hx) * i / 3)),\"y\":$((hy + (ty - hy) * i / 3))}" >/dev/null
+  done
+  sim "{\"cmd\":\"touch\",\"action\":\"up\",\"x\":$tx,\"y\":$ty}" >/dev/null
+  local on_trash
+  on_trash="$(nodes | awk -F'|' -v tx="$tx" -v ty="$ty" 'index($1, "Web head:") == 1 { dx = $2 - tx; dy = $3 - ty; if (dx * dx + dy * dy <= 3600) { print $2, $3; exit } }')"
   shot trash-released
   sleep 1.5
   shot trash-after
-  notv "trash: the close animation on the trash (the swipe command returns after the head settled, so no frame of the close is taken)"
+  if [ -n "$on_trash" ]; then
+    pass "trash: right after the release the head is on the trash ($on_trash), where its close plays"
+  else
+    notv "trash: no frame of the close on the trash could be read right after the release"
+  fi
   local after
   after="$(heads_open)"
   if [ "${after:-0}" -eq $((count - 1)) ]; then
