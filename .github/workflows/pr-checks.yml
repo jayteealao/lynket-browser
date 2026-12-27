@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest]
-        check: [compose-only, lint, unit-tests, disk-cache-tests, screenshots, release-build]
+        check: [compose-only, lint, unit-tests, disk-cache-tests, screenshots, instrumented-compile, release-build]
         include:
           - check: compose-only
             command: bash android-app/scripts/check-compose-only.sh
@@ -40,6 +40,10 @@ jobs:
             command: cd android-app && ./gradlew :disk-cache:testDebugUnitTest
           - check: screenshots
             command: cd android-app && ./gradlew :lynket:verifyRoborazziDebug
+          # Builds the instrumented tests without running them (no emulator), so a change to a main signature
+          # cannot break src/androidTest unseen.
+          - check: instrumented-compile
+            command: cd android-app && ./gradlew :lynket:assembleDebugAndroidTest
           - check: release-build
             command: cd android-app && ./gradlew :lynket:assembleRelease
     steps:
