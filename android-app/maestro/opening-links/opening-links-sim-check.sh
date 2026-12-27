@@ -111,8 +111,8 @@ contains() { screen | awk -F'|' -v t="$1" 'index($2, t) || index($3, t) { f = 1 
 switch_state() {
   local top bottom
   read -r top bottom < <(screen | awk -F'|' -v t="$1" '$2 == t { split($4, b, " "); print b[2], b[4]; exit }')
-  [ -n "${top:-}" ] || { echo ""; return; }
   shot "$2"
+  [ -n "${top:-}" ] || { echo ""; return; }
   python - "$OUT/$2.png" "$top" "$bottom" <<'PY' 2>/dev/null || echo ""
 import colorsys, sys
 from PIL import Image
@@ -345,7 +345,6 @@ run_update() {
   fi
   stop_session
   if ! start_session base "$BASE_APK"; then nope "update: the simulator did not start on the base build (sim-start-base.log)"; return; fi
-  [ -n "$KEPT_NEW" ] && openwith_base
   view_link "$PAGE_A"; wait_top WebViewActivity 20 > /dev/null; sleep 4
   view_link "$PAGE_B"; wait_top WebViewActivity 20 > /dev/null; sleep 4
   shot update-base-page
@@ -398,7 +397,14 @@ case "$MODE" in
       shortcut) run_shortcut ;;
       deadtab) run_deadtab ;;
       # deadtab first: browser then chooses Web View for the rest of the session.
-      all) run_deadtab; run_openwith; run_browser; run_shortcut; stop_session; run_update; openwith_verdict ;;
+      all)
+        run_deadtab; run_openwith; run_browser; run_shortcut; stop_session
+        # The base build's Open with gets a session of its own, so the update starts clean.
+        if [ -n "$BASE_APK" ] && [ -f "$BASE_APK" ]; then
+          if start_session base-openwith "$BASE_APK"; then openwith_base; else log "openwith: the simulator did not start on the base build (sim-start-base-openwith.log)"; fi
+          stop_session
+        fi
+        run_update; openwith_verdict ;;
     esac
     ;;
 esac
