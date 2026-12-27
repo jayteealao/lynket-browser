@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
@@ -86,6 +87,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.roundToInt
 
 /** What the web view's bars show. [progress] is 0..100; at 100 the progress bar hides. */
 data class WebViewPage(
@@ -201,7 +203,21 @@ fun WebViewScreen(
   Scaffold(
     modifier = modifier.fillMaxSize().testTag("webview-screen"),
     contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top).union(WindowInsets.ime),
-    snackbarHost = { SnackbarHost(snackbars, Modifier.testTag("webview-notice")) },
+    snackbarHost = {
+      // The notice sits above the bottom bar and the navigation bar, and follows the bar as it slides away.
+      val navigationBarBottom = WindowInsets.navigationBars.getBottom(LocalDensity.current)
+      SnackbarHost(
+        snackbars,
+        Modifier
+          .layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val bottomBar = if (failure == null) (bars.bottom.limit + bars.bottom.offset).coerceAtLeast(0f) else 0f
+            val lift = maxOf(navigationBarBottom.toFloat(), bottomBar).roundToInt()
+            layout(placeable.width, placeable.height) { placeable.place(0, -lift) }
+          }
+          .testTag("webview-notice"),
+      )
+    },
     topBar = {
       Column {
         TopAppBar(

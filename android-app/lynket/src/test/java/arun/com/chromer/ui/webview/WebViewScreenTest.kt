@@ -420,6 +420,27 @@ class WebViewScreenTest {
     composeRule.onNodeWithText(notice).assertDoesNotExist()
   }
 
+  /** The notice sits above the bottom bar, whether the bar is shown or has slid away. */
+  @Test
+  fun aNoticeDoesNotCoverTheBottomBar() {
+    val notice = text(R.string.web_view_incognito_shared_cookies)
+    val bars = WebViewBarsState()
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100), bars = bars, notice = notice)
+    composeRule.waitForIdle()
+
+    val noticeBottom = { composeRule.onNodeWithText(notice).fetchSemanticsNode().boundsInRoot.bottom }
+    val barTop = { composeRule.onNodeWithTag("browsing-bottom-bar").fetchSemanticsNode().boundsInRoot.top }
+    assertThat(noticeBottom()).isAtMost(barTop() + 0.5f)
+
+    val shownAt = noticeBottom()
+    composeRule.runOnIdle { bars.onPageScroll(2_000, 0) }
+    composeRule.mainClock.advanceTimeBy(1_000)
+    composeRule.waitForIdle()
+    // The bar slid away below the screen: the notice follows it down, and stays on the screen.
+    assertThat(noticeBottom()).isGreaterThan(shownAt)
+    composeRule.onNodeWithText(notice).assertIsDisplayed()
+  }
+
   @Test
   fun noNoticeShowsWithoutOne() {
     show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100))
