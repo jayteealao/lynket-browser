@@ -131,6 +131,14 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   private val pageTracker = HeadPageTracker(serviceScope)
   private var motionScope: CoroutineScope? = null
 
+  /**
+   * The head size, read once when the heads start: every head and every position uses it, and a
+   * change of the size setting applies from the next start of the web heads.
+   */
+  @VisibleForTesting
+  internal var headDp = WebHeadMotion.HEAD_DP
+    private set
+
   private val headWindows = HashMap<String, OverlayWindow>()
   private var trashWindow: OverlayWindow? = null
 
@@ -248,7 +256,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     val metrics = resources.displayMetrics
     val density = metrics.density
     val viewConfiguration = ViewConfiguration.get(this)
-    val headDp = headSizeDp()
+    headDp = headSizeDp()
     val controller = WebHeadsController(
       host = this,
       scope = scope,
@@ -401,7 +409,7 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   // region Windows
 
   override fun addHeadWindow(head: WebHeadState, x: Int, y: Int) {
-    val size = headSizeDp().dp
+    val size = headDp.dp
     headWindows[head.url] = OverlayWindow(this, overlayOwner, touchable = true, x, y) {
       ChromerThemeFromSettings { WebHeadBubble(head, size, this) }
     }.also { it.add() }
