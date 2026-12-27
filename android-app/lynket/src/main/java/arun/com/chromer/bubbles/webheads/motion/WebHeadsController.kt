@@ -230,6 +230,7 @@ class WebHeadsController(
   private fun forgetFinger() {
     releaseFinger()
     dragging = false
+    caughtInFlight = false
     recentMoves.clear()
   }
 
@@ -240,6 +241,9 @@ class WebHeadsController(
     return resnapAfter
   }
   private var userMovedHead = false
+
+  /** The finger on the master stopped it while it moved, so a release settles it on a wall. */
+  private var caughtInFlight = false
   private var initialDownX = 0
   private var initialDownY = 0
   private var downRawX = 0f
@@ -390,6 +394,15 @@ class WebHeadsController(
     holdFinger(interruptedResnap)
     dragging = false
     recentMoves.clear()
+    // A head in flight stops under the finger: its springs, fling or tuck-in end here, before its
+    // place is read, so the drag starts where the head is.
+    caughtInFlight = head.x.isRunning || head.y.isRunning
+    head.xTarget = null
+    head.yTarget = null
+    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+      head.x.stop()
+      head.y.stop()
+    }
     initialDownX = head.windowX
     initialDownY = head.windowY
     downRawX = rawX
@@ -429,6 +442,8 @@ class WebHeadsController(
     if (!acceptsTouch(head)) return
     val resnapAfterRelease = releaseFinger()
     val dragged = dragging
+    val caught = caughtInFlight
+    caughtInFlight = false
     anchorHeld = false
     var flung = false
     if (dragging && (abs(velocityX) > minFlingVelocity || abs(velocityY) > minFlingVelocity)) {
@@ -459,7 +474,7 @@ class WebHeadsController(
         val here = StackAnchor.of(head.windowX, head.windowY, bounds, dispWidth)
         resnap(if (dragged) here else anchor ?: here)
       }
-    } else if (!flung && userMovedHead) {
+    } else if (!flung && (userMovedHead || caught)) {
       stickToWall(head)
     }
     hideTrash()
@@ -475,6 +490,8 @@ class WebHeadsController(
     if (!acceptsTouch(head)) return
     val resnapAfterRelease = releaseFinger()
     val dragged = dragging
+    val caught = caughtInFlight
+    caughtInFlight = false
     anchorHeld = false
     dragging = false
     recentMoves.clear()
@@ -483,7 +500,7 @@ class WebHeadsController(
     if (resnapAfterRelease) {
       val here = StackAnchor.of(head.windowX, head.windowY, bounds, dispWidth)
       resnap(if (dragged) here else anchor ?: here)
-    } else if (userMovedHead) {
+    } else if (userMovedHead || caught) {
       stickToWall(head)
     }
     hideTrash()
