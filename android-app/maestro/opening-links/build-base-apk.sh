@@ -17,9 +17,20 @@ WT="$(mktemp -d "$TMP_ROOT/lynket-base-XXXXXX")" || { echo "no scratch folder" >
 rmdir "$WT"   # git worktree add makes the folder itself.
 
 cleanup() {
-  # Only the worktree this script added is removed.
-  git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1 || rm -rf "$WT"
-  git -C "$REPO" worktree prune >/dev/null 2>&1 || true
+  # Only the worktree this script added is removed; no other worktree entry is touched.
+  if ! git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1; then
+    rm -rf "$WT" 2>/dev/null
+    git -C "$REPO" worktree list --porcelain 2>/dev/null | tr -d '\r' > "$OUT/base-worktrees.txt"
+    case "$(cat "$OUT/base-worktrees.txt")" in
+      *"$WT"*) echo "the scratch worktree entry for $WT is left (git worktree remove failed); remove it with: git worktree remove --force $WT" | tee "$OUT/base-cleanup.txt" >&2 ;;
+    esac
+  fi
+  # On Windows a running Gradle daemon can hold files, and then a part of the folder stays.
+  if [ -e "$WT" ]; then
+    echo "a part of the scratch folder $WT is left (a process holds files in it)" | tee -a "$OUT/base-cleanup.txt" >&2
+  else
+    echo "scratch worktree $WT removed" > "$OUT/base-cleanup.txt"
+  fi
 }
 trap cleanup EXIT
 

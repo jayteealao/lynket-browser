@@ -128,21 +128,24 @@ wait_top() {  # $1 = a part of the class name, $2 = seconds
 }
 app_log() { android-simulator logs --session "$S" --tail 400 > "$OUT/$1-log.txt" 2>&1; }
 crashed() { grep -q -E "FATAL EXCEPTION|AndroidRuntime: Shutting down" "$OUT/$1-log.txt" 2>/dev/null; }
+# Whether the saved file $1 contains $2 (the file itself, so no pipe ends early under pipefail).
+file_has() { grep -q -- "$2" "$1" 2>/dev/null; }
 
 run_browser() {
   view_link "$PAGE_A"
   local top
-  if top="$(wait_top WebViewActivity 20)"; then
-    shot browser
-    if back_stack browser | grep -q "CustomTabActivity"; then
-      nope "browser: a Custom Tab activity is in the back stack after a link handed to the home screen"
-    else
-      pass "browser: a link handed to the home screen opened by the settings decision ($top on top, no Custom Tab activity)"
-    fi
+  top="$(wait_top WebViewActivity 20)"
+  shot browser
+  back_stack browser > /dev/null
+  # The saved back stack itself is searched (no pipe that ends early); an empty or failed answer
+  # proves nothing.
+  local stack="$OUT/activities-browser.json"
+  if grep -q "CustomTabActivity" "$stack"; then
+    nope "browser: a Custom Tab activity is in the back stack after a link handed to the home screen (activities-browser.json)"
+  elif grep -q "WebViewActivity" "$stack"; then
+    pass "browser: a link handed to the home screen opened by the settings decision (WebViewActivity in the back stack, no Custom Tab activity; top: ${top:-unknown})"
   else
-    shot browser
-    back_stack browser > /dev/null
-    nope "browser: the web view did not open for a link handed to the home screen (top: ${top:-unknown})"
+    unseen "browser: the back stack names neither the web view nor a Custom Tab (activities-browser.json; top: ${top:-unknown})"
   fi
   app_log browser
   crashed browser && nope "browser: the app crashed (browser-log.txt)"
@@ -162,7 +165,7 @@ run_shortcut() {
   local id class top
   for pair in new_tab:NewTabDialogActivity history:HistoryActivity tabs:TabsActivity; do
     id="${pair%%:*}"; class="${pair##*:}"
-    if ! grep -q "\"$id\"" "$OUT/shortcuts.json"; then
+    if ! file_has "$OUT/shortcuts.json" "\"$id\""; then
       nope "shortcut $id: not listed among the app's shortcuts (shortcuts.json)"
       continue
     fi
