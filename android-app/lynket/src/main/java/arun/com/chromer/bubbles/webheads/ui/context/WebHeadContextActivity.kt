@@ -98,8 +98,10 @@ class WebHeadContextActivity : BaseActivity(), WebHeadContextActions {
     finish()
     // The head's own mode and AMP state: an incognito head opens incognito.
     val row = rows.firstOrNull { it.website.url == website.url }
+    // Opened as a tap on the head opens it, from a context that is not an activity: the page gets a
+    // task of its own and never joins the list's task, which the next opening of the list clears.
     tabsManager.openUrl(
-      this,
+      applicationContext,
       row?.website ?: website,
       fromApp = true,
       fromWebHeads = true,
