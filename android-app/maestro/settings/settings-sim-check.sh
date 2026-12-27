@@ -36,7 +36,10 @@ mkdir -p "$OUT"
 OUT="$(hostpath "$(cd "$OUT" && pwd)")"
 LOG="$OUT/sim-check.txt"
 : > "$LOG"
-export COMPOSE_PREVIEW_CHROMIUM="${COMPOSE_PREVIEW_CHROMIUM:-C:/Program Files/Google/Chrome/Application/chrome.exe}"
+# Chrome renders the pages of the simulator; the Windows install is the default only where it exists.
+if [ -z "${COMPOSE_PREVIEW_CHROMIUM:-}" ] && [ -f "C:/Program Files/Google/Chrome/Application/chrome.exe" ]; then
+  export COMPOSE_PREVIEW_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe"
+fi
 
 MAIN="arun.com.chromer.MainActivity"
 PACKAGE="arun.com.chromer.debug"
@@ -56,7 +59,7 @@ result() {
 
 STARTED=""
 on_exit() {
-  [ -n "$STARTED" ] && android-simulator stop --session "$S" >/dev/null 2>&1
+  [ -n "${S:-}" ] && android-simulator stop --session "$S" >/dev/null 2>&1
   return 0
 }
 trap on_exit EXIT
