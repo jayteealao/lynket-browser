@@ -21,11 +21,10 @@
 // Phase 7: Converted to Kotlin
 package arun.com.chromer.data.webarticle.model
 
-import android.graphics.Color
 import android.os.Parcel
 import android.os.Parcelable
 import androidx.annotation.ColorInt
-import arun.com.chromer.shared.Constants
+import arun.com.chromer.data.website.model.CssColor
 import arun.com.chromer.util.parser.extraction.ExtractedArticle
 import arun.com.chromer.util.parser.extraction.legacyText
 import org.jsoup.Jsoup
@@ -97,13 +96,7 @@ class WebArticle() : Parcelable {
     }
 
     @ColorInt
-    fun themeColor(): Int {
-        return try {
-            Color.parseColor(themeColor)
-        } catch (e: Exception) {
-            Constants.NO_COLOR
-        }
-    }
+    fun themeColor(): Int = CssColor.parse(themeColor)
 
     override fun describeContents(): Int = 0
 

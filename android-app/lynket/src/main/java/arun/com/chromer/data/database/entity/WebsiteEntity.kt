@@ -11,13 +11,12 @@
 
 package arun.com.chromer.data.database.entity
 
-import android.graphics.Color
 import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.Index
 import androidx.room3.PrimaryKey
+import arun.com.chromer.data.website.model.CssColor
 import arun.com.chromer.data.website.model.Website
-import arun.com.chromer.shared.Constants
 
 /**
  * Phase 1.3: Room entity for Website/History data
@@ -117,14 +116,4 @@ fun WebsiteEntity.toWebsite(): Website {
 /**
  * Helper to parse theme color safely
  */
-fun WebsiteEntity.themeColorInt(): Int {
-    return try {
-        if (themeColor != null) {
-            Color.parseColor(themeColor)
-        } else {
-            Constants.NO_COLOR
-        }
-    } catch (e: Exception) {
-        Constants.NO_COLOR
-    }
-}
+fun WebsiteEntity.themeColorInt(): Int = CssColor.parse(themeColor)

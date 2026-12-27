@@ -23,7 +23,6 @@
 package arun.com.chromer.data.website.model
 
 import android.database.Cursor
-import android.graphics.Color
 import android.net.Uri
 import android.os.Parcel
 import android.os.Parcelable
@@ -31,7 +30,6 @@ import android.text.TextUtils
 import androidx.annotation.ColorInt
 import arun.com.chromer.data.database.legacy.HistoryTable
 import arun.com.chromer.data.webarticle.model.WebArticle
-import arun.com.chromer.shared.Constants.NO_COLOR
 import arun.com.chromer.util.parser.extraction.ExtractedArticle
 import java.util.Objects
 
@@ -104,13 +102,7 @@ class Website() : Parcelable {
     }
 
     @ColorInt
-    fun themeColor(): Int {
-        return try {
-            Color.parseColor(themeColor)
-        } catch (e: Exception) {
-            NO_COLOR
-        }
-    }
+    fun themeColor(): Int = CssColor.parse(themeColor)
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
