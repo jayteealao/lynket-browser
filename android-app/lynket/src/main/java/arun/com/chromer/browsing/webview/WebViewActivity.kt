@@ -107,6 +107,9 @@ open class WebViewActivity : BrowsingActivity() {
   lateinit var incognitoWebProfile: IncognitoWebProfile
 
   @Inject
+  lateinit var downloadHostCheck: DownloadHostCheck
+
+  @Inject
   @ApplicationScope
   lateinit var appScope: CoroutineScope
 
@@ -456,6 +459,9 @@ open class WebViewActivity : BrowsingActivity() {
     val app = applicationContext
     appScope.launch {
       val started = runCatching {
+        // The cookie goes only with a request that stays on its host: the system sends a request's
+        // headers again on each redirect.
+        val cookies = download.cookies?.takeIf { download.hasStayingHost(it) }
         val request = with(download) { downloadRequest(url, userAgent, contentDisposition, mimeType, cookies) }!!
         app.getSystemService(DownloadManager::class.java)!!.enqueue(request)
       }.onFailure { Timber.e(it, "Download refused") }.isSuccess
@@ -467,6 +473,8 @@ open class WebViewActivity : BrowsingActivity() {
       withContext(Dispatchers.Main) { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
     }
   }
+
+  private fun PageDownload.hasStayingHost(cookies: String) = runCatching { downloadHostCheck.staysOnHost(url, userAgent, cookies) }.getOrDefault(false)
 
   /** Opens a link that is not the WebView's own: in the same page, in another app, or a message. */
   private fun openPageLink(link: PageLink) {
