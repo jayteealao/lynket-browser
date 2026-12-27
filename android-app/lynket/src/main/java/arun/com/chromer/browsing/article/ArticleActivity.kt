@@ -57,6 +57,7 @@ import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.tabs.putPrivacy
+import arun.com.chromer.ui.reader.ReaderDismissDirection
 import arun.com.chromer.ui.reader.ReaderScreen
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
@@ -123,6 +124,7 @@ class ArticleActivity : BrowsingActivity() {
             savedTextSizeIncrement = saved,
             accent = accent,
             onClose = ::finish,
+            onDragClose = ::closeByDrag,
             onMenuItem = { menuDelegate.handleItemSelected(it.id) },
             onRetry = viewModel::retry,
             onOpenInBrowser = { openInBrowser(url) },
@@ -165,11 +167,28 @@ class ArticleActivity : BrowsingActivity() {
   /** True once the reader rose with the slide; a reader that closes before that leaves as the system does. */
   private var slidIn = false
 
+  /** True when a pull up past the article's end closes the reader, so it leaves through the top edge. */
+  private var leavesUpward = false
+
+  /**
+   * A drag past the article's edge closes the reader in the drag's direction: pulled up, it leaves
+   * through the top edge; pulled down, it leaves through the bottom edge as Close and Back do.
+   */
+  internal fun closeByDrag(direction: ReaderDismissDirection) {
+    if (direction == ReaderDismissDirection.Up) {
+      leavesUpward = true
+      if (slidIn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, R.anim.reader_leave_up)
+      }
+    }
+    finish()
+  }
+
   override fun finish() {
     super.finish()
     if (slidIn && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
       @Suppress("DEPRECATION") // sdlc-debt: the call API 34 replaced with overrideActivityTransition, kept for older Android; drop it with minSdk 34
-      overridePendingTransition(0, R.anim.reader_slide_down)
+      overridePendingTransition(0, if (leavesUpward) R.anim.reader_leave_up else R.anim.reader_slide_down)
     }
   }
 
