@@ -12,6 +12,8 @@
 package arun.com.chromer.bubbles.webheads
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Looper
@@ -62,7 +64,11 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
   private val repository = mockk<WebsiteRepository>(relaxed = true) {
     every { lookUpWebsite(any(), any()) } answers { lookupOf(firstArg()) }
     every { fetchWebsite(any(), any()) } answers { fetchOf(firstArg()) }
-    every { getWebsiteRoundIconAndColor(any(), any()) } returns Pair.create(mockk<Drawable>(), NO_COLOR)
+    // A real icon: a mock drawable throws when the service draws it, and the service then marks the
+    // head's page as failed, racing the cases that expect it to keep loading.
+    every { getWebsiteRoundIconAndColor(any(), any()) } answers {
+      Pair.create<Drawable, Int>(BitmapDrawable(application.resources, Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)), NO_COLOR)
+    }
   }
 
   @Synchronized
