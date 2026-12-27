@@ -58,6 +58,9 @@ import arun.com.chromer.util.Utils
 import arun.com.chromer.util.WebUrl
 import arun.com.chromer.ui.article.ArticleScreen
 import arun.com.chromer.ui.browser.BrowserScreen
+import arun.com.chromer.ui.browser.rememberTabsManager
+import arun.com.chromer.data.website.model.Website
+import arun.com.chromer.shared.Privacy
 import arun.com.chromer.ui.history.HistoryScreen
 import arun.com.chromer.ui.home.HomeScreen
 import arun.com.chromer.ui.providerselection.ProviderSelectionScreen
@@ -112,10 +115,24 @@ fun LynketNavDisplay(
         if (WebUrl.parseOrNull(key.url) == null) {
           LinkErrorScreen(url = key.url, onBack = dropUnlessResumed { navigator.back() })
         } else {
-          BrowserScreen(url = key.url, navigator = navigator)
+          val context = LocalContext.current
+          val tabsManager = rememberTabsManager()
+          BrowserScreen(
+            url = key.url,
+            onOpen = { tabsManager.openUrl(context, Website(it), privacy = Privacy.Normal) },
+            onDone = navigator::back,
+          )
         }
       }
-      entry<LynketKey.Article>(metadata = linkScreenSlide()) { key -> ArticleScreen(url = key.url, navigator = navigator) }
+      entry<LynketKey.Article>(metadata = linkScreenSlide()) { key ->
+        val context = LocalContext.current
+        val tabsManager = rememberTabsManager()
+        ArticleScreen(
+          url = key.url,
+          onOpen = { tabsManager.openArticle(context, Website(it), newTab = false, privacy = Privacy.Normal) },
+          onDone = navigator::back,
+        )
+      }
       entry<LynketKey.BrowsingMode> { BrowsingModeScreen(navigator = navigator) }
       entry<LynketKey.LookAndFeel> { LookAndFeelScreen(navigator = navigator) }
       entry<LynketKey.BrowsingOptions> { BrowsingOptionsScreen(navigator = navigator) }

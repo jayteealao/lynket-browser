@@ -11,40 +11,31 @@
 
 package arun.com.chromer.ui.article
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import arun.com.chromer.browsing.article.ArticleActivity
-import arun.com.chromer.ui.navigation.LynketNavigator
 import timber.log.Timber
 
 /**
- * The Article key hands the address to [ArticleActivity], which shows the Compose reader, and
- * leaves the back stack. It draws nothing of its own.
+ * The Article key hands the address to [onOpen], which opens it in the reader (an open reader of
+ * the page comes forward), then calls [onDone] to leave the back stack. It draws nothing of its own.
  */
 @Composable
 fun ArticleScreen(
   url: String,
-  navigator: LynketNavigator
+  onOpen: (String) -> Unit,
+  onDone: () -> Unit,
 ) {
-  val context = LocalContext.current
   LaunchedEffect(url) {
     try {
-      context.startActivity(
-        Intent(context, ArticleActivity::class.java).apply {
-          data = Uri.parse(url)
-          flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-      )
+      onOpen(url)
     } catch (e: Exception) {
-      Timber.e(e, "Could not open the reader for %s", url)
+      // No address in the log.
+      Timber.e(e, "Could not open the reader")
     }
-    navigator.back()
+    onDone()
   }
   Box(Modifier.fillMaxSize())
 }
