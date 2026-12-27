@@ -33,6 +33,7 @@ import arun.com.chromer.settings.Preferences
 import arun.com.chromer.util.Utils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +50,11 @@ constructor(
   private val preferences: Preferences,
 ) {
   private val suggestionsDebounce = 200L
+
+  private companion object {
+    /** How long the search engine is awaited before it counts as not Google. */
+    const val ENGINE_READ_TIMEOUT_MS = 500L
+  }
 
   /**
    * Trims and filters empty strings in stream.
@@ -90,15 +96,20 @@ constructor(
   fun Flow<String>.suggestionsTransformer(webSuggestions: Boolean = true): Flow<Pair<SuggestionType, List<SuggestionItem>>> =
     this.emptyStringFilter()
       .flatMapLatest { query ->
-        val asksGoogle = webSuggestions && !preferences.fullIncognitoMode() &&
-          preferences.searchEngineChanges().first() == SearchProviders.GOOGLE
+        val mayAskGoogle = webSuggestions && !preferences.fullIncognitoMode()
         listOfNotNull(
           deviceSuggestions().map { COPY to it },
-          if (asksGoogle) {
-            flow { emit(query) }
-              .googleTransformer()
-              .map { GOOGLE to it }
-              .flowOn(Dispatchers.IO)
+          if (mayAskGoogle) {
+            // The engine is read inside this branch, so an unreadable preferences snapshot holds
+            // back only Google (treated as another engine after the wait), never the other rows.
+            flow {
+              val engine = withTimeoutOrNull(ENGINE_READ_TIMEOUT_MS) {
+                preferences.searchEngineChanges().first()
+              }
+              if (engine == SearchProviders.GOOGLE) {
+                emitAll(flow { emit(query) }.googleTransformer().map { GOOGLE to it })
+              }
+            }.flowOn(Dispatchers.IO)
           } else {
             null
           },

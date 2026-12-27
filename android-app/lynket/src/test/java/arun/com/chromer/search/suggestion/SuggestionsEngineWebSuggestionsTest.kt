@@ -27,6 +27,8 @@ import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -56,9 +58,12 @@ class SuggestionsEngineWebSuggestionsTest {
   private val history = mockk<HistoryRepository> { coEvery { search(any()) } returns emptyList() }
   private var incognito = false
   private var engineName = SearchProviders.GOOGLE
+  private var engineUnreadable = false
   private val preferences = mockk<Preferences> {
     every { fullIncognitoMode() } answers { incognito }
-    every { searchEngineChanges() } answers { flowOf(engineName) }
+    every { searchEngineChanges() } answers {
+      if (engineUnreadable) flow { awaitCancellation() } else flowOf(engineName)
+    }
   }
   private val engine = SuggestionsEngine(application, history, preferences)
 
@@ -109,6 +114,17 @@ class SuggestionsEngineWebSuggestionsTest {
 
     val emitted = suggestionsFor("kotlin", webSuggestions = true)
 
+    assertThat(emitted.map { it.first }).doesNotContain(SuggestionType.GOOGLE)
+    coVerify(exactly = 0) { GoogleSuggestionsApi.getSuggestions(any(), any()) }
+  }
+
+  @Test
+  fun withAnUnreadableEngineTheClipboardAndHistoryRowsStillCome() = runTest {
+    engineUnreadable = true
+
+    val emitted = suggestionsFor("kotlin", webSuggestions = true)
+
+    assertThat(emitted.map { it.first }).contains(SuggestionType.HISTORY)
     assertThat(emitted.map { it.first }).doesNotContain(SuggestionType.GOOGLE)
     coVerify(exactly = 0) { GoogleSuggestionsApi.getSuggestions(any(), any()) }
   }
