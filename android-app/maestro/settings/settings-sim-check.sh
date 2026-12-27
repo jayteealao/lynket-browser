@@ -12,9 +12,10 @@
 #                    lines written after the taps are read for the app's notification settings page.
 #                    NOT-VERIFIED when the simulator cannot refuse the permission, shows the overlay
 #                    explainer instead, or names no page.
-#   sheets           Look and feel, the opening animation sheet: a choice is picked, and screenshots are
-#                    taken at once and 1 s later. PASS when the sheet is still in the first hierarchy and
-#                    gone in the second; NOT-VERIFIED when the first hierarchy came too late to see it.
+#   sheets           Look and feel, the opening animation sheet (told by its choice "None"): a choice is
+#                    picked, and screenshots are taken at once and 1 s later. PASS when the sheet is still
+#                    in the first hierarchy and gone in the second; NOT-VERIFIED when the first hierarchy
+#                    came too late to see it.
 #   all              Every mode above, in one session.
 #
 # Usage: maestro/settings/settings-sim-check.sh <apk> <evidence-dir> <probe|default-browser|notifications|sheets|all>   (from android-app/)
@@ -188,8 +189,17 @@ run_notifications() {
 run_sheets() {
   open_settings LookAndFeel
   wait_id look-and-feel 20 || { unseen "sheets: Look and feel did not open"; return; }
+  # The row sits below the first screen: swipe up until it is drawn.
+  for _ in 1 2 3 4; do
+    has_text "Opening animation" && break
+    sim '{"cmd":"swipe","x1":270,"y1":800,"x2":270,"y2":400,"durationMs":400,"steps":20}' >/dev/null
+    sleep 1
+  done
   tap_text "Opening animation"
-  if ! wait_id list-dialog 10; then unseen "sheets: the opening animation sheet did not open"; shot sheets; return; fi
+  # The sheet is told by its own choice "None" (the simulator gives no test tags inside the sheet's window).
+  local opened=""
+  for _ in $(seq 1 10); do has_text "None" && { opened=1; break; }; sleep 1; done
+  if [ -z "$opened" ]; then unseen "sheets: the opening animation sheet did not open"; shot sheets; return; fi
   tap_text "Slide Up"
   local first second
   first="$(screen)"
@@ -197,9 +207,9 @@ run_sheets() {
   sleep 1
   second="$(screen)"
   shot sheets-after-1s
-  if holds "$second" list-dialog; then
+  if holds "$second" "" "None"; then
     nope "sheets: the sheet is still open 1 s after the pick"
-  elif holds "$first" list-dialog; then
+  elif holds "$first" "" "None"; then
     pass "sheets: the sheet was still on screen right after the pick and gone 1 s later"
   else
     unseen "sheets: the first hierarchy after the tap came too late to see the sheet leave"
