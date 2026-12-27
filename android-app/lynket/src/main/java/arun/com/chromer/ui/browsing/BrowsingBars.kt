@@ -68,6 +68,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import arun.com.chromer.R
@@ -146,7 +147,8 @@ fun BrowsingBottomBar(
   if (items.isEmpty()) return
   Surface(color = containerColour, contentColor = contentColour, modifier = modifier.fillMaxWidth().testTag("browsing-bottom-bar")) {
     BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
-      val labelStyle = bottomBarLabelStyle(items, MaterialTheme.typography.labelSmall, constraints.maxWidth / items.size)
+      val itemWidthPx = constraints.maxWidth / items.size
+      val labelStyle = bottomBarLabelStyle(items, MaterialTheme.typography.labelSmall, itemWidthPx)
       Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
         items.forEach { item ->
           Column(
@@ -164,7 +166,7 @@ fun BrowsingBottomBar(
               item.title,
               style = labelStyle,
               color = contentColour,
-              textAlign = TextAlign.Center,
+              textAlign = bottomBarLabelAlign(item.title, labelStyle, itemWidthPx),
               maxLines = 2,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.testTag(menuTag(item) + "-label"),
@@ -173,6 +175,21 @@ fun BrowsingBottomBar(
         }
       }
     }
+  }
+}
+
+/**
+ * A label that needs two lines centres both; a label on one line keeps the start alignment, which
+ * draws it exactly as the one-line bar always did.
+ */
+@Composable
+private fun bottomBarLabelAlign(title: String, style: TextStyle, itemWidthPx: Int): TextAlign {
+  val measurer = rememberTextMeasurer()
+  val density = LocalDensity.current
+  return remember(title, style, itemWidthPx, density) {
+    if (itemWidthPx <= 0) return@remember TextAlign.Unspecified
+    val lines = measurer.measure(title, style, maxLines = 2, constraints = Constraints(maxWidth = itemWidthPx), density = density).lineCount
+    if (lines > 1) TextAlign.Center else TextAlign.Unspecified
   }
 }
 
