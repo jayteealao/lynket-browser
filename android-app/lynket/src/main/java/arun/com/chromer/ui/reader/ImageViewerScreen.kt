@@ -223,9 +223,12 @@ fun ImageViewerScreen(
             // during the animation takes over from it where it is.
             detectTapGestures(onDoubleTap = { tap ->
               hintSeen = true
+              // The target and the change are both taken at the tap, so the animation and the
+              // settle agree even when two double taps come close together.
               val target = zoom.doubleTapTarget()
+              val factor = target / zoom.scale
               scope.launch {
-                transformState.animateZoomBy(zoom.doubleTapFactor(), DoubleTapZoomSpring, centroid = tap)
+                transformState.animateZoomBy(factor, DoubleTapZoomSpring, centroid = tap)
                 zoom.settleScale(target)
               }
             })
