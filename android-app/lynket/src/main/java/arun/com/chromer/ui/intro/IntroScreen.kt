@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -231,20 +232,23 @@ private fun IntroBottomBar(
       val height = maxOf(s.height, d.height, e.height).coerceAtLeast(constraints.minHeight)
       // Relative places mirror the bar in a right-to-left language, as a Row does.
       layout(width, height) {
-        s.placeRelative(0, (height - s.height) / 2)
-        e.placeRelative(width - e.width, (height - e.height) / 2)
+        // Centred with the rounding of a Row's centre arrangement and alignment, so the one-line bar
+        // lands on the same pixels as the Row it replaced.
+        val middle = Alignment.CenterVertically
+        s.placeRelative(0, middle.align(s.height, height))
+        e.placeRelative(width - e.width, middle.align(e.height, height))
         val gap = width - s.width - e.width
-        d.placeRelative(s.width + (gap - d.width) / 2, (height - d.height) / 2)
+        d.placeRelative(s.width + Alignment.CenterHorizontally.align(d.width, gap, LayoutDirection.Ltr), middle.align(d.height, height))
       }
     } else {
       val spacing = 8.dp.roundToPx()
       val buttons = maxOf(s.height, e.height)
       val height = (d.height + spacing + buttons).coerceAtLeast(constraints.minHeight)
       layout(width, height) {
-        d.placeRelative((width - d.width) / 2, 0)
+        d.placeRelative(Alignment.CenterHorizontally.align(d.width, width, LayoutDirection.Ltr), 0)
         val top = d.height + spacing
-        s.placeRelative(0, top + (buttons - s.height) / 2)
-        e.placeRelative(width - e.width, top + (buttons - e.height) / 2)
+        s.placeRelative(0, top + Alignment.CenterVertically.align(s.height, buttons))
+        e.placeRelative(width - e.width, top + Alignment.CenterVertically.align(e.height, buttons))
       }
     }
   }
