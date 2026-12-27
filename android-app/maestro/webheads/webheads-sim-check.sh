@@ -2,14 +2,18 @@
 # Web heads in android-simulator (no emulator, no device). One session of its own, stopped on exit.
 #   probe        Starts the web heads service with a link and looks for "Web head:" in the
 #                hierarchy. With no overlay window shown, every mode asked for is NOT-VERIFIED.
-#   entrance     A new link: screenshots at about 0, 100 and 600 ms; the head must change between
-#                100 and 600 ms (it grows in). Frames that come too late to tell are NOT-VERIFIED.
+#   entrance     A new link: screenshots before it and at about 100 and 600 ms; the area the head
+#                covers (pixels that differ from the frame before the link, around the head) must
+#                be smaller at 100 ms than at 600 ms (it grows in). Without Pillow, or with frames
+#                that come too late to tell, it is NOT-VERIFIED.
 #   close-front  Three links; the front head is closed from the web head list; the next head must
 #                rest where the front head rested (within 30 px), not in a corner.
-#   list-task    Settings open, then the web head list and Back: Settings is still there. Then a
-#                page opened from the list, the list opened again and closed: the page is still there.
-#   trash        A quick flick of the head into the trash: right after the release the head sits on
-#                the trash (its close plays there), and a moment later it is gone.
+#   list-task    The Settings screen open (its Browsing mode row), then the web head list and Back:
+#                the Settings screen is still there. Then, with Merge tabs on (the default), a page
+#                opened from the list stays when the list opens again; Merge tabs off is
+#                NOT-VERIFIED here (WebHeadListTaskTest covers it).
+#   trash        A quick flick of the front head into the trash: right after the release it sits on
+#                the trash (its close plays there), and a moment later there is one head fewer.
 #   all          Each of the above, in that order.
 # Velocity, the felt flick and a real overlay are only on a phone; positions and frames are proven
 # by the JVM tests (WebHeadsControllerTest, WebHeadEntranceTest, WebHeadListTaskTest).
@@ -122,19 +126,42 @@ probe() {
   nodes > "$OUT/probe-nodes.txt"
 }
 
+# The number of pixels of $2 that differ from $1 in the box of half-size $5 around ($3, $4), or nothing.
+changed_area() {
+  python - "$1" "$2" "$3" "$4" "$5" <<'PY' 2>/dev/null
+import sys
+from PIL import Image, ImageChops
+a, b = Image.open(sys.argv[1]).convert("RGB"), Image.open(sys.argv[2]).convert("RGB")
+x, y, r = int(sys.argv[3]), int(sys.argv[4]), int(sys.argv[5])
+box = (max(0, x - r), max(0, y - r), min(a.width, x + r), min(a.height, y + r))
+diff = ImageChops.difference(a.crop(box), b.crop(box)).convert("L")
+print(sum(1 for v in diff.getdata() if v > 24))
+PY
+}
+
 entrance() {
+  # The new head spawns at the stack's place, on top of the front head there: close every head
+  # first, so the frame before the link shows none.
+  sim "{\"cmd\":\"broadcast\",\"intent\":{\"action\":\"close_service\",\"package\":\"$PKG\"}}" >/dev/null
+  sleep 2
+  shot entrance-before
   send_link "https://example.com/entrance"
-  shot entrance-0
   sleep 0.1
   shot entrance-100
   sleep 0.5
   shot entrance-600
-  if [ ! -f "$OUT/entrance-100.png" ] || [ ! -f "$OUT/entrance-600.png" ]; then
-    notv "entrance: no screenshots"
-  elif cmp -s "$OUT/entrance-100.png" "$OUT/entrance-600.png"; then
-    notv "entrance: the frames at 100 and 600 ms are the same; the screenshots came too late to see the entrance"
+  local at
+  at="$(centre_of 'Web head:')"
+  [ -n "$at" ] || { notv "entrance: no head found after the link"; return; }
+  local early late
+  early="$(changed_area "$OUT/entrance-before.png" "$OUT/entrance-100.png" ${at% *} ${at#* } 120)"
+  late="$(changed_area "$OUT/entrance-before.png" "$OUT/entrance-600.png" ${at% *} ${at#* } 120)"
+  if [ -z "$early" ] || [ -z "$late" ]; then
+    notv "entrance: no screenshots or no Pillow to measure them"
+  elif [ "$late" -gt 0 ] && [ $((early * 10)) -lt $((late * 9)) ]; then
+    pass "entrance: the head covers $early px at about 100 ms and $late px at about 600 ms (it grows in)"
   else
-    pass "entrance: the head changes between 100 and 600 ms"
+    notv "entrance: the head covers $early px at about 100 ms and $late px at about 600 ms; the frames came too late to see the entrance"
   fi
 }
 
@@ -170,7 +197,8 @@ close_front() {
 
 list_task() {
   sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"$MAIN\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\",\"FLAG_ACTIVITY_CLEAR_TOP\"],\"extras\":{\"arun.com.chromer.extra.DESTINATION\":\"Settings\"}}}" >/dev/null
-  if ! wait_label "Settings" 15; then notv "list-task: Settings did not open"; return; fi
+  # Browsing mode is a row of the Settings screen only, not of the home or its drawer.
+  if ! wait_label "Browsing mode" 15; then notv "list-task: the Settings screen did not open"; return; fi
   [ -n "$(centre_of 'Web head:')" ] || send_link "https://example.com/list"
   sleep 1
   open_list
@@ -179,7 +207,7 @@ list_task() {
   sim back >/dev/null
   sleep 1
   shot list-task-after
-  if wait_label "Settings" 5; then pass "list-task: Settings is still there after the list"; else nope "list-task: Settings is gone after the list"; fi
+  if wait_label "Browsing mode" 5; then pass "list-task: the Settings screen is still there after the list"; else nope "list-task: the Settings screen is gone after the list"; fi
 
   # A page opened from the list stays when the list opens again.
   open_list
@@ -199,18 +227,22 @@ list_task() {
   sleep 1
   sim activities > "$OUT/list-task-page-after.json"
   if rg -q "$page" "$OUT/list-task-page-after.json"; then
-    pass "list-task: the page opened from the list ($page) is still there after the list opened again"
+    pass "list-task: with Merge tabs on (the default), the page opened from the list ($page) is still there after the list opened again"
   else
-    nope "list-task: the page opened from the list ($page) is gone after the list opened again"
+    nope "list-task: with Merge tabs on (the default), the page opened from the list ($page) is gone after the list opened again"
   fi
+  notv "list-task: a page opened from the list with Merge tabs off is not driven here (WebHeadListTaskTest covers its task flag)"
 }
 
 trash() {
   [ -n "$(centre_of 'Web head:')" ] || send_link "https://example.com/trash"
   sleep 2
-  local head size w h
+  local head size w h count
   head="$(head_at ', 1 of ')"
   [ -n "$head" ] || { notv "trash: no front head found"; return; }
+  # How many heads are open, from the front head's ", 1 of N".
+  heads_open() { nodes | awk -F'|' 'index($1, "Web head:") == 1 && match($1, /, 1 of [0-9]+/) { print substr($1, RSTART + 7, RLENGTH - 7); exit }'; }
+  count="$(heads_open)"
   size="$(sim display | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s).result;const m=String(r.size||(r.width+"x"+r.height)).match(/(\d+)x(\d+)/);console.log(m?m[1]+" "+m[2]:"")}catch(e){console.log("")}})')"
   [ -n "$size" ] || { notv "trash: the display size is unknown"; return; }
   w="${size% *}"; h="${size#* }"
@@ -229,7 +261,13 @@ trash() {
     local dx=$(( ${on_trash% *} - tx )) dy=$(( ${on_trash#* } - ty ))
     if [ "${dx#-}" -le 60 ] && [ "${dy#-}" -le 60 ]; then pass "trash: the released head sits on the trash ($on_trash)"; else nope "trash: the released head is at $on_trash, the trash at $tx $ty"; fi
   fi
-  if [ -z "$(centre_of 'Web head:')" ]; then pass "trash: the head is gone after its close"; else nope "trash: a head is still there after the close"; fi
+  local after
+  after="$(heads_open)"
+  if [ "${after:-0}" -eq $((count - 1)) ]; then
+    pass "trash: one head fewer after the close ($count -> ${after:-0})"
+  else
+    nope "trash: $count heads before the close and ${after:-0} after"
+  fi
 }
 
 start_session
