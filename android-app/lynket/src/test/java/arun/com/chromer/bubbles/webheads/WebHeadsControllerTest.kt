@@ -55,6 +55,9 @@ private class RecordingHost : WebHeadHost {
 
   /** Every window move of each head, in order. */
   val moves = HashMap<String, MutableList<Pair<Int, Int>>>()
+
+  /** Every window move with the head that asked for it, in order. */
+  val movesByHead = ArrayList<Pair<WebHeadState, Pair<Int, Int>>>()
   val hidden = HashSet<String>()
   val clicked = ArrayList<String>()
   val destroyed = ArrayList<Pair<String, Boolean>>()
@@ -70,6 +73,7 @@ private class RecordingHost : WebHeadHost {
   override fun moveHeadWindow(head: WebHeadState, x: Int, y: Int) {
     windows[head.url] = x to y
     moves.getOrPut(head.url) { ArrayList() }.add(x to y)
+    movesByHead.add(head to (x to y))
   }
 
   override fun setHeadWindowVisible(head: WebHeadState, visible: Boolean) {
@@ -1165,6 +1169,257 @@ class WebHeadsControllerTest {
     settle()
     assertThat(host.haptics).isEmpty()
   }
+
+  // region Closing, catching and the entry points without a touch
+
+  /** Where a head rests on the trash: centred on the trash centre. */
+  private fun WebHeadsController.trashLock(): Pair<Int, Int> =
+    trashX + trashPx / 2 - headPx / 2 to trashY + trashPx / 2 - headPx / 2
+
+  @Test
+  fun the_front_head_closed_without_a_touch_hands_its_place_to_the_next() = runTest {
+    val c = controller()
+    val next = c.add("https://a.example")
+    c.add("https://b.example")
+    settle(1_000)
+
+    c.close("https://b.example")
+    settle(2_000)
+
+    assertThat(next.isMaster).isTrue()
+    assertNear(host.windows[next.url], c.bounds.right to height / 3)
+  }
+
+  @Test
+  fun the_front_head_released_on_the_trash_hands_its_place_to_the_next() = runTest {
+    val c = controller()
+    val next = c.add("https://a.example")
+    val front = c.add("https://b.example")
+    settle(1_000)
+
+    releaseOnTheTrash(c, front)
+    settle(WebHeadMotion.TRASH_CLOSE_MS + 2_000)
+
+    assertThat(host.destroyed).containsExactly(front.url to false)
+    assertNear(host.windows[next.url], c.bounds.right to height / 3)
+  }
+
+  @Test
+  fun the_front_head_closed_in_flight_hands_on_a_place_on_a_wall() = runTest {
+    val c = controller()
+    val next = c.add("https://a.example")
+    val front = c.add("https://b.example")
+    settle(1_000)
+    c.touchDownOn(front)
+    c.onTouchMove(front, 900f, 1_000f)
+    c.onTouchMove(front, 700f, 1_100f)
+    runCurrent()
+    c.onTouchUp(front, -3_000f, 1_500f, 700f, 1_100f)
+    settle(60)
+
+    c.close(front.url)
+    settle(2_000)
+
+    val (x, y) = host.windows.getValue(next.url)
+    assertThat(x).isAnyOf(c.bounds.left, c.bounds.right)
+    assertThat(y).isIn(Range.closed(c.bounds.top, c.bounds.bottom))
+  }
+
+  @Test
+  fun a_follower_closed_in_the_middle_closes_the_gap_and_shows_the_waiting_head_beside_the_stack() = runTest {
+    val c = controller()
+    (1..6).forEach { c.add("https://$it.example") }
+    val master = c.master!!
+    assertThat(c["https://1.example"]!!.queued).isTrue()
+    restOnLeftAt(c, master, 0.5f)
+
+    c.close("https://4.example")
+    runCurrent()
+
+    // The waiting head shows on the stack's side, behind the front head, not where it waited.
+    val waiting = c["https://1.example"]!!
+    assertThat(waiting.queued).isFalse()
+    assertThat(host.hidden).doesNotContain(waiting.url)
+    assertThat(host.windows.getValue(waiting.url).first + headPx / 2).isLessThan(width / 2)
+    settle(2_500)
+    assertStackAt(c, Side.LEFT, 0.5f)
+  }
+
+  @Test
+  fun a_touch_catches_a_head_in_flight_and_a_release_settles_it_on_a_wall() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    settle(1_000)
+    c.touchDownOn(head)
+    c.onTouchMove(head, 900f, 950f)
+    c.onTouchMove(head, 800f, 1_000f)
+    runCurrent()
+    // A fling with a vertical part, caught 50 ms later.
+    c.onTouchUp(head, -3_000f, 2_500f, 800f, 1_000f)
+    settle(50)
+    val (fx, fy) = host.windows.getValue(head.url)
+    val catchX = fx + headPx / 2f
+    val catchY = fy + headPx / 2f
+
+    c.onTouchDown(head, catchX, catchY)
+    runCurrent()
+    val caught = host.windows.getValue(head.url)
+    settle(300)
+
+    // Both axes stay under the finger while it holds the head.
+    assertThat(host.windows.getValue(head.url)).isEqualTo(caught)
+    // A small drag moves it from there, with no jump.
+    c.onTouchMove(head, catchX + 30f, catchY + 30f)
+    runCurrent()
+    assertThat(host.windows.getValue(head.url)).isEqualTo(caught.first + 30 to caught.second + 30)
+
+    c.onTouchUp(head, 0f, 0f, catchX + 30f, catchY + 30f)
+    settle()
+    assertThat(host.windows.getValue(head.url).first).isAnyOf(c.bounds.left, c.bounds.right)
+  }
+
+  @Test
+  fun a_head_caught_in_flight_and_let_go_without_a_drag_settles_on_a_wall() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    settle(1_000)
+    c.touchDownOn(head)
+    c.onTouchMove(head, 800f, 1_000f)
+    runCurrent()
+    c.onTouchUp(head, -3_000f, 0f, 800f, 1_000f)
+    settle(50)
+    val (fx, fy) = host.windows.getValue(head.url)
+
+    c.onTouchDown(head, fx + headPx / 2f, fy + headPx / 2f)
+    runCurrent()
+    c.onTouchUp(head, 0f, 0f, fx + headPx / 2f, fy + headPx / 2f)
+    settle()
+
+    assertThat(host.windows.getValue(head.url).first).isAnyOf(c.bounds.left, c.bounds.right)
+  }
+
+  @Test
+  fun a_quick_flick_into_the_magnet_closes_on_the_trash_with_its_animation() = runTest {
+    val c = controller()
+    val head = c.add("https://a.example")
+    settle(1_000)
+    val trashCentreX = c.trashX + trashPx / 2f
+    val trashCentreY = c.trashY + trashPx / 2f
+    c.touchDownOn(head)
+    c.onTouchMove(head, trashCentreX, trashCentreY)
+    runCurrent()
+    assertThat(head.lockedToTrash).isTrue()
+    val (x0, y0) = host.windows.getValue(head.url)
+    val (lockX, lockY) = c.trashLock()
+    // Let go at once, more than 15 dp from the lock point, with a flick's speed.
+    assertThat(kotlin.math.hypot((x0 - lockX).toFloat(), (y0 - lockY).toFloat())).isGreaterThan(15 * density)
+    c.onTouchUp(head, -2_000f, 4_000f, trashCentreX, trashCentreY)
+    runCurrent()
+
+    assertThat(head.closing).isTrue()
+    settle(WebHeadMotion.TRASH_CLOSE_MS - 50)
+    assertThat(host.windows).containsKey(head.url)
+    assertThat(host.destroyed).isEmpty()
+    val (x, y) = host.windows.getValue(head.url)
+    assertThat(abs(x - lockX)).isAtMost(3)
+    assertThat(abs(y - lockY)).isAtMost(3)
+
+    settle(1_000)
+    assertThat(host.windows).doesNotContainKey(head.url)
+    assertThat(host.destroyed).containsExactly(head.url to true)
+  }
+
+  @Test
+  fun after_a_flick_into_the_trash_the_followers_take_their_places_behind_the_next_head() = runTest {
+    val c = controller()
+    val front = threeHeads(c)
+    settle(1_000)
+    val trashCentreX = c.trashX + trashPx / 2f
+    val trashCentreY = c.trashY + trashPx / 2f
+    c.touchDownOn(front)
+    c.onTouchMove(front, trashCentreX, trashCentreY)
+    runCurrent()
+    c.onTouchUp(front, 0f, 4_000f, trashCentreX, trashCentreY)
+    settle(WebHeadMotion.TRASH_CLOSE_MS + 2_000)
+
+    val next = c.master!!
+    assertThat(next.url).isEqualTo("https://b.example")
+    val m = host.windows.getValue(next.url)
+    val (dx, dy) = WebHeadMotion.chainOffset(1, m.first > width / 2, density)
+    assertThat(host.windows["https://a.example"]).isEqualTo(m.first + dx to m.second + dy)
+  }
+
+  @Test
+  fun a_link_sent_while_its_head_closes_on_the_trash_moves_only_the_new_head() = runTest {
+    val c = controller()
+    val old = c.add("https://a.example")
+    settle(1_000)
+    val trashCentreX = c.trashX + trashPx / 2f
+    val trashCentreY = c.trashY + trashPx / 2f
+    c.touchDownOn(old)
+    c.onTouchMove(old, trashCentreX, trashCentreY)
+    runCurrent()
+    c.onTouchUp(old, 0f, 0f, trashCentreX, trashCentreY)
+    settle(32)
+
+    val replaced = c.replace(old.url, fromAmp = false, incognito = true)
+    val after = host.movesByHead.size
+    settle(WebHeadMotion.TRASH_CLOSE_MS + 2_000)
+
+    // The old head's close goes on, but never moves the window that its address now names.
+    assertThat(host.movesByHead.drop(after).map { it.first }).doesNotContain(old)
+    assertThat(c[old.url]).isSameInstanceAs(replaced)
+    assertThat(host.windows).containsKey(old.url)
+  }
+
+  @Test
+  fun a_screen_reader_opens_and_lists_from_any_shown_head() = runTest {
+    val c = controller()
+    val third = c.add("https://a.example")
+    val second = c.add("https://b.example")
+    c.add("https://c.example")
+
+    c.openWithoutTouch(second)
+    c.openWithoutTouch(third)
+    c.showListWithoutTouch(second)
+    c.showListWithoutTouch(third)
+
+    assertThat(host.clicked).containsExactly(second.url, third.url).inOrder()
+    assertThat(host.longPresses).isEqualTo(2)
+    // A finger still works only on the front head.
+    c.onTap(second)
+    assertThat(host.clicked).hasSize(2)
+  }
+
+  @Test
+  fun a_head_waiting_in_the_queue_or_closed_opens_nothing() = runTest {
+    val c = controller()
+    (1..7).forEach { c.add("https://$it.example") }
+    val waiting = c["https://1.example"]!!
+    assertThat(waiting.queued).isTrue()
+
+    c.openWithoutTouch(waiting)
+    val closed = c["https://5.example"]!!
+    c.close(closed.url)
+    c.openWithoutTouch(closed)
+    c.showListWithoutTouch(closed)
+
+    assertThat(host.clicked).isEmpty()
+    assertThat(host.longPresses).isEqualTo(0)
+  }
+
+  @Test
+  fun a_new_or_replaced_head_waits_for_its_entrance_and_a_built_one_does_not() = runTest {
+    val c = controller()
+    val added = c.add("https://a.example")
+    val replaced = c.replace("https://a.example", fromAmp = false, incognito = true)
+
+    assertThat(added.entrancePending).isTrue()
+    assertThat(replaced.entrancePending).isTrue()
+    assertThat(WebHeadState("https://b.example").entrancePending).isFalse()
+  }
+
+  // endregion
 
   private companion object {
     /** A normal flick of a thumb on a phone, in dp per second. */
