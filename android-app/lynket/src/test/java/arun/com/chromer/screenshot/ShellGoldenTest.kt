@@ -20,8 +20,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -103,6 +107,19 @@ class ShellGoldenTest {
 
   @Test fun home_providerError_phone() = capture {
     HomeScreenContent(default.copy(providerInfo = provider.copy(noProviderInstalled = true)), HomeActions())
+  }
+
+  // History could not be read: the recents slot shows its error with Retry beside the provider card.
+  @Composable
+  private fun RecentsError() =
+    HomeScreenContent(default.copy(recents = null, loadError = stringResource(R.string.history_error_body)), HomeActions())
+
+  @Test fun home_recentsError_phone() = capture { RecentsError() }
+
+  @Test fun home_recentsError_dark_phone() = capture(ThemeMode.Dark) { RecentsError() }
+
+  @Test fun home_recentsError_largeFont_phone() = capture {
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) { RecentsError() }
   }
 
   @Test fun home_drawerOpen_phone() = capture {
