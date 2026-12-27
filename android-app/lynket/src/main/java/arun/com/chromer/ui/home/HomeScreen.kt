@@ -295,15 +295,17 @@ fun HomeScreenContent(
   val columns = if (wide) 8 else 4
   val gutter = if (wide) 24.dp else 16.dp
 
-  // Back with the drawer open closes the drawer; the home stays (as the old menu sheet did).
-  BackHandler(enabled = drawerState.isOpen) {
+  // Back closes the drawer and the home stays (as the old menu sheet did). The sheet's own handler
+  // covers an open drawer and follows the gesture; this one covers a drawer that is still opening,
+  // which the sheet's handler does not see until the drawer has settled open.
+  BackHandler(enabled = drawerState.targetValue == DrawerValue.Open && !drawerState.isOpen) {
     scope.launch { drawerState.close() }
   }
 
   ModalNavigationDrawer(
     drawerState = drawerState,
     drawerContent = {
-      HomeDrawerSheet(onItem = { item ->
+      HomeDrawerSheet(drawerState = drawerState, onItem = { item ->
         scope.launch { drawerState.close() }
         actions.onDrawerItem(item)
       })

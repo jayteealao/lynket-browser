@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.Tab
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
@@ -69,10 +70,14 @@ enum class DrawerItem(@StringRes val label: Int, val icon: ImageVector, val seco
   About(R.string.about, Icons.Outlined.Info, true),
 }
 
-/** The modal drawer's sheet: the app name, the main areas, then "More" and the legacy menu items. */
+/**
+ * The modal drawer's sheet: the app name, the main areas, then "More" and the legacy menu items.
+ * Given the drawer's state, the sheet follows a back gesture while the drawer is open and closes
+ * the drawer when the gesture ends.
+ */
 @Composable
-fun HomeDrawerSheet(onItem: (DrawerItem) -> Unit, modifier: Modifier = Modifier) {
-  ModalDrawerSheet(modifier = modifier.testTag("home-drawer")) {
+fun HomeDrawerSheet(drawerState: DrawerState, onItem: (DrawerItem) -> Unit, modifier: Modifier = Modifier) {
+  ModalDrawerSheet(drawerState = drawerState, modifier = modifier.testTag("home-drawer")) {
     Column(
       Modifier
         .fillMaxHeight()
