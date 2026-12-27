@@ -15,6 +15,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Looper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,6 +107,7 @@ import arun.com.chromer.ui.settings.LookAndFeelContent
 import arun.com.chromer.ui.settings.SettingsKeyTable
 import arun.com.chromer.ui.settings.SettingsRootContent
 import arun.com.chromer.ui.settings.SettingsValues
+import arun.com.chromer.ui.settings.components.APP_PICKER_SETTLED
 import arun.com.chromer.ui.settings.components.AppPickerSheet
 import arun.com.chromer.ui.tabs.TabsActions
 import arun.com.chromer.ui.tabs.TabsContent
@@ -126,6 +128,7 @@ import org.junit.runner.RunWith
 import org.junit.runners.model.Statement
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -152,11 +155,15 @@ class ThemeMatrixGoldenTest(
   /** How a screen is captured: the window root, a dialog window, or after its async image fails. */
   enum class Capture { Root, Dialog, ImageError }
 
-  /** One screen: its capture mode, whether its frames advance by hand, and its content. */
+  /**
+   * One screen: its capture mode, whether its frames advance by hand, the test tag that shows its
+   * content has settled (work on other threads included), and its content.
+   */
   class Screen(
     val name: String,
     val capture: Capture = Capture.Root,
     val animated: Boolean = false,
+    val settledTag: String? = null,
     val content: @Composable () -> Unit,
   ) {
     override fun toString() = name
@@ -193,7 +200,18 @@ class ThemeMatrixGoldenTest(
       }
     }
     when {
-      screen.animated -> composeRule.mainClock.advanceTimeBy(1_000)
+      screen.animated -> {
+        composeRule.mainClock.advanceTimeBy(1_000)
+        // Work on a real thread (the picker reads its apps on the IO dispatcher) is outside the held
+        // clock: run frames and the main looper until the screen marks its settled content.
+        screen.settledTag?.let { tag ->
+          composeRule.waitUntil(10_000) {
+            composeRule.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+          }
+        }
+      }
       screen.capture == Capture.ImageError -> composeRule.waitUntil(10_000) {
         composeRule.onAllNodesWithTag("image-error").fetchSemanticsNodes().isNotEmpty()
       }
@@ -336,7 +354,7 @@ class ThemeMatrixGoldenTest(
           }
         }
       },
-      Screen("openWith", capture = Capture.Dialog, animated = true) {
+      Screen("openWith", capture = Capture.Dialog, animated = true, settledTag = APP_PICKER_SETTLED) {
         AppPickerSheet(title = "Open with…", subtitle = url, intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)), onPick = {}, onDismiss = {})
       },
       Screen("newTab") {
