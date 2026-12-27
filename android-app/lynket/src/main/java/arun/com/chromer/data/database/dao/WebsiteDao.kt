@@ -270,13 +270,16 @@ interface WebsiteDao {
 fun mergeHistoryRows(a: WebsiteEntity, b: WebsiteEntity): WebsiteEntity {
     val (newer, older) = if (b.createdAt > a.createdAt) b to a else a to b
     return newer.copy(
-        title = newer.title ?: older.title,
-        faviconUrl = newer.faviconUrl ?: older.faviconUrl,
-        canonicalUrl = newer.canonicalUrl ?: older.canonicalUrl,
-        themeColor = newer.themeColor ?: older.themeColor,
-        ampUrl = newer.ampUrl ?: older.ampUrl,
+        title = newer.title.orNullIfEmpty() ?: older.title,
+        faviconUrl = newer.faviconUrl.orNullIfEmpty() ?: older.faviconUrl,
+        canonicalUrl = newer.canonicalUrl.orNullIfEmpty() ?: older.canonicalUrl,
+        themeColor = newer.themeColor.orNullIfEmpty() ?: older.themeColor,
+        ampUrl = newer.ampUrl.orNullIfEmpty() ?: older.ampUrl,
         bookmarked = a.bookmarked || b.bookmarked,
         createdAt = maxOf(a.createdAt, b.createdAt),
         visitCount = maxOf(a.visitCount, b.visitCount)
     )
 }
+
+/** An empty detail counts as missing, so the other row's detail fills it. */
+private fun String?.orNullIfEmpty(): String? = this?.ifEmpty { null }
