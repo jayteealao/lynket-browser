@@ -429,7 +429,9 @@ open class WebViewActivity : BrowsingActivity() {
 
   /**
    * Saves a file the page offers in Downloads through the system's downloads. An incognito page
-   * sends no cookie, as the system keeps a download's headers in its own list.
+   * sends no cookie, as the system keeps a download's headers in its own list. The file, its
+   * address and its notification still appear in the system's Downloads list and in the public
+   * Downloads folder, also for an incognito page: a person who saves a file there keeps it.
    */
   private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
     if (!downloadable(url)) {
