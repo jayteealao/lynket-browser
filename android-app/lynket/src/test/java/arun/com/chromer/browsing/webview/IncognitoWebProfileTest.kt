@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.File
+import java.time.Duration
 import java.util.Optional
 
 /**
@@ -107,6 +108,35 @@ class IncognitoWebProfileTest {
     idle()
 
     assertThat(api.calls).doesNotContain("clear $name")
+  }
+
+  @Test
+  fun aPageStoppedForRebuildingKeepsTheSessionBeforeAndAfterTheNewPageAttaches() {
+    val profile = profile()
+    val (view, _) = profile.open()
+
+    profile.release(view, keepSession = true)
+    // The rebuilt screen attaches only after the main thread did the work queued before it.
+    idle()
+    assertThat(api.calls).doesNotContain("clear $name")
+    profile.open()
+    idle()
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+
+    assertThat(api.calls).doesNotContain("clear $name")
+  }
+
+  @Test
+  fun aPageStoppedForRebuildingThatIsNeverBuiltAgainClearsTheProfileLater() {
+    val profile = profile()
+    val (view, _) = profile.open()
+
+    profile.release(view, keepSession = true)
+    idle()
+    assertThat(api.calls).doesNotContain("clear $name")
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+
+    assertThat(api.calls.count { it == "clear $name" }).isEqualTo(1)
   }
 
   @Test

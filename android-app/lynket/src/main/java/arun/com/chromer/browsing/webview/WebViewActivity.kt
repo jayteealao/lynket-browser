@@ -506,11 +506,13 @@ open class WebViewActivity : BrowsingActivity() {
     // The back and forward list lives in the app process, so it survives the renderer.
     stateAfterRendererGone = runCatching { Bundle().also { view.saveState(it) } }.getOrNull()
     (view.parent as? ViewGroup)?.removeView(view)
-    if (incognito) incognitoWebProfile.release(view)
+    val recoveries = intent.getIntExtra(EXTRA_RENDERER_RECOVERIES, 0)
+    val rebuild = !isFinishing && !isDestroyed && recoveries < MAX_RENDERER_RECOVERIES
+    // A page built again keeps the incognito session: the profile is not cleared before it attaches.
+    if (incognito) incognitoWebProfile.release(view, keepSession = rebuild)
     view.destroy()
     if (isFinishing || isDestroyed) return
-    val recoveries = intent.getIntExtra(EXTRA_RENDERER_RECOVERIES, 0)
-    if (recoveries >= MAX_RENDERER_RECOVERIES) {
+    if (!rebuild) {
       Toast.makeText(this, R.string.web_view_page_stopped, Toast.LENGTH_LONG).show()
       finish()
       return

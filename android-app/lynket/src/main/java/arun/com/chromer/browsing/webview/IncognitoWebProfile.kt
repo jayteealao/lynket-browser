@@ -145,11 +145,12 @@ class IncognitoWebProfile @Inject constructor(
 
   /**
    * Called for an attached page before its WebView is destroyed. After the last incognito page,
-   * its data is deleted; a page attached before that runs (a page built again after its renderer
-   * stopped) keeps the session.
+   * its data is deleted. With [keepSession], a page is about to be built again (its renderer
+   * stopped): the data stays until [REBUILD_GRACE_MS] pass, and the page that attaches before
+   * that keeps the session. The grace only ends a session that nothing came back to.
    */
   @MainThread
-  fun release(view: WebView) {
+  fun release(view: WebView, keepSession: Boolean = false) {
     if (!openViews.remove(view) || openViews.isNotEmpty()) return
     if (!supported || !api.deleteBrowsingDataSupported()) {
       // The cache is not part of the older profile clear, and without profiles it is the shared one.
@@ -160,8 +161,10 @@ class IncognitoWebProfile @Inject constructor(
       pendingClear = null
       runCatching { api.clearProfile(PROFILE_NAME) {} }.onFailure { Timber.e(it, "Incognito profile could not be cleared") }
     }
+    pendingClear?.let(main::removeCallbacks)
     pendingClear = clear
-    main.post(clear)
+    // A page built again attaches after the work already queued, so an immediate clear would run first.
+    if (keepSession) main.postDelayed(clear, REBUILD_GRACE_MS) else main.post(clear)
   }
 
   /**
@@ -227,6 +230,9 @@ class IncognitoWebProfile @Inject constructor(
 
   companion object {
     const val PROFILE_NAME = "lynket-incognito"
+
+    /** How long the session of a page waits for the page built again after its renderer stopped. */
+    @VisibleForTesting internal const val REBUILD_GRACE_MS = 15_000L
     private const val MARKER_DIR = "web-profile"
     private const val MARKER_NAME = "incognito"
     @VisibleForTesting internal const val PROFILE = "profile"
