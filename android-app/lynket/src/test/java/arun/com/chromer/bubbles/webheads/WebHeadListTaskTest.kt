@@ -29,6 +29,7 @@ import dagger.hilt.android.testing.HiltAndroidTest
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -48,6 +49,12 @@ class WebHeadListTaskTest : LynketRobolectricSuite() {
     Settings.Global.putFloat(application.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
   }
 
+  /** The service of a case, ended after it so nothing of it resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
+  @After
+  fun endServices() = services.endAll()
+
   private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
   @Test
@@ -61,10 +68,12 @@ class WebHeadListTaskTest : LynketRobolectricSuite() {
   @Test
   fun the_service_opens_the_list_as_a_new_cleared_task() {
     ShadowSettings.setCanDrawOverlays(true)
-    val service = Robolectric.buildService(
-      WebHeadService::class.java,
-      Intent(application, WebHeadService::class.java).setData(Uri.parse(A)),
-    ).create().startCommand(0, 1).get()
+    val service = services.track(
+      Robolectric.buildService(
+        WebHeadService::class.java,
+        Intent(application, WebHeadService::class.java).setData(Uri.parse(A)),
+      ).create().startCommand(0, 1),
+    ).get()
     idle()
 
     service.onHeadsLongPress()

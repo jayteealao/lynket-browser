@@ -35,6 +35,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -82,10 +83,16 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
 
   private fun intentFor(url: String) = Intent(application, WebHeadService::class.java).setData(Uri.parse(url))
 
+  /** The services of a case, ended after it so nothing of them resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
+  @After
+  fun endServices() = services.endAll()
+
   /** A started service with one head per link, reading site details from [repository]. */
   private fun serviceWith(vararg urls: String): ServiceController<WebHeadService> {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first())).create()
+    val controller = services.track(Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first())).create())
     controller.get().websiteRepository = repository
     controller.startCommand(0, 1)
     urls.drop(1).forEachIndexed { i, url -> controller.withIntent(intentFor(url)).startCommand(0, i + 2) }
@@ -235,10 +242,12 @@ class WebHeadServicePageStateTest : LynketRobolectricSuite() {
   @Test
   fun an_incognito_head_asks_for_its_icon_in_memory_only_and_a_normal_head_does_not() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(
-      WebHeadService::class.java,
-      intentFor(A).putExtra(EXTRA_KEY_INCOGNITO, true),
-    ).create()
+    val controller = services.track(
+      Robolectric.buildService(
+        WebHeadService::class.java,
+        intentFor(A).putExtra(EXTRA_KEY_INCOGNITO, true),
+      ).create(),
+    )
     controller.get().websiteRepository = repository
     controller.startCommand(0, 1)
     controller.withIntent(intentFor(B)).startCommand(0, 2)

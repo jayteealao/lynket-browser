@@ -25,8 +25,12 @@ import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.settings.Preferences
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidTest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -34,6 +38,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowSettings
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /**
@@ -61,12 +66,20 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
 
   private fun intentFor(url: String) = Intent(application, WebHeadService::class.java).setData(Uri.parse(url))
 
+  /** The services of this case, ended after it so nothing of them resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
+  @After
+  fun endServices() = services.endAll()
+
   /** A started service with one head per link, started with ids 1, 2, ... */
   private fun serviceWith(vararg urls: String): ServiceController<WebHeadService> {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first()))
-      .create()
-      .startCommand(0, 1)
+    val controller = services.track(
+      Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first()))
+        .create()
+        .startCommand(0, 1),
+    )
     urls.drop(1).forEachIndexed { i, url -> controller.withIntent(intentFor(url)).startCommand(0, i + 2) }
     idle()
     return controller
@@ -78,14 +91,22 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
 
   /**
    * Lets the trash's exit run: its wait is in real time (the overlay's dispatcher has no clock of
-   * its own), then it comes back to the main looper. Waits 1.5 s, or until the service stopped.
+   * its own), then it comes back to the main looper. A probe with the same wait, launched on the
+   * same scope after the exit began, runs after the exit's end; this waits for it (5 s at most)
+   * and fails when it never ran, so a case cannot pass because the exit never happened.
    */
   private fun runTheTrashExit(service: WebHeadService) {
-    val deadline = System.currentTimeMillis() + 1_500
-    while (System.currentTimeMillis() < deadline && !shadowOf(service).isStoppedBySelf) {
+    val probeRan = AtomicBoolean(false)
+    service.motionScope!!.launch {
+      delay(WebHeadMotion.TRASH_EXIT_MS)
+      probeRan.set(true)
+    }
+    val deadline = System.currentTimeMillis() + 5_000
+    while (System.currentTimeMillis() < deadline && !probeRan.get()) {
       Thread.sleep(20)
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
     }
+    assertWithMessage("the trash's exit ran").that(probeRan.get()).isTrue()
   }
 
   @Test
@@ -147,7 +168,7 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
 
     assertThat(scale()).isEqualTo(0f)
     assertThat(shadowOf(application.contentResolver).getContentObservers(scaleUri)).isNotEmpty()
-    controller.destroy()
+    services.destroy(controller)
     assertThat(shadowOf(application.contentResolver).getContentObservers(scaleUri)).isEmpty()
   }
 
@@ -156,7 +177,7 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
     val controller = serviceWith(A)
     assertThat(WebHeadService.heldTabManager).isNotNull()
 
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(WebHeadService.heldTabManager).isNull()
   }
