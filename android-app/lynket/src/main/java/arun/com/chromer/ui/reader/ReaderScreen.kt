@@ -116,7 +116,8 @@ val ReaderMaxWidth = 680.dp
  * title, the site name, the keyword chips and the article blocks; the text-size card and the
  * bottom bar at the bottom. Loading shows a skeleton, a page with no article the error state with
  * Retry and Open in browser. On medium and expanded windows the column is centred over a scrim
- * that closes the reader on tap. Dragging past the top or bottom edge closes it.
+ * that closes the reader on tap. Dragging past the top or bottom edge closes it through
+ * [onDragClose], which is told the direction.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -137,12 +138,13 @@ fun ReaderScreen(
   onSaveTextSize: (Int) -> Unit,
   privacy: Privacy,
   modifier: Modifier = Modifier,
+  onDragClose: (ReaderDismissDirection) -> Unit = { onClose() },
 ) {
   var textSizeOpen by rememberSaveable { mutableStateOf(false) }
   // Each choice of Text size counts, so a second one shows the card again when it scrolled away.
   var textSizeRequest by rememberSaveable { mutableIntStateOf(0) }
   var askSave by rememberSaveable { mutableStateOf(false) }
-  val drag = rememberReaderDragDismissState(onClose)
+  val drag = rememberReaderDragDismissState(onDragClose)
   // While the column is pulled away from its edge, a push back returns it first; the bars wait.
   val dragIdle = remember(drag) { { drag.drag == 0f } }
 

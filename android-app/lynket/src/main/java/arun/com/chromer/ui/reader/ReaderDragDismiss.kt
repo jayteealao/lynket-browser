@@ -37,6 +37,9 @@ val DragDismissDistance = 192.dp
 /** The column moves half as far as the finger past the edge. */
 const val DRAG_RESISTANCE = 0.5f
 
+/** Which way a drag closed the reader: [Up] past the article's end, [Down] past its top. */
+enum class ReaderDismissDirection { Up, Down }
+
 /**
  * Drag past the top or bottom of the article to close the reader. The drag the list does not use
  * is collected; the column follows it with resistance. Released past [DragDismissDistance], or
@@ -46,7 +49,7 @@ const val DRAG_RESISTANCE = 0.5f
 class ReaderDragDismissState(
   private val distancePx: Float,
   private val flingPx: Float,
-  private val onDismiss: () -> Unit,
+  private val onDismiss: (ReaderDismissDirection) -> Unit,
 ) {
   /** Collected drag past the edge in px (positive: down past the top). */
   var drag by mutableFloatStateOf(0f)
@@ -71,7 +74,7 @@ class ReaderDragDismissState(
     val flungOn = drag != 0f && sign(velocity) == sign(drag) && abs(velocity) > flingPx
     if (!dismissed && (abs(drag) >= distancePx || flungOn)) {
       dismissed = true
-      onDismiss()
+      onDismiss(if (drag < 0f) ReaderDismissDirection.Up else ReaderDismissDirection.Down)
       return
     }
     // The return starts at the release velocity, so the column does not stop before it eases back.
@@ -120,10 +123,10 @@ class ReaderDragDismissState(
 }
 
 @Composable
-fun rememberReaderDragDismissState(onDismiss: () -> Unit): ReaderDragDismissState {
+fun rememberReaderDragDismissState(onDismiss: (ReaderDismissDirection) -> Unit): ReaderDragDismissState {
   val density = LocalDensity.current
   val dismiss by rememberUpdatedState(onDismiss)
   return remember(density) {
-    with(density) { ReaderDragDismissState(DragDismissDistance.toPx(), 2_000.dp.toPx()) { dismiss() } }
+    with(density) { ReaderDragDismissState(DragDismissDistance.toPx(), 2_000.dp.toPx()) { dismiss(it) } }
   }
 }
