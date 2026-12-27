@@ -17,7 +17,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasTestTag
@@ -25,7 +29,11 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,6 +55,8 @@ import arun.com.chromer.ui.settings.SettingsKeyTable
 import arun.com.chromer.ui.settings.SettingsRootContent
 import arun.com.chromer.ui.settings.SettingsValues
 import arun.com.chromer.ui.settings.components.ColorPickerContent
+import arun.com.chromer.ui.settings.components.ListChoice
+import arun.com.chromer.ui.settings.components.ListChoiceContent
 import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -65,7 +75,10 @@ import org.robolectric.annotation.GraphicsMode
  * Browsing mode sheet goldens show slide over with "Open as a sheet" off, and on with "Side sheet on
  * wide screens" under it, light and dark, at 200 % font on the phone and on a 320 dp window. The
  * Native Bubbles (Beta) warning shows over Browsing mode with web heads chosen, light, dark and at
- * 200 % font, where its text scrolls under the title and above the buttons. Record with
+ * 200 % font, where its text scrolls under the title and above the buttons. The app names while
+ * they load, the toolbar colour row with the coloured toolbar off, the web head rows of slide over
+ * when Minimize opens a web head, the list and colour sheets in a 320 dp box at 200 % font scrolled
+ * to their end, and the default browser card that appears after the first frame. Record with
  * `./gradlew :lynket:recordRoborazziDebug`.
  */
 @RunWith(AndroidJUnit4::class)
@@ -312,6 +325,87 @@ class SettingsGoldenTest {
 
   @Test fun browsing_options_minimize_web_heads_phone() =
     browsingOptionsMinimize(values.with(SettingsKeyTable.MINIMIZE_BEHAVIOR to minimizeToWebHead))
+
+  // The app names while they load, the toolbar colour with the switch off, slide over minimizing to a web head
+
+  @Test fun browsing_options_loading_phone() = capture {
+    BrowsingOptionsContent(values, labels = null, onBack = {}, onSet = { _, _ -> }, onOpen = {}, onPickApp = {})
+  }
+
+  @Test fun look_and_feel_toolbar_off_phone() = capture {
+    LookAndFeelContent(
+      values.with(SettingsKeyTable.TOOLBAR_COLOR_PREF to false, SettingsKeyTable.DYNAMIC_COLOR to false, SettingsKeyTable.DYNAMIC_COLOR_APP to false),
+      showWallpaperColours = true,
+      onBack = {},
+      onSet = { _, _ -> },
+    )
+  }
+
+  private val slideOverMinimizingToWebHead: SettingsValues
+    get() = slideOver.with(SettingsKeyTable.MINIMIZE_BEHAVIOR to minimizeToWebHead)
+
+  @Test fun look_and_feel_slide_over_minimize_web_head_phone() = lookAndFeelWebHeads(slideOverMinimizingToWebHead)
+
+  @Test fun browsing_options_slide_over_minimize_web_head_phone() = browsingOptionsWebHeads(slideOverMinimizingToWebHead)
+
+  // The sheets in a short window at 200 % font, scrolled to their end
+
+  /** [content] in a 320 dp high sheet surface at 200 % font, scrolled to its end. */
+  private fun shortSheet(content: @Composable () -> Unit) {
+    RuntimeEnvironment.setFontScale(2f)
+    composeRule.setContent {
+      ChromerTheme(themeMode = ThemeMode.Light) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.height(320.dp),
+          ) { content() }
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+    composeRule.waitForIdle()
+    composeRule.onRoot().captureRoboImage()
+  }
+
+  @Test fun list_sheet_short_font_200() {
+    val labels = context.resources.getStringArray(arun.com.chromer.R.array.minimizePreferenceValues)
+    shortSheet {
+      ListChoiceContent(
+        title = context.getString(arun.com.chromer.R.string.minimize_behavior),
+        choices = labels.mapIndexed { index, label -> ListChoice(index, label) },
+        selected = 0,
+        onSelect = {},
+      )
+    }
+  }
+
+  @Test fun colour_sheet_short_font_200() = shortSheet {
+    ColorPickerContent(title = "Default toolbar color", initial = 0xFF3F51B5.toInt(), onDone = {})
+  }
+
+  // The default browser card, read after the first frame
+
+  private fun cardAfterFirstFrame(theme: ThemeMode) {
+    var card by mutableStateOf(false)
+    composeRule.setContent {
+      ChromerTheme(themeMode = theme) {
+        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+          SettingsRootContent(showDefaultBrowserCard = card, version = "2.2.0", onBack = {}, onSetDefault = {}, onOpen = {})
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    card = true
+    composeRule.waitForIdle()
+    composeRule.onRoot().captureRoboImage()
+  }
+
+  @Test fun settings_card_after_first_frame_phone() = cardAfterFirstFrame(ThemeMode.Light)
+
+  @Test fun settings_card_after_first_frame_dark_phone() = cardAfterFirstFrame(ThemeMode.Dark)
 
   @Test fun per_app_default_phone() = capture { perApp(PerAppState(apps = apps)) }
 
