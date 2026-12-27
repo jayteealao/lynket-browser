@@ -24,6 +24,7 @@ package arun.com.chromer.browsing.customtabs
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import androidx.annotation.VisibleForTesting
 import androidx.browser.customtabs.CustomTabsCallback
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsServiceConnection
@@ -42,6 +43,18 @@ class CustomTabManager : ServiceConnectionCallback {
     private var mConnection: CustomTabsServiceConnection? = null
     private var mConnectionCallback: ConnectionCallback? = null
     private var mNavigationCallback: NavigationCallback? = null
+
+    /**
+     * The callback the browser's session holds. The browser can keep it as long as its tab lives,
+     * so it holds only this manager and passes each navigation on to [mNavigationCallback], which
+     * [clearCallbacks] drops: an ended component is never kept through the session.
+     */
+    @VisibleForTesting
+    internal val sessionCallback: CustomTabsCallback = object : CustomTabsCallback() {
+        override fun onNavigationEvent(navigationEvent: Int, extras: Bundle?) {
+            mNavigationCallback?.onNavigationEvent(navigationEvent, extras)
+        }
+    }
 
     /**
      * Unbinds the component from the Custom Tabs Service.
@@ -71,7 +84,7 @@ class CustomTabManager : ServiceConnectionCallback {
         if (mClient == null) {
             mCustomTabsSession = null
         } else if (mCustomTabsSession == null) {
-            mCustomTabsSession = mClient?.newSession(mNavigationCallback)
+            mCustomTabsSession = mClient?.newSession(sessionCallback)
         }
         return mCustomTabsSession
     }
