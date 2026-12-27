@@ -16,6 +16,7 @@ import android.content.Intent
 import android.net.Uri
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.R
+import arun.com.chromer.ui.reader.ReaderDismissDirection
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Before
@@ -68,5 +69,61 @@ class ArticleActivityTransitionTest : LynketRobolectricSuite() {
 
     assertThat(shadow.pendingTransitionEnterAnimationResourceId).isEqualTo(0)
     assertThat(shadow.pendingTransitionExitAnimationResourceId).isEqualTo(R.anim.reader_slide_down)
+  }
+
+  @Test
+  fun onAndroid14AndLaterAPullUpPastTheEndLeavesUpward() {
+    val activity = reader().setup().get()
+    activity.closeByDrag(ReaderDismissDirection.Up)
+    val close = shadowOf(activity).getOverriddenActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE)!!
+    assertThat(close.enterAnim).isEqualTo(0)
+    assertThat(close.exitAnim).isEqualTo(R.anim.reader_leave_up)
+    assertThat(activity.isFinishing).isTrue()
+  }
+
+  @Test
+  fun onAndroid14AndLaterAPullDownPastTheTopStillLeavesDownward() {
+    val activity = reader().setup().get()
+    activity.closeByDrag(ReaderDismissDirection.Down)
+    val close = shadowOf(activity).getOverriddenActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE)!!
+    assertThat(close.exitAnim).isEqualTo(R.anim.reader_slide_down)
+    assertThat(activity.isFinishing).isTrue()
+  }
+
+  @Test
+  @Config(sdk = [33])
+  fun beforeAndroid14APullUpPastTheEndLeavesUpward() {
+    val activity = reader().create().get()
+    activity.closeByDrag(ReaderDismissDirection.Up)
+    val shadow = shadowOf(activity)
+    assertThat(shadow.pendingTransitionEnterAnimationResourceId).isEqualTo(0)
+    assertThat(shadow.pendingTransitionExitAnimationResourceId).isEqualTo(R.anim.reader_leave_up)
+  }
+
+  @Test
+  @Config(sdk = [33])
+  fun beforeAndroid14APullDownPastTheTopStillLeavesDownward() {
+    val activity = reader().create().get()
+    activity.closeByDrag(ReaderDismissDirection.Down)
+    assertThat(shadowOf(activity).pendingTransitionExitAnimationResourceId).isEqualTo(R.anim.reader_slide_down)
+  }
+
+  /** A reader that never rose with the slide (no address) leaves as the system does, whatever the pull. */
+  @Test
+  @Config(sdk = [33])
+  fun aReaderOpenedWithoutTheSlideLeavesAsTheSystemDoes() {
+    val activity = Robolectric.buildActivity(ArticleActivity::class.java, Intent(application, ArticleActivity::class.java)).create().get()
+    val shadow = shadowOf(activity)
+    val exitBefore = shadow.pendingTransitionExitAnimationResourceId
+    activity.closeByDrag(ReaderDismissDirection.Up)
+    assertThat(shadow.pendingTransitionExitAnimationResourceId).isEqualTo(exitBefore)
+    assertThat(shadow.pendingTransitionExitAnimationResourceId).isNotEqualTo(R.anim.reader_leave_up)
+  }
+
+  @Test
+  fun onAndroid14AndLaterAReaderOpenedWithoutTheSlideGetsNoUpwardExit() {
+    val activity = Robolectric.buildActivity(ArticleActivity::class.java, Intent(application, ArticleActivity::class.java)).create().get()
+    activity.closeByDrag(ReaderDismissDirection.Up)
+    assertThat(shadowOf(activity).getOverriddenActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE)).isNull()
   }
 }
