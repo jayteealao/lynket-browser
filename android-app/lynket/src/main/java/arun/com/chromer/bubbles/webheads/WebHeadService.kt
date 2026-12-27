@@ -29,10 +29,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.database.ContentObserver
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.ViewConfiguration
@@ -129,7 +132,24 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   /** The page state of each head; its limits run on [serviceScope], so they end with the service. */
   private val pageTracker = HeadPageTracker(serviceScope)
-  private var motionScope: CoroutineScope? = null
+
+  /** Runs the motion of the heads, at the animator duration scale of the moment. */
+  @VisibleForTesting
+  internal var motionScope: CoroutineScope? = null
+    private set
+
+  /** The system animator duration scale; "Remove animations" makes it 0. */
+  private var animatorScale = 1f
+
+  /** Keeps [animatorScale] current, so a change of the setting applies to the next motion of a head. */
+  private val animatorScaleObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+    override fun onChange(selfChange: Boolean) {
+      animatorScale = readAnimatorScale()
+    }
+  }
+
+  private fun readAnimatorScale(): Float =
+    Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
   /**
    * The head size, read once when the heads start: every head and every position uses it, and a
@@ -245,11 +265,16 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
   }
 
   private fun createController() {
-    val scale = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    animatorScale = readAnimatorScale()
+    contentResolver.registerContentObserver(
+      Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),
+      false,
+      animatorScaleObserver,
+    )
     val scope = CoroutineScope(
       SupervisorJob() + AndroidUiDispatcher.Main + object : MotionDurationScale {
-        // "Remove animations" settles heads at once.
-        override val scaleFactor: Float = scale
+        // "Remove animations" settles heads at once; a motion reads the scale when it starts.
+        override val scaleFactor: Float get() = animatorScale
       }
     )
     motionScope = scope
@@ -298,7 +323,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     headWindows.clear()
     trashWindow?.remove()
     trashWindow = null
-    motionScope?.cancel()
+    motionScope?.let {
+      it.cancel()
+      contentResolver.unregisterContentObserver(animatorScaleObserver)
+    }
     motionScope = null
     controller = null
   }
