@@ -60,6 +60,12 @@ class RedirectUnwrapTest {
   }
 
   @Test
+  fun anAddressWithABrokenEscapeIsNotAPageAddress() {
+    // parse gives null for it, so it is never unwrapped; the app reads it as a page without details.
+    assertThat(PageUrl.parse("https://www.google.com/url?q=%E0%A4%A")).isNull()
+  }
+
+  @Test
   fun aTargetThatIsNotAValidAddressKeepsTheLink() {
     // The target decodes to an address with a space and a bar, which a URI cannot hold.
     val url = "https://l.facebook.com/l.php?u=https%3A%2F%2Fsite.com%2Fa%20b%7C&h=AT0"
