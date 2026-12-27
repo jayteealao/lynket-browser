@@ -362,7 +362,8 @@ class WebViewScreenTest {
           Box(
             modifier.background(Color.White).testTag("page").onGloballyPositioned {
               val b = it.boundsInRoot()
-              heights += b.height
+              // The laid-out size: the bounds are clipped to the screen, and the page may reach past it.
+              heights += it.size.height.toFloat()
               tops += b.top
               bottoms += b.bottom
             },
@@ -418,6 +419,59 @@ class WebViewScreenTest {
     composeRule.waitForIdle()
     assertThat(events).containsExactly("dismiss notice")
     composeRule.onNodeWithText(notice).assertDoesNotExist()
+  }
+
+  /** The notice sits above the bottom bar, whether the bar is shown or has slid away. */
+  @Test
+  fun aNoticeDoesNotCoverTheBottomBar() {
+    val notice = text(R.string.web_view_incognito_shared_cookies)
+    val bars = WebViewBarsState()
+    show(WebViewPage("Fixture", "http://localhost:8000/a.html", 100), bars = bars, notice = notice)
+    composeRule.waitForIdle()
+
+    val noticeBottom = { composeRule.onNodeWithText(notice).fetchSemanticsNode().boundsInRoot.bottom }
+    val barTop = { composeRule.onNodeWithTag("browsing-bottom-bar").fetchSemanticsNode().boundsInRoot.top }
+    assertThat(noticeBottom()).isAtMost(barTop() + 0.5f)
+
+    val shownAt = noticeBottom()
+    composeRule.runOnIdle { bars.onPageScroll(2_000, 0) }
+    composeRule.mainClock.advanceTimeBy(1_000)
+    composeRule.waitForIdle()
+    // The bar slid away below the screen: the notice follows it down, and stays on the screen.
+    assertThat(noticeBottom()).isGreaterThan(shownAt)
+    composeRule.onNodeWithText(notice).assertIsDisplayed()
+  }
+
+  /** While the top bar collapses, the page still reaches the end of the screen: no strip opens below it. */
+  @Test
+  fun thePageCoversTheScreenWhileTheTopBarCollapses() {
+    val bars = WebViewBarsState()
+    var pageBottom = 0f
+    var rootHeight = 0f
+    composeRule.setContent {
+      ChromerTheme {
+        WebViewScreen(
+          page = WebViewPage("Fixture", "http://localhost:8000/a.html", 100),
+          toolbarColour = Color(0xFF3F51B5),
+          menuItems = emptyList(),
+          bottomBarItems = emptyList(),
+          bars = bars,
+          onClose = {},
+          onMenuItem = {},
+          modifier = Modifier.onGloballyPositioned { rootHeight = it.boundsInRoot().height },
+        ) { modifier ->
+          Box(modifier.background(Color.White).onGloballyPositioned { pageBottom = it.boundsInRoot().bottom })
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.mainClock.autoAdvance = false
+    composeRule.runOnIdle { bars.onPageScroll(40, 0) }
+    composeRule.mainClock.advanceTimeByFrame()
+    composeRule.runOnIdle {
+      assertThat(bars.top.collapsedFraction).isNotIn(listOf(0f, 1f))
+      assertThat(pageBottom).isAtLeast(rootHeight - 0.5f)
+    }
   }
 
   @Test

@@ -63,7 +63,7 @@ class WebViewBarsSettleGoldenTest {
   private val text = { id: Int -> context.getString(id) }
 
   /** Scrolls a 3000 px page to each of [steps] (shares of the top bar's height) and captures it at rest. */
-  private fun captureAfter(vararg steps: Float) {
+  private fun captureAfter(vararg steps: Float, rest: Boolean = true) {
     val bars = WebViewBarsState()
     composeRule.setContent {
       ChromerTheme {
@@ -90,6 +90,8 @@ class WebViewBarsSettleGoldenTest {
       }
     }
     composeRule.waitForIdle()
+    // Before the rest delay the bar stays part-way: the clock only moves when the test moves it.
+    if (!rest) composeRule.mainClock.autoAdvance = false
     var height = 0f
     composeRule.runOnIdle { height = -bars.top.heightOffsetLimit }
     var y = 0
@@ -98,8 +100,12 @@ class WebViewBarsSettleGoldenTest {
       composeRule.runOnIdle { bars.onPageScroll(next, y) }
       y = next
     }
-    composeRule.mainClock.advanceTimeBy(1_000)
-    composeRule.waitForIdle()
+    if (rest) {
+      composeRule.mainClock.advanceTimeBy(1_000)
+      composeRule.waitForIdle()
+    } else {
+      composeRule.mainClock.advanceTimeByFrame()
+    }
     composeRule.onRoot().captureRoboImage()
   }
 
@@ -108,6 +114,10 @@ class WebViewBarsSettleGoldenTest {
 
   @Test
   fun hiddenFarDownThePage() = captureAfter(3f, 2.6f)
+
+  /** The bar half collapsed with the page still moving: the page reaches the bottom bar, no strip opens. */
+  @Test
+  fun halfCollapsedWhileScrolling() = captureAfter(0.5f, rest = false)
 }
 
 private const val SETTLE_PHONE = "w411dp-h891dp-xxhdpi"

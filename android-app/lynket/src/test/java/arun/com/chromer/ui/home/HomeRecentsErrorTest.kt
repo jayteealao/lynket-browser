@@ -29,11 +29,13 @@ import arun.com.chromer.data.preferences.UserPreferencesRepository.UserPreferenc
 import arun.com.chromer.home.ModernHomeViewModel
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.navigation.LynketNavigator
+import arun.com.chromer.tabs.TabsManager
 import arun.com.chromer.ui.theme.ChromerTheme
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -71,15 +73,15 @@ class HomeRecentsErrorTest {
     history.close()
   }
 
-  private fun showHome() {
+  private fun showHome(preferences: Flow<UserPreferences> = flowOf(UserPreferences()), tabsManager: TabsManager = mockk(relaxed = true)) {
     val viewModel = ModernHomeViewModel(
       savedState = SavedStateHandle(),
       application = app,
       historyRepository = ModernHistoryRepository(history.database, Dispatchers.IO),
       preferencesRepository = mockk<UserPreferencesRepository>(relaxed = true) {
-        every { userPreferencesFlow } returns flowOf(UserPreferences())
+        every { userPreferencesFlow } returns preferences
       },
-      tabsManager = mockk(relaxed = true),
+      tabsManager = tabsManager,
       networkMonitor = mockk(relaxed = true),
       suggestionsEngine = mockk(relaxed = true),
       searchProviders = mockk(relaxed = true),
@@ -105,6 +107,22 @@ class HomeRecentsErrorTest {
     composeRule.onNode(recentsRetry).assertExists()
     composeRule.onNodeWithTag("home-provider-card").assertExists()
     composeRule.onNodeWithText("disk I/O error", substring = true).assertDoesNotExist()
+  }
+
+  @Test
+  fun aFailedProviderLookupShowsWordsOfTheAppWithRetryNotTheExceptionText() {
+    history.failing = false
+    // A provider card for a browser with full incognito on asks the tabs manager, which fails.
+    showHome(
+      preferences = flowOf(UserPreferences(preferredCustomTabPackage = "com.example.browser", fullIncognitoMode = true)),
+      tabsManager = mockk(relaxed = true) { every { shouldUseWebView(any()) } throws IllegalStateException("package manager is gone") },
+    )
+
+    val homeErrorBody = app.getString(arun.com.chromer.R.string.home_error_body)
+    waitFor(hasText(homeErrorBody))
+    composeRule.onNode(hasText("Retry") and hasAnySibling(hasText(homeErrorBody))).assertExists()
+    composeRule.onNodeWithText("package manager is gone", substring = true).assertDoesNotExist()
+    composeRule.onNodeWithText("Unknown error", substring = true).assertDoesNotExist()
   }
 
   @Test

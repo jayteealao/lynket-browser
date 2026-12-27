@@ -81,7 +81,7 @@ class ModernHomeViewModel @Inject constructor(
     /**
      * The recents could not be read ([historyUnreadable]; [providerInfo] is the provider card,
      * which still shows), or the provider could not be looked up. [message] is the failure's own,
-     * for the log and tests; the screen shows History's error text for an unreadable history.
+     * for the log and tests; the screen shows its own words for either failure.
      */
     data class Error(
       val message: String,
@@ -135,7 +135,7 @@ class ModernHomeViewModel @Inject constructor(
         .map<List<Website>, Recents> { Recents.Loaded(it) }
         .catch { exception ->
           Timber.e(exception, "Recent history could not be read")
-          emit(Recents.Failed(exception.message ?: "Unknown error"))
+          emit(Recents.Failed(exception.message ?: exception::class.java.simpleName))
         }
       combine(recents, providerCard) { read, provider ->
         when (read) {
@@ -145,7 +145,7 @@ class ModernHomeViewModel @Inject constructor(
       }
         .catch { exception ->
           Timber.e(exception, "Error loading home screen data")
-          emit(HomeUiState.Error(exception.message ?: "Unknown error"))
+          emit(HomeUiState.Error(exception.message ?: exception::class.java.simpleName))
         }
     }
     .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState.Loading)
