@@ -12,6 +12,9 @@
 package arun.com.chromer.ui.settings
 
 import android.os.Build
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.datastore.preferences.core.emptyPreferences
+import arun.com.chromer.ui.theme.ChromerTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,7 +70,9 @@ import arun.com.chromer.ui.settings.SettingsKeyTable.USE_WALLPAPER_COLOURS
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEADS_COLOR
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_SIZE
 import arun.com.chromer.ui.settings.SettingsKeyTable.WEB_HEAD_SPAWN
+import arun.com.chromer.ui.settings.components.ColorPickerContent
 import arun.com.chromer.ui.settings.components.ColorPickerSheet
+import arun.com.chromer.ui.settings.components.ListChoiceContent
 import arun.com.chromer.ui.settings.components.ListChoiceDialog
 import arun.com.chromer.ui.settings.components.RowControl
 import arun.com.chromer.ui.settings.components.RowIcon
@@ -223,7 +229,7 @@ fun LookAndFeelContent(
       title = stringResource(title),
       choices = choices,
       selected = values.values[key] ?: Unit,
-      onSelect = { onSet(key, it); listKey = null },
+      onSelect = { onSet(key, it) },
       onDismiss = { listKey = null },
     )
   }
@@ -231,7 +237,7 @@ fun LookAndFeelContent(
     ColorPickerSheet(
       title = stringResource(if (key == TOOLBAR_COLOR) R.string.default_toolbar_color else R.string.web_heads_color),
       initial = values.int(key),
-      onDone = { onSet(key, it); colourKey = null },
+      onDone = { onSet(key, it) },
       onDismiss = { colourKey = null },
     )
   }
@@ -249,4 +255,38 @@ private fun ColourRow(key: String, title: Int, values: SettingsValues, onClick: 
     modifier = Modifier.testTag("row-$key"),
     onClick = onClick,
   )
+}
+
+@Preview(name = "Look and feel, coloured toolbar off")
+@Composable
+private fun LookAndFeelToolbarOffPreview() {
+  ChromerTheme {
+    val values = SettingsValues.from(emptyPreferences(), LocalContext.current).with(TOOLBAR_COLOR_PREF to false)
+    LookAndFeelContent(values = values, showWallpaperColours = true, onBack = {}, onSet = { _, _ -> })
+  }
+}
+
+@Preview(name = "List sheet, short window, 200% text", heightDp = 320, fontScale = 2f)
+@Composable
+private fun ListChoiceShortLargeFontPreview() {
+  ChromerTheme {
+    androidx.compose.material3.Surface {
+      ListChoiceContent(
+        title = stringResource(R.string.choose_animation),
+        choices = listChoices(ANIMATION_TYPE, R.array.animationValues, R.array.animationKeys),
+        selected = 1,
+        onSelect = {},
+      )
+    }
+  }
+}
+
+@Preview(name = "Colour sheet, short window, 200% text", heightDp = 320, fontScale = 2f)
+@Composable
+private fun ColorPickerShortLargeFontPreview() {
+  ChromerTheme {
+    androidx.compose.material3.Surface {
+      ColorPickerContent(title = stringResource(R.string.default_toolbar_color), initial = 0xFF3F51B5.toInt(), onDone = {})
+    }
+  }
 }

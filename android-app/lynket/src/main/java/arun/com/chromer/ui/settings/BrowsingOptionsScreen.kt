@@ -12,6 +12,9 @@
 package arun.com.chromer.ui.settings
 
 import android.content.Intent
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.datastore.preferences.core.emptyPreferences
+import arun.com.chromer.ui.theme.ChromerTheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,7 +128,6 @@ fun BrowsingOptionsScreen(navigator: LynketNavigator, viewModel: SettingsViewMod
       title = stringResource(if (secondary) R.string.choose_secondary_browser else R.string.choose_fav_share_app),
       intent = pickerIntent,
       onPick = { app ->
-        picker = null
         viewModel.setApp(key, app.component)
         val message = resources.getString(if (secondary) R.string.secondary_browser_success else R.string.fav_share_success, app.label)
         scope.launch { snackbar.showSnackbar(message) }
@@ -158,7 +160,7 @@ fun BrowsingOptionsContent(
 ) {
   var minimizeDialog by rememberSaveable { mutableStateOf(openList) }
   val minimizeChoices = listChoices(MINIMIZE_BEHAVIOR, R.array.minimizePreferenceValues, R.array.minimizePreferenceKeys)
-  val webHeadsNotice = if (SettingsRules.showsOutsideWebHeadsNotice(values)) stringResource(R.string.only_used_in_web_heads_mode) else null
+  val webHeadsNotice = SettingsRules.browsingOptionsWebHeadsNotice(values)?.let { stringResource(it) }
   SettingsScaffold(
     title = stringResource(R.string.settings_browsing_options),
     onBack = onBack,
@@ -256,7 +258,7 @@ fun BrowsingOptionsContent(
       title = stringResource(R.string.minimize_behavior),
       choices = minimizeChoices,
       selected = values.values[MINIMIZE_BEHAVIOR] ?: Unit,
-      onSelect = { onSet(MINIMIZE_BEHAVIOR, it); minimizeDialog = false },
+      onSelect = { onSet(MINIMIZE_BEHAVIOR, it) },
       onDismiss = { minimizeDialog = false },
     )
   }
@@ -322,5 +324,34 @@ private fun ActionExplanation(icon: ImageVector, text: Int) {
   ) {
     Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
     Text(AnnotatedString.fromHtml(stringResource(text)), style = MaterialTheme.typography.bodyMedium)
+  }
+}
+
+@Preview(name = "Browsing options, names loading")
+@Composable
+private fun BrowsingOptionsLoadingPreview() {
+  ChromerTheme {
+    val values = SettingsValues.from(emptyPreferences(), LocalContext.current)
+    BrowsingOptionsContent(values, labels = null, onBack = {}, onSet = { _, _ -> }, onOpen = {}, onPickApp = {})
+  }
+}
+
+@Preview(name = "Browsing options, slide over with Minimize to a web head", heightDp = 1400)
+@Composable
+private fun BrowsingOptionsSlideOverMinimizePreview() {
+  ChromerTheme {
+    val values = SettingsValues.from(emptyPreferences(), LocalContext.current).with(
+      SettingsKeyTable.WEB_HEAD_ENABLED to false,
+      SettingsKeyTable.NATIVE_BUBBLES to false,
+      MINIMIZE_BEHAVIOR to arun.com.chromer.settings.Preferences.MINIMIZE_BEHAVIOR_PREFERENCE_KEY,
+    )
+    BrowsingOptionsContent(
+      values,
+      labels = AppLabels(providerPackage = "com.android.chrome", providerName = "Chrome"),
+      onBack = {},
+      onSet = { _, _ -> },
+      onOpen = {},
+      onPickApp = {},
+    )
   }
 }

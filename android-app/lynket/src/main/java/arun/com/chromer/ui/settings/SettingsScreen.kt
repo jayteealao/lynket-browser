@@ -14,6 +14,9 @@ package arun.com.chromer.ui.settings
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.ui.tooling.preview.Preview
+import arun.com.chromer.ui.theme.ChromerTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -303,4 +306,12 @@ internal fun ListRow(
     modifier = Modifier.testTag("row-$key"),
     onClick = onClick,
   )
+}
+
+@Preview(name = "Settings with the default browser card, dark", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsRootCardDarkPreview() {
+  ChromerTheme {
+    SettingsRootContent(showDefaultBrowserCard = true, version = "2.2.0", onBack = {}, onSetDefault = {}, onOpen = {})
+  }
 }
