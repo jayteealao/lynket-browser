@@ -13,11 +13,13 @@ package arun.com.chromer.browsing.openwith
 
 import android.content.Intent
 import android.content.Intent.ACTION_VIEW
-import android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
 import android.content.Intent.FLAG_ACTIVITY_NEW_TASK
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import arun.com.chromer.R
@@ -26,6 +28,7 @@ import arun.com.chromer.shared.base.activity.BaseActivity
 import arun.com.chromer.ui.settings.components.AppPickerSheet
 import arun.com.chromer.ui.theme.ChromerThemeFromSettings
 import dagger.hilt.android.AndroidEntryPoint
+import timber.log.Timber
 
 /** "Open with…": a sheet of the apps that open the page (Lynket excluded); a pick opens it there. */
 @AndroidEntryPoint
@@ -47,18 +50,38 @@ class OpenIntentWithActivity : BaseActivity() {
           title = getString(R.string.open_with),
           subtitle = url,
           intent = webSiteIntent,
-          onPick = { app ->
-            startActivity(
-              Intent(webSiteIntent).apply {
-                component = app.component
-                flags = FLAG_ACTIVITY_CLEAR_TASK or FLAG_ACTIVITY_NEW_TASK
-              },
-            )
-            finish()
-          },
+          onPick = { app -> openWith(url, app.component) },
           onDismiss = ::finish,
         )
       }
     }
   }
+}
+
+/**
+ * The intent that opens [page] in the app of [component]. It joins that app's task as it is: an
+ * earlier screen of the app stays under the page, and Back returns to it.
+ */
+internal fun openWithIntent(page: String, component: ComponentName): Intent =
+  Intent(ACTION_VIEW, Uri.parse(page)).apply {
+    this.component = component
+    flags = FLAG_ACTIVITY_NEW_TASK
+  }
+
+/** Opens [page] in the app of [component], or says that app could not, then closes this screen. */
+internal fun Activity.openWith(page: String, component: ComponentName) {
+  try {
+    startActivity(openWithIntent(page, component))
+  } catch (e: ActivityNotFoundException) {
+    refused(e)
+  } catch (e: SecurityException) {
+    refused(e)
+  }
+  finish()
+}
+
+private fun Activity.refused(e: Exception) {
+  // The app is gone, disabled or does not let Lynket start it. No address in the log.
+  Timber.w(e, "The picked app could not open the link")
+  Toast.makeText(this, R.string.open_with_failed, Toast.LENGTH_SHORT).show()
 }
