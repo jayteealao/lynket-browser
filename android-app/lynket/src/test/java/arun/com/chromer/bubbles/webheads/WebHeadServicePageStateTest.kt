@@ -15,6 +15,7 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Looper
+import android.provider.Settings
 import android.util.Pair
 import androidx.browser.customtabs.CustomTabsCallback
 import arun.com.chromer.LynketRobolectricSuite
@@ -32,6 +33,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.flow.MutableSharedFlow
+import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
@@ -42,6 +44,17 @@ import java.time.Duration
 /** Each head's page state through the real service: loading on open, then the first signal or the limit. */
 @HiltAndroidTest
 class WebHeadServicePageStateTest : LynketRobolectricSuite() {
+
+  /**
+   * Animations off (reduced motion) before any service is built. The front loading head's turning
+   * ring is an endless animation; on Robolectric's paused main looper each of its frames moves the
+   * clock, so the first idle() would run on to the 30 s page state limit and turn every new head
+   * unknown. A class that ran earlier in the same test JVM hid this by leaving the scale at 0.
+   */
+  @Before
+  fun animationsOff() {
+    Settings.Global.putFloat(application.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+  }
 
   /** One lookup per address; a test emits into it to finish the site details fetch. */
   private val lookups = HashMap<String, MutableSharedFlow<WebsiteLookup>>()
