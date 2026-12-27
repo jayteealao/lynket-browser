@@ -59,7 +59,22 @@ class PreferencesSnapshot(
           delay(retryDelayMs(attempt))
           true
         }
-        .collect { state.value = it }
+        .collect { publishLatest() }
+    }
+  }
+
+  /**
+   * Publishes the store's value read under the edit lock. A value the collection took before an
+   * edit could arrive after that edit published; reading again inside the lock means the copy is
+   * never older than the last edit. A failed read leaves the copy as it was.
+   */
+  private suspend fun publishLatest() {
+    editLock.withLock {
+      try {
+        state.value = dataStore.data.first()
+      } catch (e: IOException) {
+        Timber.e(e, "Error reading preferences")
+      }
     }
   }
 

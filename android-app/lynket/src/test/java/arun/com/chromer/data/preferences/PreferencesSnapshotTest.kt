@@ -23,11 +23,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -77,5 +81,30 @@ class PreferencesSnapshotTest {
     assertThat(published[key]).isTrue()
     assertThat(reads.get()).isAtLeast(2)
     job.cancelAndJoin()
+  }
+
+  @Test
+  fun anOlderValueThatArrivesAfterAnEditDoesNotReplaceIt() = runTest {
+    val key = booleanPreferencesKey("web_heads")
+    var current: Preferences = preferencesOf(key to false)
+    val late = Channel<Preferences>(Channel.UNLIMITED)
+    val store = object : DataStore<Preferences> {
+      // The collection's first value, then values the test sends late, as a slow emission would.
+      override val data: Flow<Preferences> = flow {
+        emit(current)
+        emitAll(late)
+      }
+
+      override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+        transform(current).also { current = it }
+    }
+    val snapshot = PreferencesSnapshot(store, backgroundScope)
+    advanceUntilIdle()
+
+    snapshot.edit { it[key] = true }
+    late.send(preferencesOf(key to false))
+    advanceUntilIdle()
+
+    assertThat(snapshot.current()[key]).isTrue()
   }
 }
