@@ -38,6 +38,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,6 +69,7 @@ import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -303,6 +306,9 @@ fun HomeScreenContent(
     scope.launch { drawerState.close() }
   }
 
+  val feedState = rememberLazyGridState()
+  KeepTopWhenCardsArrive(feedState, tabsCard = state.openTabs > 0, providerCard = state.providerInfo != null)
+
   ModalNavigationDrawer(
     drawerState = drawerState,
     drawerContent = {
@@ -355,6 +361,7 @@ fun HomeScreenContent(
           )
           LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
+            state = feedState,
             modifier = Modifier
               .fillMaxSize()
               .testTag("home-feed"),
@@ -367,6 +374,22 @@ fun HomeScreenContent(
         }
       }
     }
+  }
+}
+
+/**
+ * Keeps a feed that rests at its top there when a status card arrives. The cards are read after the
+ * first frame and go above the rows already shown; the grid holds on to its first visible row, so
+ * without this the new card would lie under the search bar. A feed the person scrolled stays put.
+ */
+@Composable
+private fun KeepTopWhenCardsArrive(feedState: LazyGridState, tabsCard: Boolean, providerCard: Boolean) {
+  // The effect runs when the new rows are applied and before they are measured.
+  DisposableEffect(feedState, tabsCard, providerCard) {
+    if (feedState.firstVisibleItemIndex == 0 && feedState.firstVisibleItemScrollOffset == 0) {
+      feedState.requestScrollToItem(0)
+    }
+    onDispose { }
   }
 }
 

@@ -11,6 +11,12 @@
 
 package arun.com.chromer.ui.home
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import android.app.Application
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -112,6 +118,43 @@ class HomeStatesTest {
     assertThat(composeRule.onAllNodesWithTag("recent-tile").fetchSemanticsNodes()).hasSize(3)
     composeRule.onAllNodesWithTag("recent-tile").onFirst().performClick()
     assertThat(opened).containsExactly("https://site1.example/")
+  }
+
+  // The provider and the open tabs are read after the first frame, so their cards arrive above the
+  // rows already shown.
+
+  @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+  @Test
+  fun cardsThatArriveLaterShowWholeUnderTheSearchBar() {
+    var state by mutableStateOf(HomeContentState(recents = emptyList()))
+    composeRule.setContent { ChromerTheme { HomeScreenContent(state = state, actions = HomeActions()) } }
+    composeRule.waitForIdle()
+    val feedTop = composeRule.onNodeWithTag("home-feed").getBoundsInRoot().top
+
+    state = state.copy(providerInfo = chrome)
+    composeRule.waitForIdle()
+    assertThat((composeRule.onNodeWithTag("home-provider-card").getBoundsInRoot().top - feedTop).value).isWithin(1f).of(16f)
+
+    state = state.copy(openTabs = 2)
+    composeRule.waitForIdle()
+    assertThat((composeRule.onNodeWithTag("home-tabs-card").getBoundsInRoot().top - feedTop).value).isWithin(1f).of(16f)
+  }
+
+  @Config(qualifiers = "w360dp-h640dp-xxhdpi")
+  @Test
+  fun aCardThatArrivesLeavesAFeedThePersonScrolledWhereItIs() {
+    val sites = (1..40).map { Website("https://site$it.example/") }
+    var state by mutableStateOf(HomeContentState(recents = sites))
+    composeRule.setContent { ChromerTheme { HomeScreenContent(state = state, actions = HomeActions()) } }
+    composeRule.onNodeWithTag("home-feed").performTouchInput { swipeUp() }
+    composeRule.waitForIdle()
+    val before = composeRule.onAllNodesWithTag("recent-tile").onFirst().getBoundsInRoot().top
+
+    state = state.copy(providerInfo = chrome)
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("home-provider-card").assertDoesNotExist()
+    assertThat(composeRule.onAllNodesWithTag("recent-tile").onFirst().getBoundsInRoot().top).isEqualTo(before)
   }
 
   @Test
