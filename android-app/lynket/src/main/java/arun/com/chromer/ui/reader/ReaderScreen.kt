@@ -90,6 +90,7 @@ import arun.com.chromer.browsing.menu.BrowsingMenuItem
 import arun.com.chromer.ui.browsing.BrowsingBottomBar
 import arun.com.chromer.ui.browsing.BrowsingTopBarActions
 import arun.com.chromer.ui.components.ErrorState
+import arun.com.chromer.ui.components.ReachableErrorState
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
@@ -198,7 +199,13 @@ fun ReaderScreen(
         Box(Modifier.fillMaxSize()) {
           when (state) {
             ReaderState.Loading -> ReaderSkeleton(Modifier.padding(padding).padding(horizontal = gutter))
-            ReaderState.Error -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            // The error scrolls when the window is short or the text large, and keeps room above
+            // the bottom bar, so Retry and Open in browser can always be reached.
+            ReaderState.Error -> ReachableErrorState(
+              Modifier.padding(padding).testTag("reader-error"),
+              verticalArrangement = Arrangement.Top,
+              contentPadding = PaddingValues(top = 48.dp, bottom = with(density) { bottomHeight.toDp() }),
+            ) { showBlob ->
               ErrorState(
                 title = stringResource(R.string.reader_error_title),
                 body = stringResource(R.string.reader_error_body),
@@ -207,7 +214,7 @@ fun ReaderScreen(
                 onRetry = onRetry,
                 actionLabel = stringResource(R.string.reader_open_in_browser),
                 onAction = onOpenInBrowser,
-                modifier = Modifier.padding(top = 48.dp),
+                showBlob = showBlob,
               )
             }
             is ReaderState.Content -> ArticleContent(
