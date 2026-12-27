@@ -86,7 +86,7 @@ class PreferencesFacadeTest : LynketRobolectricSuite() {
     val stored = runBlocking {
       withTimeout(5_000) {
         var values = userPreferencesRepository.fresh()
-        while (values[booleanPreferencesKey(Preferences.USE_WEBVIEW_PREF)] != false) {
+        while (values[stringPreferencesKey(Preferences.PREFERRED_CUSTOM_TAB_PACKAGE)] != provider) {
           delay(10)
           values = userPreferencesRepository.fresh()
         }
@@ -94,7 +94,9 @@ class PreferencesFacadeTest : LynketRobolectricSuite() {
       }
     }
     assertThat(stored[stringPreferencesKey(Preferences.PREFERRED_CUSTOM_TAB_PACKAGE)]).isEqualTo(provider)
-    assertThat(preferences.useWebView()).isFalse()
+    // The person's Web View choice stays: only the provider is stored.
+    assertThat(stored[booleanPreferencesKey(Preferences.USE_WEBVIEW_PREF)]).isTrue()
+    assertThat(preferences.useWebView()).isTrue()
   }
 
   private val webHeadsKey = booleanPreferencesKey(Preferences.WEB_HEAD_ENABLED)

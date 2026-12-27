@@ -63,7 +63,8 @@ class SettingsRulesTest {
 
   @Test
   fun colouredToolbarEnablesTheColourAndDynamicColourRows() {
-    assertThat(SettingsRules.isEnabled(TOOLBAR_COLOR, values(TOOLBAR_COLOR_PREF to false))).isFalse()
+    // The toolbar colour colours the whole app, so it can be changed with the switch off too.
+    assertThat(SettingsRules.isEnabled(TOOLBAR_COLOR, values(TOOLBAR_COLOR_PREF to false))).isTrue()
     assertThat(SettingsRules.isEnabled(DYNAMIC_COLOR, values(TOOLBAR_COLOR_PREF to false))).isFalse()
     assertThat(SettingsRules.isEnabled(TOOLBAR_COLOR, values(TOOLBAR_COLOR_PREF to true))).isTrue()
     assertThat(SettingsRules.isEnabled(DYNAMIC_COLOR, values(TOOLBAR_COLOR_PREF to true))).isTrue()
@@ -147,10 +148,67 @@ class SettingsRulesTest {
   }
 
   @Test
-  fun mergeTabsOffLeavesAggressiveLoadingWithWebHeadsOff() {
-    val result = SettingsRules.change(MERGE_TABS, false, values(WEB_HEAD_ENABLED to false, AGGRESSIVE_LOADING to true), true)
-    assertThat(result.writes).containsExactly(MERGE_TABS, false)
-    assertThat(result.dialogs).isEmpty()
+  fun mergeTabsOffClearsAStoredAggressiveLoadingInEveryMode() {
+    listOf(
+      "slide over" to values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to false),
+      "native bubbles" to values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to true),
+    ).forEach { (name, mode) ->
+      val on = SettingsRules.change(MERGE_TABS, false, mode.with(AGGRESSIVE_LOADING to true), true)
+      assertWithMessage("writes in $name").that(on.writes).containsExactly(MERGE_TABS, false, AGGRESSIVE_LOADING, false)
+      assertWithMessage("dialogs in $name").that(on.dialogs).containsExactly(SettingsDialog.MergeTabsOff)
+
+      val off = SettingsRules.change(MERGE_TABS, false, mode.with(AGGRESSIVE_LOADING to false), true)
+      assertWithMessage("writes without the flag in $name").that(off.writes).containsExactly(MERGE_TABS, false)
+      assertWithMessage("dialogs without the flag in $name").that(off.dialogs).isEmpty()
+    }
+  }
+
+  @Test
+  fun mergeTabsOffNeverLeavesAStoredAggressiveLoading() {
+    for (webHeads in listOf(false, true)) for (bubbles in listOf(false, true)) for (minimize in listOf("1", "2", null)) {
+      val stored = values(WEB_HEAD_ENABLED to webHeads, NATIVE_BUBBLES to bubbles, MINIMIZE_BEHAVIOR to minimize, AGGRESSIVE_LOADING to true)
+      val after = stored.with(SettingsRules.change(MERGE_TABS, false, stored, true).writes)
+      assertWithMessage("aggressive loading after merge tabs off, web heads $webHeads, bubbles $bubbles, minimize $minimize")
+        .that(after.bool(AGGRESSIVE_LOADING)).isFalse()
+    }
+  }
+
+  @Test
+  fun webHeadRowsTakeInputInSlideOverWhenMinimizeOpensAWebHead() {
+    val slideOverToHead = values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to false, MINIMIZE_BEHAVIOR to "2")
+    listOf(WEB_HEADS_COLOR, WEB_HEAD_SPAWN, WEB_HEAD_SIZE, WEB_HEAD_CLOSE_ON_OPEN).forEach { key ->
+      assertWithMessage("$key in slide over minimizing to a web head").that(SettingsRules.isEnabled(key, slideOverToHead)).isTrue()
+    }
+    assertThat(SettingsRules.isEnabled(AGGRESSIVE_LOADING, slideOverToHead)).isFalse()
+    assertThat(SettingsRules.showsOutsideWebHeadsNotice(slideOverToHead)).isFalse()
+    assertThat(SettingsRules.browsingOptionsWebHeadsNotice(slideOverToHead)).isEqualTo(R.string.aggressive_loading_only_in_web_heads)
+
+    listOf(
+      "slide over minimizing to the app" to values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to false, MINIMIZE_BEHAVIOR to "1"),
+      "native bubbles with minimize to a web head stored" to values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to true, MINIMIZE_BEHAVIOR to "2"),
+    ).forEach { (name, set) ->
+      listOf(WEB_HEADS_COLOR, WEB_HEAD_SPAWN, WEB_HEAD_SIZE, WEB_HEAD_CLOSE_ON_OPEN, AGGRESSIVE_LOADING).forEach { key ->
+        assertWithMessage("$key in $name").that(SettingsRules.isEnabled(key, set)).isFalse()
+      }
+      assertWithMessage("look and feel note in $name").that(SettingsRules.showsOutsideWebHeadsNotice(set)).isTrue()
+      assertWithMessage("browsing options note in $name").that(SettingsRules.browsingOptionsWebHeadsNotice(set))
+        .isEqualTo(R.string.only_used_in_web_heads_mode)
+    }
+    assertThat(SettingsRules.browsingOptionsWebHeadsNotice(values(WEB_HEAD_ENABLED to true))).isNull()
+  }
+
+  @Test
+  fun aggressiveLoadingTakesInputOnlyWhereCloseOnOpenDoes() {
+    for (webHeads in listOf(false, true)) for (bubbles in listOf(false, true)) for (minimize in listOf("1", "2", null)) {
+      val set = values(WEB_HEAD_ENABLED to webHeads, NATIVE_BUBBLES to bubbles, MINIMIZE_BEHAVIOR to minimize)
+      val name = "web heads $webHeads, bubbles $bubbles, minimize $minimize"
+      if (SettingsRules.isEnabled(AGGRESSIVE_LOADING, set)) {
+        assertWithMessage("close on open with aggressive loading, $name").that(SettingsRules.isEnabled(WEB_HEAD_CLOSE_ON_OPEN, set)).isTrue()
+      }
+      listOf(WEB_HEADS_COLOR, WEB_HEAD_SPAWN, WEB_HEAD_SIZE, WEB_HEAD_CLOSE_ON_OPEN).forEach { key ->
+        assertWithMessage("$key, $name").that(SettingsRules.isEnabled(key, set)).isEqualTo(SettingsRules.webHeadRowsInUse(set))
+      }
+    }
   }
 
   @Test
@@ -185,9 +243,24 @@ class SettingsRulesTest {
 
   @Test
   fun webHeadsWithoutTheOverlayPermissionExplainAndStayOff() {
-    val result = SettingsRules.chooseMode(BrowsingMode.WebHeads, overlayGranted = false, notificationsAllowed = true)
-    assertThat(result.writes[WEB_HEAD_ENABLED]).isEqualTo(false)
-    assertThat(result.dialogs).containsExactly(SettingsDialog.OverlayPermission)
+    for (notificationsAllowed in listOf(true, false)) {
+      val result = SettingsRules.chooseMode(BrowsingMode.WebHeads, overlayGranted = false, notificationsAllowed = notificationsAllowed)
+      // Nothing is written before the person answers the explainer, so native bubbles stay on.
+      assertWithMessage("writes, notifications allowed $notificationsAllowed").that(result.writes).isEmpty()
+      assertThat(result.dialogs).containsExactly(SettingsDialog.OverlayPermission)
+    }
+  }
+
+  @Test
+  fun aGrantAfterTheExplainerTurnsNativeBubblesOffAndARefusalKeepsThem() {
+    val nativeBubbles = values(WEB_HEAD_ENABLED to false, NATIVE_BUBBLES to true)
+
+    val refused = nativeBubbles.with(SettingsRules.chooseMode(BrowsingMode.WebHeads, overlayGranted = false, notificationsAllowed = true).writes)
+    assertThat(SettingsRules.selectedMode(refused)).isEqualTo(BrowsingMode.NativeBubbles)
+
+    val granted = refused.with(SettingsRules.overlayGranted(notificationsAllowed = true).writes)
+    assertThat(granted.bool(WEB_HEAD_ENABLED)).isTrue()
+    assertThat(granted.bool(NATIVE_BUBBLES)).isFalse()
   }
 
   @Test

@@ -128,9 +128,9 @@ fun BrowsingOptionsScreen(navigator: LynketNavigator, viewModel: SettingsViewMod
       title = stringResource(if (secondary) R.string.choose_secondary_browser else R.string.choose_fav_share_app),
       intent = pickerIntent,
       onPick = { app ->
-        viewModel.setApp(key, app.component)
         val message = resources.getString(if (secondary) R.string.secondary_browser_success else R.string.fav_share_success, app.label)
-        scope.launch { snackbar.showSnackbar(message) }
+        // The confirmation shows only once the choice is stored; a failed write shows its own message.
+        viewModel.setApp(key, app.component) { scope.launch { snackbar.showSnackbar(message) } }
       },
       onDismiss = { picker = null },
     )

@@ -109,12 +109,21 @@ class SettingsViewModel @Inject constructor(
   /** The app details page, when a device has no settings page for [bubbleSettingsIntent]. */
   fun appDetailsIntent(): Intent = bubbleGate.appDetailsIntent()
 
-  /** Sets [key] to [value] with every write and dialog the old screens tied to it. */
-  fun set(key: String, value: Any?, canReadUsageStats: Boolean = Utils.canReadUsageStats(context)) {
+  /**
+   * Sets [key] to [value] with every write and dialog the old screens tied to it; [onSaved] runs
+   * once the change is stored, and not when it could not be.
+   */
+  fun set(
+    key: String,
+    value: Any?,
+    canReadUsageStats: Boolean = Utils.canReadUsageStats(context),
+    onSaved: () -> Unit = {},
+  ) {
     val result = SettingsRules.change(key, value, values.value, canReadUsageStats)
     if (result.dialogs.isNotEmpty()) dialogs.update { it + result.dialogs }
     viewModelScope.launch {
       if (!save(result.writes)) return@launch
+      onSaved()
       if (key in APP_KEYS) loadAppLabels()
       if (key == SettingsKeyTable.WEB_HEADS_COLOR && value is Int) {
         // Heads on screen take the new colour once it is stored, as they did from the old screen.
@@ -182,7 +191,9 @@ class SettingsViewModel @Inject constructor(
     }
   }
 
-  fun setApp(key: String, component: ComponentName) = set(key, component.flattenToString())
+  /** Stores the app chosen for [key]; [onSaved] runs once it is stored. */
+  fun setApp(key: String, component: ComponentName, onSaved: () -> Unit = {}) =
+    set(key, component.flattenToString(), onSaved = onSaved)
 
   private fun apply(result: RuleResult) {
     write(result.writes)

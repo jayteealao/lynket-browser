@@ -53,12 +53,21 @@ class SettingsViewModelEventsTest : LynketRobolectricSuite() {
     return events
   }
 
+  /** The colour is sent once it is stored; the store write runs on an IO thread and resumes on the main looper. */
+  private fun idleUntil(condition: () -> Boolean) {
+    repeat(500) {
+      shadowOf(Looper.getMainLooper()).idle()
+      if (condition()) return
+      Thread.sleep(10)
+    }
+  }
+
   @Test
   fun changingTheWebHeadColourSendsColourChanged() {
     val events = webHeadEvents()
 
     viewModel().set(SettingsKeyTable.WEB_HEADS_COLOR, 0xFF00C853.toInt(), canReadUsageStats = false)
-    shadowOf(Looper.getMainLooper()).idle()
+    idleUntil { events.isNotEmpty() }
 
     assertThat(events).containsExactly(Event.WebHeadEvent.ColourChanged(0xFF00C853.toInt()))
   }
@@ -67,8 +76,9 @@ class SettingsViewModelEventsTest : LynketRobolectricSuite() {
   fun anotherKeySendsNoColourEvent() {
     val events = webHeadEvents()
 
-    viewModel().set(SettingsKeyTable.TOOLBAR_COLOR, 0xFF00C853.toInt(), canReadUsageStats = false)
-    shadowOf(Looper.getMainLooper()).idle()
+    var saved = false
+    viewModel().set(SettingsKeyTable.TOOLBAR_COLOR, 0xFF00C853.toInt(), canReadUsageStats = false) { saved = true }
+    idleUntil { saved }
 
     assertThat(events).isEmpty()
   }

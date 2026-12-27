@@ -23,7 +23,9 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.data.apps.AppRepository
@@ -43,7 +45,9 @@ import io.mockk.runs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -54,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /**
  * Per app settings with 300 apps: the loading list, search, the two rules of each app and the
@@ -231,5 +236,36 @@ class PerAppViewModelTest {
     vm.setPerAppEnabled(on = true, canReadUsageStats = true)
     advanceUntilIdle()
     coVerify { preferences.setValue(SettingsKeyTable.PER_APP_SETTINGS, true) }
+  }
+
+  @Test
+  fun aMasterSwitchThatCannotBeSavedReportsItAndDoesNotSayItSwitched() = runTest(dispatcher) {
+    coEvery { preferences.setValue(any(), any()) } throws IOException("No space left on device")
+    val vm = viewModel()
+    val events = mutableListOf<PerAppEvent>()
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+    advanceUntilIdle()
+
+    vm.setPerAppEnabled(on = true, canReadUsageStats = true)
+    advanceUntilIdle()
+
+    assertThat(events).containsExactly(PerAppEvent.WriteFailed)
+  }
+
+  @Test
+  fun aSwitchOffOnOpeningThatCannotBeSavedIsReported() = runTest(dispatcher) {
+    val on = preferencesOf(booleanPreferencesKey(SettingsKeyTable.PER_APP_SETTINGS) to true)
+    every { preferences.snapshot } returns MutableStateFlow(on)
+    every { preferences.current() } returns on
+    coEvery { preferences.setValue(any(), any()) } throws IOException("No space left on device")
+    val vm = viewModel()
+    val events = mutableListOf<PerAppEvent>()
+    backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+    advanceUntilIdle()
+
+    vm.syncWithUsageAccess(canReadUsageStats = false)
+    advanceUntilIdle()
+
+    assertThat(events).containsExactly(PerAppEvent.WriteFailed)
   }
 }
