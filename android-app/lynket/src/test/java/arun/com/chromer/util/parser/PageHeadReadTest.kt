@@ -23,6 +23,8 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The details of a page are read from its head as a browser reads them, through the store that
@@ -124,5 +126,65 @@ class PageHeadReadTest {
     val server = serve(PageServer.page("text/html", page))
 
     assertThat(read(server)?.faviconUrl).isEqualTo(server.url("/fav.png"))
+  }
+
+  /** Answers with [contentType] and then [start], then writes [chunk] until the reader hangs up. */
+  private fun endless(contentType: String, start: String = "", chunk: ByteArray = ByteArray(8 * 1024) { 'a'.code.toByte() }) =
+    PageServer { _, _, out ->
+      out.write(PageServer.head(headers = listOf("Content-Type: $contentType")))
+      out.write(start.toByteArray())
+      while (true) out.write(chunk)
+    }
+
+  @Test(timeout = 30_000)
+  fun anEndlessPageIsReadUpToItsSizeLimit() {
+    val server = serve(endless("text/html"))
+    val started = TimeSource.Monotonic.markNow()
+
+    val website = read(server)
+
+    assertThat(started.elapsedNow()).isLessThan(20.seconds)
+    assertThat(website?.url).isEqualTo(server.url("/article"))
+    assertThat(server.written.get()).isLessThan(HeadLimits.DEFAULT.maxBytes + 256L * 1024)
+  }
+
+  @Test(timeout = 30_000)
+  fun anEndlessFileThatIsNotAPageIsNotRead() {
+    val server = serve(endless("application/octet-stream"))
+
+    val website = read(server)
+
+    assertThat(website?.url).isEqualTo(server.url("/article"))
+    assertThat(website?.title).isNull()
+    assertThat(server.written.get()).isLessThan(256L * 1024)
+  }
+
+  @Test(timeout = 30_000)
+  fun aPageThatTricklesIsReadUntilTheDeadline() {
+    val server = serve(
+      PageServer { _, _, out ->
+        out.write(PageServer.head(headers = listOf("Content-Type: text/html")))
+        out.write("<html><head>".toByteArray())
+        out.flush()
+        while (true) {
+          out.write('a'.code)
+          out.flush()
+          Thread.sleep(200)
+        }
+      },
+    )
+    val started = TimeSource.Monotonic.markNow()
+
+    val head = WebsiteUtilities.headString(server.url("/article"), HeadLimits(maxBytes = 16 * 1024, deadline = 1.seconds))
+
+    assertThat(started.elapsedNow()).isLessThan(3.seconds)
+    assertThat(head).startsWith("<html><head>")
+  }
+
+  @Test(timeout = 30_000)
+  fun aPageThatNamesNoTypeIsStillRead() {
+    val page = "<html>\n<head>\n<title>Untyped page</title>\n</head>\n</html>\n"
+
+    assertThat(read(PageServer.page(null, page))?.title).isEqualTo("Untyped page")
   }
 }

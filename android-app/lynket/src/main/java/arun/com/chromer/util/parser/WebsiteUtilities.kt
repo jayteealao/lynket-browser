@@ -35,6 +35,9 @@ import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Created by Arunkumar on 16/02/17.
@@ -84,20 +87,45 @@ internal object WebsiteUtilities {
     throw IOException("The page gave no text")
   }
 
+  /**
+   * Reads the head of the page at [url] (see [headText]), within [limits]: the read takes at most
+   * [HeadLimits.maxBytes] bytes of unpacked body and ends at [HeadLimits.deadline], with what
+   * arrived by then.
+   *
+   * @return null, without reading the body, when the answer names a type that is not a web page
+   * (a file, an image, a stream); such a page has no details to read
+   * @throws IOException when the page could not be read
+   */
   @WorkerThread
   @Throws(IOException::class)
-  fun headString(url: String): String {
+  fun headString(url: String, limits: HeadLimits = HeadLimits.DEFAULT): String? {
     val urlConnection = createUrlConnection(url, 10000)
     urlConnection.instanceFollowRedirects = true
-    val inputStream = BufferedInputStream(unpacked(urlConnection))
-    val charset = PageCharset.of(urlConnection.contentType, firstBytes(inputStream, PageCharset.SNIFF_BYTES))
-    val result = headText(BufferedReader(InputStreamReader(inputStream, charset)))
-    urlConnection.disconnect()
+    var body: InputStream? = null
     try {
-      inputStream.close()
-    } catch (ignored: Exception) {
+      val contentType: String? = urlConnection.contentType
+      if (!isPage(contentType)) {
+        Timber.d("Not a web page (%s), so its details are not read", contentType)
+        return null
+      }
+      val input = BufferedInputStream(LimitedStream(unpacked(urlConnection), limits))
+      body = input
+      val charset = PageCharset.of(contentType, firstBytes(input, PageCharset.SNIFF_BYTES))
+      return headText(BufferedReader(InputStreamReader(input, charset)))
+    } finally {
+      // Disconnect before the stream closes: closing it first could read an endless body to its end.
+      urlConnection.disconnect()
+      try {
+        body?.close()
+      } catch (ignored: Exception) {
+      }
     }
-    return result
+  }
+
+  /** A web page, or an answer that names no type (read within the limits). */
+  private fun isPage(contentType: String?): Boolean {
+    val mediaType = contentType?.substringBefore(';')?.trim()?.lowercase()
+    return mediaType.isNullOrEmpty() || mediaType == "text/html" || mediaType == "application/xhtml+xml"
   }
 
   /**
@@ -261,4 +289,49 @@ internal object WebsiteUtilities {
     urlConnection.readTimeout = timeout
     return urlConnection
   }
+}
+
+/** How much of a page the read of its head takes: unpacked bytes, and time for the whole read. */
+internal data class HeadLimits(val maxBytes: Int, val deadline: Duration) {
+  companion object {
+    val DEFAULT = HeadLimits(maxBytes = 512 * 1024, deadline = 15.seconds)
+  }
+}
+
+/**
+ * Ends [input] once [HeadLimits.maxBytes] bytes were read from it, or once [HeadLimits.deadline]
+ * passed since it was made, as if the body ended there. A read that waits for bytes still ends at
+ * the read timeout of the connection.
+ */
+private class LimitedStream(private val input: InputStream, private val limits: HeadLimits) : InputStream() {
+  private val start = TimeSource.Monotonic.markNow()
+  private var taken = 0L
+  private var ended = false
+
+  /** How many more bytes may be read now; 0 once a limit is reached. */
+  private fun room(): Int {
+    if (!ended && (taken >= limits.maxBytes || start.elapsedNow() >= limits.deadline)) {
+      ended = true
+      Timber.w("The page is read up to a limit: %d bytes after %s", taken, start.elapsedNow())
+    }
+    return if (ended) 0 else (limits.maxBytes - taken).toInt()
+  }
+
+  override fun read(): Int {
+    if (room() == 0) return -1
+    val byte = input.read()
+    if (byte >= 0) taken++
+    return byte
+  }
+
+  override fun read(b: ByteArray, off: Int, len: Int): Int {
+    if (len == 0) return 0
+    val room = room()
+    if (room == 0) return -1
+    val n = input.read(b, off, minOf(len, room))
+    if (n > 0) taken += n
+    return n
+  }
+
+  override fun close() = input.close()
 }

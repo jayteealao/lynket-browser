@@ -65,12 +65,14 @@ object RxParser {
       val expanded = WebsiteUtilities.unShortenUrl(url)
       val candidateUrl = PageUrl.parse(expanded)!!
       if (candidateUrl.resolveRedirects().isLikelyArticle) {
-        // We only need the head tag for meta data.
+        // We only need the head tag for meta data. A file that is not a web page has none.
         val webSiteString = headString(candidateUrl.toString())
-        article = ArticleExtractor
-          .with(expanded, webSiteString)
-          .extractMetadata()
-          .article()
+        if (webSiteString != null) {
+          article = ArticleExtractor
+            .with(expanded, webSiteString)
+            .extractMetadata()
+            .article()
+        }
       }
     } catch (e: IOException) {
       Timber.e(e)
