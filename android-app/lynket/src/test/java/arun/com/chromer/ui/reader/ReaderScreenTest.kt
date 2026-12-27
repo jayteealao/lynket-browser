@@ -352,7 +352,8 @@ class ReaderScreenTest {
     show(ReaderState.Content(longReaderArticle()))
     composeRule.onNodeWithTag("menu-menu_text_size").performClick()
     composeRule.onNodeWithTag("text-size-card").assertIsDisplayed()
-    repeat(3) { composeRule.onNodeWithTag("article").performTouchInput { swipeUp() } }
+    // Swiped where the article shows, between the bars.
+    repeat(3) { composeRule.onNodeWithTag("article").performTouchInput { swipeUp(startY = centerY + 150.dp.toPx(), endY = centerY - 250.dp.toPx()) } }
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("text-size-card").assertIsNotDisplayed()
     composeRule.onNodeWithTag("menu-menu_text_size").performSemanticsAction(SemanticsActions.OnClick)
@@ -369,7 +370,8 @@ class ReaderScreenTest {
   fun aDragCloseSaysWhichWayTheReaderWasPulled() {
     show(ReaderState.Content(shortReaderArticle()))
     composeRule.onNodeWithTag("article").performTouchInput {
-      down(Offset(centerX, bottom - 20.dp.toPx()))
+      // From below the middle (the top and bottom bars sit over the article's ends) up 300 dp.
+      down(Offset(centerX, centerY + 100.dp.toPx()))
       repeat(30) { moveBy(Offset(0f, -10.dp.toPx())) }
       up()
     }
@@ -382,7 +384,7 @@ class ReaderScreenTest {
   fun aDragDownPastTheTopClosesDownward() {
     show(ReaderState.Content(shortReaderArticle()))
     composeRule.onNodeWithTag("article").performTouchInput {
-      down(Offset(centerX, top + 20.dp.toPx()))
+      down(Offset(centerX, centerY - 100.dp.toPx()))
       repeat(30) { moveBy(Offset(0f, 10.dp.toPx())) }
       up()
     }

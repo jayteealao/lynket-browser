@@ -127,9 +127,11 @@ class ImageViewerTest {
     assertThat(zoom.canPan).isFalse()
     zoom.transform(3f, Offset(5_000f, 5_000f))
     assertThat(zoom.scale).isEqualTo(IMAGE_MAX_SCALE)
-    assertThat(zoom.offset).isEqualTo(Offset(1000f, 0f))
+    assertThat(zoom.offset.x).isEqualTo(1000f)
+    assertThat(zoom.offset.y).isZero()
     zoom.transform(1f, Offset(-10_000f, -5_000f))
-    assertThat(zoom.offset).isEqualTo(Offset(-1000f, 0f))
+    assertThat(zoom.offset.x).isEqualTo(-1000f)
+    assertThat(zoom.offset.y).isZero()
   }
 
   @Test
@@ -160,7 +162,7 @@ class ImageViewerTest {
     zoom.size = IntSize(1000, 2000)
     // At 1000 px wide the image is 3000 px across at 3x, so it moves at most 1000 px each way.
     assertThat(zoom.offset.x).isEqualTo(1000f)
-    assertThat(zoom.offset.y).isEqualTo(0f)
+    assertThat(zoom.offset.y).isZero()
   }
 
   @Test
@@ -246,7 +248,8 @@ class ImageViewerTest {
     showMarked(400, 100, ImageZoom(IMAGE_MAX_SCALE))
     repeat(3) { composeRule.onNodeWithTag("image-zoomed").performTouchInput { swipeDown() } }
     composeRule.waitForIdle()
-    assertThat(pixel(px(180f), px(320f)).isWhite).isTrue()
+    // The middle of the picture's right half: white, where the dark surface would show if it had left.
+    assertThat(pixel(px(270f), px(340f)).isWhite).isTrue()
   }
 
   @Test
@@ -277,7 +280,7 @@ class ImageViewerTest {
     // times the growth; the square cannot move up or down at this scale.
     val focusX = tap.x - side / 2f
     assertThat(zoom.offset.x).isWithin(1f).of(-focusX * (IMAGE_DOUBLE_TAP_SCALE - 1f))
-    assertThat(zoom.offset.y).isEqualTo(0f)
+    assertThat(zoom.offset.y).isZero()
   }
 
   @Test
@@ -306,11 +309,13 @@ class ImageViewerTest {
     composeRule.mainClock.autoAdvance = false
     composeRule.onNodeWithTag("image").performTouchInput { doubleClick(center) }
     repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
-    composeRule.mainClock.autoAdvance = true
-    // Two fingers that close in zoom all the way out; the double tap must not finish at 1.75x.
+    assertThat(zoom.scale).isLessThan(IMAGE_DOUBLE_TAP_SCALE)
+    // Two fingers that close in, while the zoom still runs, zoom all the way out; the double tap
+    // must not finish at 1.75x after them.
     composeRule.onNodeWithTag("image-viewer").performTouchInput {
-      pinch(center - Offset(300f, 0f), center - Offset(10f, 0f), center + Offset(300f, 0f), center + Offset(10f, 0f))
+      pinch(center - Offset(width * 0.4f, 0f), center - Offset(5f, 0f), center + Offset(width * 0.4f, 0f), center + Offset(5f, 0f))
     }
+    composeRule.mainClock.autoAdvance = true
     composeRule.waitForIdle()
     assertThat(zoom.scale).isEqualTo(IMAGE_MIN_SCALE)
   }

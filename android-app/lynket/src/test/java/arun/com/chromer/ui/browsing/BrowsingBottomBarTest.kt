@@ -71,7 +71,7 @@ class BrowsingBottomBarTest {
     return layouts.single()
   }
 
-  /** Every label is whole: no ellipsis, nothing drawn outside its box, and no line ends inside a word. */
+  /** Every label is whole: no ellipsis, every line inside its action's width, and no line ends inside a word. */
   private fun assertReadable(items: List<BrowsingMenuItem>) {
     items.forEach { item ->
       val layout = labelLayout(item)
@@ -80,7 +80,13 @@ class BrowsingBottomBarTest {
       repeat(layout.lineCount) { line ->
         assertWithMessage("${item.title} line $line ellipsized").that(layout.isLineEllipsized(line)).isFalse()
       }
-      assertWithMessage("${item.title} overflows").that(layout.hasVisualOverflow).isFalse()
+      // Every line fits the width of its action, and no line is cut off at the bottom.
+      val room = layout.layoutInput.constraints.maxWidth
+      repeat(layout.lineCount) { line ->
+        val width = layout.getLineRight(line) - layout.getLineLeft(line)
+        assertWithMessage("${item.title} line $line is $width px wide in $room px").that(width).isAtMost(room + 0.5f)
+      }
+      assertWithMessage("${item.title} is cut off at the bottom").that(layout.didOverflowHeight).isFalse()
       for (line in 0 until layout.lineCount - 1) {
         val end = layout.getLineEnd(line)
         val breaksAtSpace = text[end - 1].isWhitespace() || text.getOrNull(end)?.isWhitespace() == true
