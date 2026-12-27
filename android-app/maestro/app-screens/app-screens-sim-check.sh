@@ -70,7 +70,7 @@ screen() {
           const clean = (v) => (v || "").replace(/[|\n]/g, " ");
           // android-simulator 1.31.0 gives bounds as [left, top, right, bottom].
           const b = Array.isArray(n.bounds) ? n.bounds : [n.bounds?.left, n.bounds?.top, n.bounds?.right, n.bounds?.bottom];
-          console.log([n.resourceId || "", clean(n.text), clean(n.contentDescription), b.join(" ")].join("|"));
+          console.log([n.resourceId || "", clean(n.text), clean(n.desc || n.contentDescription), b.join(" ")].join("|"));
         }
       } catch (e) {}
     });'
@@ -136,6 +136,12 @@ run_about() {
   open_home || { unseen "about: home did not show"; return; }
   tap_id home-menu
   sleep 2
+  # About is the last item of the drawer, below its first screen on a phone: scroll the drawer to it.
+  for _ in 1 2 3; do
+    has_id drawer-item-About && break
+    sim '{"cmd":"swipe","x1":150,"y1":800,"x2":150,"y2":300,"durationMs":400,"steps":20}' >/dev/null
+    sleep 1
+  done
   tap_id drawer-item-About
   wait_id about 20 || { unseen "about: About did not open"; shot about; return; }
   local seen="" names=0
@@ -246,10 +252,13 @@ run_perapp() {
     sleep 1
   done
   shot perapp
+  app_log perapp >/dev/null
   if holds "$seen" per-app-error; then
     pass "perapp: the error with Retry shows under the switch"
   elif printf '%s\n' "$seen" | awk -F'|' '$1 ~ /^app-/ { f = 1 } END { exit !f }'; then
     pass "perapp: the app list shows under the switch"
+  elif awk '/Per-app list: 0 apps/ { f = 1 } END { exit !f }' "$OUT/perapp-log.txt"; then
+    unseen "perapp: the simulator lists no installed apps, so the list is empty; neither the list nor the error can be seen"
   else
     nope "perapp: neither the list nor the error shows under the switch after 15 s"
   fi
