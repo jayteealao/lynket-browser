@@ -29,9 +29,9 @@ import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
-import java.io.UnsupportedEncodingException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 import java.util.zip.Inflater
 import java.util.zip.InflaterInputStream
@@ -55,15 +55,36 @@ internal object WebsiteUtilities {
   fun headString(url: String): String {
     val urlConnection = createUrlConnection(url, 10000)
     urlConnection.instanceFollowRedirects = true
-    val inputStream = unpacked(urlConnection)
-    val enc = Converter.extractEncoding(urlConnection.contentType)
-    val result = Converter(url).grabHeadTag(inputStream, enc)
+    val inputStream = BufferedInputStream(unpacked(urlConnection))
+    val charset = PageCharset.of(urlConnection.contentType, firstBytes(inputStream, PageCharset.SNIFF_BYTES))
+    val result = Converter().grabHeadTag(inputStream, charset)
     urlConnection.disconnect()
     try {
       inputStream.close()
     } catch (ignored: Exception) {
     }
     return result
+  }
+
+  /**
+   * Up to [count] bytes from the start of [input], which is left where it was. One read may give
+   * fewer bytes than are on the way, so this reads until it has [count] or the body ends.
+   */
+  @Throws(IOException::class)
+  private fun firstBytes(input: BufferedInputStream, count: Int): ByteArray {
+    input.mark(count)
+    val bytes = ByteArray(count)
+    var read = 0
+    try {
+      while (read < count) {
+        val n = input.read(bytes, read, count - read)
+        if (n < 0) break
+        read += n
+      }
+    } finally {
+      input.reset()
+    }
+    return bytes.copyOf(read)
   }
 
   /**
@@ -202,9 +223,7 @@ internal object WebsiteUtilities {
     return urlConnection
   }
 
-  private class Converter(private val url: String? = null) {
-
-    private var encoding: String? = null
+  private class Converter {
 
     /**
      * Reads the lines from `<head` to `</head>`. A page that breaks off inside its head gives the
@@ -213,17 +232,11 @@ internal object WebsiteUtilities {
      * @throws IOException when the page breaks off before a whole line of its head arrived
      */
     @Throws(IOException::class)
-    fun grabHeadTag(inputStream: InputStream, encoding: String?): String {
-      this.encoding = encoding
-      // Http 1.1. standard is iso-8859-1 not utf8 :(
-      // but we force utf-8 as youtube assumes it ;)
-      if (this.encoding.isNullOrEmpty())
-        this.encoding = UTF8
-
+    fun grabHeadTag(inputStream: InputStream, charset: Charset): String {
       val headTagContents = StringBuilder()
 
       try {
-        InputStreamReader(inputStream, encoding).use { inputStreamReader ->
+        InputStreamReader(inputStream, charset).use { inputStreamReader ->
           BufferedReader(inputStreamReader).use { bufferedReader ->
             var temp: String?
             var insideHeadTag = false
@@ -241,9 +254,6 @@ internal object WebsiteUtilities {
             }
           }
         }
-      } catch (e: UnsupportedEncodingException) {
-        // The page arrived, but names an unknown charset: it is a page without details.
-        Timber.e(e)
       } catch (e: ZipException) {
         // The page arrived, but cannot be unpacked: it is a page without details too.
         Timber.e(e)
@@ -252,36 +262,6 @@ internal object WebsiteUtilities {
         Timber.e(e)
       }
       return headTagContents.toString()
-    }
-
-    companion object {
-      const val UTF8 = "UTF-8"
-      const val ISO = "ISO-8859-1"
-
-      /**
-       * Tries to extract type of encoding for the given content type.
-       *
-       * @param contentType Content type gotten from [HttpURLConnection.getContentType]
-       * @return
-       */
-      fun extractEncoding(contentType: String?): String {
-        val values: Array<String> = if (contentType != null)
-          contentType.split(";").toTypedArray()
-        else
-          emptyArray()
-        var charset = ""
-
-        for (value in values) {
-          val trimmedValue = value.trim().lowercase()
-          if (trimmedValue.startsWith("charset="))
-            charset = trimmedValue.substring("charset=".length)
-        }
-        // http1.1 says ISO-8859-1 is the default charset
-        if (charset.isEmpty())
-          charset = ISO
-        return charset
-      }
-
     }
   }
 }
