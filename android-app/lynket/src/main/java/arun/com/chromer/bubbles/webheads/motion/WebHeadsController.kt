@@ -375,6 +375,11 @@ class WebHeadsController(
       }
       old.destroyed = true
       old.isMaster = false
+      old.xTarget = null
+      old.yTarget = null
+      // A close on the trash that still runs must not move the new head's window.
+      scope.launch(start = CoroutineStart.UNDISPATCHED) { old.x.stop() }
+      scope.launch(start = CoroutineStart.UNDISPATCHED) { old.y.stop() }
       heads.remove(url)
       host.removeHeadWindow(old)
       // A head dragged when it was replaced leaves no trash behind.
@@ -819,13 +824,18 @@ class WebHeadsController(
     val lockY = trashLockY.toFloat()
     scope.launch {
       val moveToLock = listOf(
-        launch { head.x.animateTo(lockX, WebHeadMotion.Snap) { host.moveHeadWindow(head, head.windowX, head.windowY) } },
-        launch { head.y.animateTo(lockY, WebHeadMotion.Snap) { host.moveHeadWindow(head, head.windowX, head.windowY) } },
+        launch { head.x.animateTo(lockX, WebHeadMotion.Snap) { moveClosingWindow(head) } },
+        launch { head.y.animateTo(lockY, WebHeadMotion.Snap) { moveClosingWindow(head) } },
       )
       delay(WebHeadMotion.TRASH_CLOSE_MS)
       moveToLock.joinAll()
       finishDestroy(head, receiveCallback)
     }
+  }
+
+  /** Moves a closing head's window, while no new head has taken its address and window. */
+  private fun moveClosingWindow(head: WebHeadState) {
+    if (heads[head.url] === head) host.moveHeadWindow(head, head.windowX, head.windowY)
   }
 
   private fun isAtTrash(head: WebHeadState): Boolean {
