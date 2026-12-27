@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
  * stay. [retryEnabled] false draws Retry disabled while a retry is in progress, so a second tap
  * does nothing. [bodyMaxLines] holds a long body, such as an address, to that many lines.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ErrorState(
   title: String,
@@ -96,7 +98,11 @@ fun ErrorState(
       overflow = TextOverflow.Ellipsis,
       modifier = Modifier.widthIn(max = 360.dp),
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // The actions wrap onto a second line when the text is large, so each label stays whole.
+    FlowRow(
+      horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       if (retryLabel != null && onRetry != null) {
         OutlinedButton(onClick = onRetry, enabled = retryEnabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(retryLabel) }
       }
