@@ -49,6 +49,41 @@ internal object WebsiteUtilities {
   // does not provide bigger icons when we go as Android.
   private const val USER_AGENT = "Mozilla/5.0 (iPad; CPU OS 6_0 like Mac OS X) AppleWebKit/536.26 (KHTML, like Gecko) Version/6.0 Mobile/10A5376e Safari/8536.25"
 
+  /** `<head>`, `<HEAD lang=en>` or `<head` at the end of a line, but not `<header>`. */
+  private val HEAD_START = Regex("""<head(?=[\s>/]|$)""", RegexOption.IGNORE_CASE)
+  private val HEAD_END = Regex("</head", RegexOption.IGNORE_CASE)
+
+  /**
+   * Reads the lines from the `<head>` tag to `</head>`, in any case, each with its line break. A
+   * page that breaks off inside its head gives the whole lines that arrived. HTML lets a page
+   * leave out its head tag (the parser makes the head itself), so a page with text but no head
+   * tag gives all of its text, for the extractor to find the title in.
+   *
+   * @throws IOException when the page gives no text, cannot be unpacked, or breaks off before
+   * a whole line of its head arrived
+   */
+  @Throws(IOException::class)
+  internal fun headText(reader: BufferedReader): String {
+    val head = StringBuilder()
+    val text = StringBuilder()
+    try {
+      var insideHead = false
+      while (true) {
+        val line = reader.readLine() ?: break
+        if (!insideHead && HEAD_START.containsMatchIn(line)) insideHead = true
+        // Each line keeps its break, so words and attributes on either side of it stay apart.
+        (if (insideHead) head else text).append(line).append('\n')
+        if (insideHead && HEAD_END.containsMatchIn(line)) break
+      }
+    } catch (e: IOException) {
+      if (head.isEmpty()) throw e
+      Timber.e(e, "The page broke off inside its head")
+    }
+    if (head.isNotEmpty()) return head.toString()
+    if (text.isNotBlank()) return text.toString()
+    throw IOException("The page gave no text")
+  }
+
   @WorkerThread
   @Throws(IOException::class)
   fun headString(url: String): String {
@@ -56,7 +91,7 @@ internal object WebsiteUtilities {
     urlConnection.instanceFollowRedirects = true
     val inputStream = BufferedInputStream(unpacked(urlConnection))
     val charset = PageCharset.of(urlConnection.contentType, firstBytes(inputStream, PageCharset.SNIFF_BYTES))
-    val result = Converter().grabHeadTag(inputStream, charset)
+    val result = headText(BufferedReader(InputStreamReader(inputStream, charset)))
     urlConnection.disconnect()
     try {
       inputStream.close()
@@ -225,45 +260,5 @@ internal object WebsiteUtilities {
     urlConnection.connectTimeout = timeout
     urlConnection.readTimeout = timeout
     return urlConnection
-  }
-
-  private class Converter {
-
-    /**
-     * Reads the lines from the `<head>` tag to `</head>`, in any case. A page that breaks off
-     * inside its head gives the whole lines that arrived. HTML lets a page leave out its head tag
-     * (the parser makes the head itself), so a page with text but no head tag gives all of its
-     * text, for the extractor to find the title in.
-     *
-     * @throws IOException when the page gives no text, cannot be unpacked, or breaks off before
-     * a whole line of its head arrived
-     */
-    @Throws(IOException::class)
-    fun grabHeadTag(inputStream: InputStream, charset: Charset): String {
-      val head = StringBuilder()
-      val text = StringBuilder()
-      try {
-        val reader = BufferedReader(InputStreamReader(inputStream, charset))
-        var insideHead = false
-        while (true) {
-          val line = reader.readLine() ?: break
-          if (!insideHead && HEAD_START.containsMatchIn(line)) insideHead = true
-          if (insideHead) head.append(line) else text.append(line).append('\n')
-          if (insideHead && HEAD_END.containsMatchIn(line)) break
-        }
-      } catch (e: IOException) {
-        if (head.isEmpty()) throw e
-        Timber.e(e, "The page broke off inside its head")
-      }
-      if (head.isNotEmpty()) return head.toString()
-      if (text.isNotBlank()) return text.toString()
-      throw IOException("The page gave no text")
-    }
-
-    private companion object {
-      /** `<head>`, `<HEAD lang=en>` or `<head` at the end of a line, but not `<header>`. */
-      val HEAD_START = Regex("""<head(?=[\s>/]|$)""", RegexOption.IGNORE_CASE)
-      val HEAD_END = Regex("</head", RegexOption.IGNORE_CASE)
-    }
   }
 }

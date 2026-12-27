@@ -110,4 +110,19 @@ class PageHeadReadTest {
     assertThat(read(PageServer.page("text/html", ""))).isNull()
     assertThat(read(PageServer.page("text/html", "\n  \n"))).isNull()
   }
+
+  @Test(timeout = 30_000)
+  fun aTitleBrokenOverLinesKeepsItsWordsApart() {
+    val page = "<html>\n<head>\n<title>Breaking\nnews</title>\n</head>\n</html>\n"
+
+    assertThat(read(PageServer.page("text/html", page))?.title).isEqualTo("Breaking news")
+  }
+
+  @Test(timeout = 30_000)
+  fun aTagBrokenOverLinesKeepsItsAttributesApart() {
+    val page = "<html>\n<head>\n<title>Icon page</title>\n<link\nrel=\"icon\" href=\"/fav.png\">\n</head>\n</html>\n"
+    val server = serve(PageServer.page("text/html", page))
+
+    assertThat(read(server)?.faviconUrl).isEqualTo(server.url("/fav.png"))
+  }
 }
