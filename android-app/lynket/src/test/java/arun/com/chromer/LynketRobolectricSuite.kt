@@ -53,6 +53,8 @@ abstract class LynketRobolectricSuite {
 
   @Before
   fun setup() {
+    // A case before this one, of any class, may have left Compose's dispatcher stuck.
+    ComposeMainDispatcher.runWhatWasLost()
     hiltRule.inject()
   }
 
