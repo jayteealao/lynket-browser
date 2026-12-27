@@ -295,8 +295,14 @@ fun WebViewScreen(
         Modifier
           .fillMaxSize()
           .layout { measurable, constraints ->
-            val top = (restingTop ?: padding.calculateTopPadding()).roundToPx()
-            val height = (constraints.maxHeight - top).coerceAtLeast(0)
+            val resting = restingTop ?: padding.calculateTopPadding()
+            val top = resting.roundToPx()
+            // While the bar collapses the page is only moved up, which would leave a strip at the
+            // bottom. It is laid out as tall as it will be once the bar has gone, so it keeps that one
+            // size until the bar rests, and the strip is covered.
+            val collapsing = padding.calculateTopPadding() < resting
+            val barHeight = if (collapsing) (-bars.top.heightOffsetLimit).coerceAtMost(top.toFloat()) else 0f
+            val height = (constraints.maxHeight - top + barHeight.roundToInt()).coerceAtLeast(0)
             val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
             layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
           }
