@@ -227,21 +227,22 @@ private fun IntroBottomBar(
     val width = constraints.maxWidth
     if (s.width + d.width + e.width <= width) {
       val height = maxOf(s.height, d.height, e.height).coerceAtLeast(constraints.minHeight)
+      // Relative places mirror the bar in a right-to-left language, as a Row does.
       layout(width, height) {
-        s.place(0, (height - s.height) / 2)
-        e.place(width - e.width, (height - e.height) / 2)
+        s.placeRelative(0, (height - s.height) / 2)
+        e.placeRelative(width - e.width, (height - e.height) / 2)
         val gap = width - s.width - e.width
-        d.place(s.width + (gap - d.width) / 2, (height - d.height) / 2)
+        d.placeRelative(s.width + (gap - d.width) / 2, (height - d.height) / 2)
       }
     } else {
       val spacing = 8.dp.roundToPx()
       val buttons = maxOf(s.height, e.height)
       val height = (d.height + spacing + buttons).coerceAtLeast(constraints.minHeight)
       layout(width, height) {
-        d.place((width - d.width) / 2, 0)
+        d.placeRelative((width - d.width) / 2, 0)
         val top = d.height + spacing
-        s.place(0, top + (buttons - s.height) / 2)
-        e.place(width - e.width, top + (buttons - e.height) / 2)
+        s.placeRelative(0, top + (buttons - s.height) / 2)
+        e.placeRelative(width - e.width, top + (buttons - e.height) / 2)
       }
     }
   }

@@ -15,12 +15,14 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.ui.accessibility.AccessibilityChecksRule
 import arun.com.chromer.ui.theme.ChromerTheme
@@ -41,10 +43,13 @@ class IntroDotsTest {
   @get:Rule(order = 99)
   val accessibilityChecks = AccessibilityChecksRule(composeRule)
 
-  private fun show(fontScale: Float) {
+  private fun show(fontScale: Float, direction: LayoutDirection = LayoutDirection.Ltr) {
     composeRule.setContent {
       val density = LocalDensity.current.density
-      CompositionLocalProvider(LocalDensity provides Density(density, fontScale = fontScale)) {
+      CompositionLocalProvider(
+        LocalDensity provides Density(density, fontScale = fontScale),
+        LocalLayoutDirection provides direction,
+      ) {
         ChromerTheme { IntroContent(onClose = {}, onAction = {}, onSetDefaultBrowser = {}) }
       }
     }
@@ -92,5 +97,21 @@ class IntroDotsTest {
     val dotsCentre = (dots.top + dots.bottom) / 2
     val nextCentre = (next.top + next.bottom) / 2
     assertThat(kotlin.math.abs((dotsCentre - nextCentre).value)).isAtMost(1f)
+  }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xxhdpi")
+  fun rightToLeftMirrorsTheButtonsAndKeepsEveryDot() {
+    show(fontScale = 2f, direction = LayoutDirection.Rtl)
+    assertDotsWholeAndClear()
+    assertThat(bounds("intro-skip").left).isGreaterThan(bounds("intro-next").left)
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+  fun rightToLeftMirrorsTheOneLineBar() {
+    show(fontScale = 1f, direction = LayoutDirection.Rtl)
+    assertDotsWholeAndClear()
+    assertThat(bounds("intro-skip").left).isGreaterThan(bounds("intro-next").left)
   }
 }
