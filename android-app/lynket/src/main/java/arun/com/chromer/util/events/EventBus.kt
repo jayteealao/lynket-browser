@@ -153,8 +153,6 @@ sealed interface Event {
         data object AllClosed : TabEvent
         /** Event for minimizing a tab: only the tab of [url] in the same mode ([incognito]) goes. */
         data class Minimized(val url: String, val tabType: Int, val incognito: Boolean) : TabEvent
-        /** Event for closing non-browsing activities */
-        data object FinishNonBrowsingActivities : TabEvent
     }
 
     /**

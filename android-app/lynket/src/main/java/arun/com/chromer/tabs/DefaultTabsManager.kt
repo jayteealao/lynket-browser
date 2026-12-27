@@ -159,10 +159,6 @@ constructor(
     privacy: Privacy,
     linkSource: LinkSource = LinkSource.NONE,
   ) {
-    // Clear non browsing activities if it was external intent.
-    if (!fromApp) {
-      clearNonBrowsingActivities()
-    }
     // App-wide incognito (the tile) makes every link incognito, on every path below.
     val resolved = resolve(privacy)
     // In web heads or native bubble mode the link opens in a bubble, unless a web head sent it.
@@ -703,10 +699,6 @@ constructor(
       putPrivacy(resolve(privacy))
     }
     context.startActivity(newTabIntent)
-  }
-
-  override fun clearNonBrowsingActivities() {
-    eventBus.tryEmit(Event.TabEvent.FinishNonBrowsingActivities)
   }
 
   override fun showTabsActivity() {

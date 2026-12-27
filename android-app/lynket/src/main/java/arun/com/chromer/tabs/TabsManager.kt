@@ -60,12 +60,6 @@ interface TabsManager {
     )
   }
 
-  // Event for closing non browsing activity.
-  class FinishRoot
-
-  // Event for minimize command.
-  data class MinimizeEvent(val tab: Tab)
-
   /**
    * A browsing tab. [taskId] is its Android task, so two tabs of one address stay apart; it is
    * [NO_TASK_ID] when the tab was not read from a task. [incognito] says the tab is an incognito page.
@@ -221,13 +215,6 @@ interface TabsManager {
    * opens incognito and asks no web suggestions.
    */
   fun openNewTab(context: Context, url: String, privacy: Privacy)
-
-  /**
-   * Clear non browsing activities so that pressing back returns user to the app that launched
-   * the browsing tab.
-   *
-   */
-  fun clearNonBrowsingActivities()
 
   /**
    * Get active tabs serving an url.

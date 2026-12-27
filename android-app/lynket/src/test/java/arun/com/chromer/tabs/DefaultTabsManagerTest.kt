@@ -43,7 +43,6 @@ import arun.com.chromer.bubbles.webheads.WebHeadService
 import arun.com.chromer.data.common.qualifiers.Disk
 import arun.com.chromer.data.website.model.Website
 import arun.com.chromer.data.website.stores.WebsiteStore
-import arun.com.chromer.MainActivity
 import arun.com.chromer.settings.Preferences
 import arun.com.chromer.shared.Constants
 import arun.com.chromer.data.preferences.BrowsingMode
@@ -111,19 +110,6 @@ class DefaultTabsManagerTest : LynketRobolectricSuite() {
   @Test
   fun testInject() {
     assert(::tabs.isInitialized)
-  }
-
-  @Test
-  @Ignore("Has issues causing timeout on CI")
-  fun testHomeActivityClearedOnExternalIntent() {
-    clearPreferences()
-    preferences.mergeTabs(false)
-    preferences.browsingMode(BrowsingMode.SlideOver)
-
-    val homeActivity = Robolectric.buildActivity(MainActivity::class.java).create().get()
-
-    tabs.openUrl(application, Website(url), fromApp = false, privacy = Privacy.Normal)
-    assert(homeActivity.isFinishing)
   }
 
   @Ignore("Needs to be adapted to support Android 10 bubbles")
