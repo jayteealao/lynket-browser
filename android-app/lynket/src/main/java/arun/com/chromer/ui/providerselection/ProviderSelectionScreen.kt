@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import arun.com.chromer.R
@@ -84,7 +86,8 @@ fun ProviderSelectionScreen(
 
 /**
  * The screen with its navigation: Back, Use and Use WebView close this screen once. Each is dropped
- * while a screen transition runs, so a second quick tap cannot close the screen under it too.
+ * while a screen transition runs, so a second quick tap cannot close the screen under it too. Each
+ * return to the screen reads the providers again, keeping the shown list until the new one is ready.
  */
 @Composable
 internal fun ProviderSelectionRoute(
@@ -95,6 +98,13 @@ internal fun ProviderSelectionRoute(
   refresh: () -> Unit,
   openPlayStore: (String) -> Unit,
 ) {
+  // A browser installed from the store while the person was away is listed on return. The first
+  // resume is the screen opening, which the view model has loaded for already.
+  var resumedOnce by remember { mutableStateOf(false) }
+  LifecycleResumeEffect(Unit) {
+    if (resumedOnce) refresh() else resumedOnce = true
+    onPauseOrDispose { }
+  }
   ProviderSelectionContent(
     state = state,
     onBack = dropUnlessResumed { navigator.back() },

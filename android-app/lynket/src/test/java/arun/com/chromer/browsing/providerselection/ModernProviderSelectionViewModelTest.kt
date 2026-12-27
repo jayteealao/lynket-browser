@@ -23,11 +23,14 @@ import arun.com.chromer.util.events.EventBus
 import com.google.common.truth.Truth.assertThat
 import io.mockk.*
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -613,7 +616,9 @@ class ModernProviderSelectionViewModelTest {
             delay(1_000)
             stored = firstArg()
         }
-        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = backgroundScope)
+        // The app's scope: on the test clock, and not a background scope, which advanceUntilIdle leaves alone.
+        val appScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = appScope)
         advanceUntilIdle()
 
         // When: Use is tapped and the screen's view model is cleared at once
@@ -624,6 +629,7 @@ class ModernProviderSelectionViewModelTest {
         // Then: the choice is stored and the change is announced all the same
         assertThat(stored).isEqualTo("com.brave.browser")
         verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
+        appScope.cancel()
     }
 
     @Test
@@ -635,7 +641,9 @@ class ModernProviderSelectionViewModelTest {
             delay(1_000)
             stored = firstArg()
         }
-        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = backgroundScope)
+        // The app's scope: on the test clock, and not a background scope, which advanceUntilIdle leaves alone.
+        val appScope = CoroutineScope(StandardTestDispatcher(testScheduler) + Job())
+        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = appScope)
         advanceUntilIdle()
 
         viewModel.selectWebView()
@@ -644,5 +652,75 @@ class ModernProviderSelectionViewModelTest {
 
         assertThat(stored).isTrue()
         verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
+        appScope.cancel()
+    }
+
+    // ========== A refresh keeps the shown list ==========
+
+    private val chromeOnly get() = createSampleProviders().take(1)
+    private val firefox get() = Provider(packageName = "org.mozilla.firefox", appName = "Firefox", iconUri = iconUri, installed = true)
+
+    @Test
+    fun refreshWithAListShownGetsTheNewListWithNoLoadingState() = runTest {
+        coEvery { appRepository.allProviders() } returnsMany listOf(chromeOnly, chromeOnly + firefox)
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.uiState.test {
+            assertThat((awaitItem() as ModernProviderSelectionViewModel.ProviderSelectionUiState.Success).providers).hasSize(1)
+            viewModel.refresh()
+            val next = awaitItem()
+            assertThat(next).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.Success::class.java)
+            assertThat((next as ModernProviderSelectionViewModel.ProviderSelectionUiState.Success).providers.map { it.packageName })
+                .containsExactly("com.android.chrome", "org.mozilla.firefox")
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun refreshFromNoProviderThatFindsChromeShowsTheList() = runTest {
+        val missing = Provider(packageName = "com.android.chrome", appName = "Chrome", iconUri = iconUri, installed = false)
+        coEvery { appRepository.allProviders() } returnsMany listOf(listOf(missing), chromeOnly)
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.uiState.test {
+            assertThat(awaitItem()).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.NoProvider::class.java)
+            viewModel.refresh()
+            assertThat(awaitItem()).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.Success::class.java)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun refreshFromAnErrorShowsLoadingFirst() = runTest {
+        coEvery { appRepository.allProviders() } throws RuntimeException("disk") andThen chromeOnly
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.uiState.test {
+            assertThat(awaitItem()).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.Error::class.java)
+            viewModel.refresh()
+            assertThat(awaitItem()).isEqualTo(ModernProviderSelectionViewModel.ProviderSelectionUiState.Loading)
+            assertThat(awaitItem()).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.Success::class.java)
+        }
+    }
+
+    @Test
+    fun aRefreshThatFailsKeepsTheShownList() = runTest {
+        coEvery { appRepository.allProviders() } returns chromeOnly andThenThrows RuntimeException("disk")
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        viewModel = createViewModel()
+        advanceUntilIdle()
+        val shown = viewModel.uiState.value
+
+        viewModel.refresh()
+        advanceUntilIdle()
+
+        assertThat(shown).isInstanceOf(ModernProviderSelectionViewModel.ProviderSelectionUiState.Success::class.java)
+        assertThat(viewModel.uiState.value).isEqualTo(shown)
     }
 }

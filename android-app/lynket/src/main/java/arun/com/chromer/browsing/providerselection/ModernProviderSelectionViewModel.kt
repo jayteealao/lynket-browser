@@ -22,6 +22,7 @@ import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -73,10 +74,27 @@ class ModernProviderSelectionViewModel @Inject constructor(
         loadProviders()
     }
 
-    fun loadProviders() {
-        viewModelScope.launch {
+    // A choice reloads the list from the app's scope, so the job is read on more than one thread.
+    @Volatile
+    private var loadJob: Job? = null
+
+    /** Loads the providers afresh, showing the loading state first. */
+    fun loadProviders() = load(showLoading = true)
+
+    /**
+     * Reads the providers again. A list on screen stays there until the new one is ready, and stays
+     * if the read fails (the failure is logged); with no list shown, the loading state shows first.
+     */
+    fun refresh() {
+        val shown = uiState.value.let { it is ProviderSelectionUiState.Success || it is ProviderSelectionUiState.NoProvider }
+        load(showLoading = !shown)
+    }
+
+    private fun load(showLoading: Boolean) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             try {
-                uiState.value = ProviderSelectionUiState.Loading
+                if (showLoading) uiState.value = ProviderSelectionUiState.Loading
                 val providers = appRepository.allProviders()
                 val preferences = preferencesRepository.userPreferencesFlow.first()
                 uiState.value = if (providers.none { it.installed }) {
@@ -93,7 +111,9 @@ class ModernProviderSelectionViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error loading providers")
-                uiState.value = ProviderSelectionUiState.Error(e.message ?: "Failed to load providers")
+                if (showLoading) {
+                    uiState.value = ProviderSelectionUiState.Error(e.message ?: "Failed to load providers")
+                }
             }
         }
     }
@@ -135,9 +155,5 @@ class ModernProviderSelectionViewModel @Inject constructor(
 
     private fun notifyProviderChanged() {
         eventBus.tryEmit(Event.SettingsEvent.ProviderChanged)
-    }
-
-    fun refresh() {
-        loadProviders()
     }
 }

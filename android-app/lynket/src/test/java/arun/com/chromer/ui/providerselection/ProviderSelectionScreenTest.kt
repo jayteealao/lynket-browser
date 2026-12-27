@@ -15,13 +15,22 @@ import android.app.Application
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import arun.com.chromer.R
 import arun.com.chromer.browsing.providerselection.ModernProviderSelectionViewModel.ProviderSelectionUiState
@@ -186,5 +195,72 @@ class ProviderSelectionScreenTest {
     settle()
 
     assertThat(navigator.backStack).containsExactly(LynketKey.Home, LynketKey.History).inOrder()
+  }
+
+  // A return to the screen reads the providers again.
+
+  private class TestOwner : LifecycleOwner {
+    val registry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = registry
+  }
+
+  @Test
+  fun theFirstResumeDoesNotRefreshAndEachReturnDoes() {
+    val owner = TestOwner()
+    composeRule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+    val calls = Calls()
+    val navigator = LynketNavigator(mutableStateListOf(LynketKey.Home, LynketKey.ProviderSelection))
+    composeRule.setContent {
+      CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+        ChromerTheme {
+          ProviderSelectionRoute(
+            navigator = navigator,
+            state = success,
+            selectProvider = {},
+            selectWebView = {},
+            refresh = { calls.refreshes++ },
+            openPlayStore = {},
+          )
+        }
+      }
+    }
+    composeRule.waitForIdle()
+    assertThat(calls.refreshes).isEqualTo(0)
+
+    composeRule.runOnUiThread {
+      owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+      owner.registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+    composeRule.waitForIdle()
+    assertThat(calls.refreshes).isEqualTo(1)
+  }
+
+  @Test
+  fun detailsLeftOpenOnInstallTurnToUseWhenTheBrowserArrives() {
+    var state by mutableStateOf<ProviderSelectionUiState>(success)
+    val used = mutableListOf<String>()
+    composeRule.setContent {
+      ChromerTheme {
+        ProviderSelectionContent(
+          state = state,
+          onBack = {},
+          onUseProvider = { used += it.packageName },
+          onInstall = {},
+          onUseWebView = {},
+          onGetChrome = {},
+          onRetry = {},
+        )
+      }
+    }
+    composeRule.onNodeWithTag("provider-org.mozilla.firefox").performClick()
+    composeRule.waitForIdle()
+    composeRule.onNodeWithTag("provider-confirm").assertTextEquals(string(R.string.install))
+
+    // The quiet refresh on return replaces the list with no loading state in between.
+    state = success.copy(providers = listOf(chrome, firefox.copy(installed = true)))
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("provider-confirm").assertTextEquals(string(R.string.use)).performClick()
+    assertThat(used).containsExactly("org.mozilla.firefox")
   }
 }
