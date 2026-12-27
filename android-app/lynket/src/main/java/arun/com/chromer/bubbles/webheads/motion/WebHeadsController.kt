@@ -47,6 +47,12 @@ class WebHeadState(val url: String, val fromAmp: Boolean = false, val incognito:
   var badgeOnLeft by mutableStateOf(false)
   var lockedToTrash by mutableStateOf(false)
   var revealed by mutableStateOf(false)
+
+  /**
+   * True for a head the controller just added, until its window starts the entrance: the head then
+   * grows in from nothing. A head built directly (a preview, a screenshot) draws at its size at once.
+   */
+  var entrancePending by mutableStateOf(false)
   var shrinking by mutableStateOf(false)
   var closing by mutableStateOf(false)
   var queued by mutableStateOf(false)
@@ -353,6 +359,7 @@ class WebHeadsController(
     heads[url] = head
     head.isMaster = true
     coasting = false
+    head.entrancePending = true
     host.addHeadWindow(head, spawnX, spawnY)
     head.revealed = true
     updateBadges()

@@ -11,6 +11,7 @@
 
 package arun.com.chromer.bubbles.webheads.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -151,19 +152,26 @@ fun WebHeadBubble(
   val openLabel = stringResource(R.string.web_head_action_open)
   val listLabel = stringResource(R.string.web_head_action_list)
   val closeLabel = stringResource(R.string.web_head_action_close)
-  val scale by animateFloatAsState(
-    targetValue = when {
-      head.shrinking -> 0f
-      head.revealed -> 1f
-      else -> 0f
-    },
-    animationSpec = if (head.shrinking) {
-      tween(WebHeadMotion.CLOSE_ON_OPEN_MS.toInt())
-    } else {
-      spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
-    },
-    label = "headScale",
-  )
+  val scaleTarget = when {
+    head.shrinking -> 0f
+    head.revealed -> 1f
+    else -> 0f
+  }
+  // A new head starts from nothing and springs to its size; the window composes after the head is
+  // revealed, so a state animation would start at its target and skip the entrance.
+  val scaleAnimation = remember(head) { Animatable(if (head.entrancePending) 0f else scaleTarget) }
+  LaunchedEffect(head, head.shrinking, head.revealed) {
+    head.entrancePending = false
+    scaleAnimation.animateTo(
+      if (head.shrinking) 0f else if (head.revealed) 1f else 0f,
+      if (head.shrinking) {
+        tween(WebHeadMotion.CLOSE_ON_OPEN_MS.toInt())
+      } else {
+        spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+      },
+    )
+  }
+  val scale = scaleAnimation.value
   val alpha by animateFloatAsState(if (head.shrinking) 0.5f else 1f, tween(WebHeadMotion.CLOSE_ON_OPEN_MS.toInt()), label = "headAlpha")
   val colours = MaterialTheme.colorScheme
   val fill by animateColorAsState(
