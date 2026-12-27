@@ -273,6 +273,11 @@ class ImageViewerTest {
     composeRule.waitForIdle()
     assertThat(zoom.scale).isEqualTo(IMAGE_DOUBLE_TAP_SCALE)
     assertThat(pixel(tap.x, tap.y).isGreen).isTrue()
+    // Toward the tap, not the centre: the picture moved by the tap's distance from the centre
+    // times the growth; the square cannot move up or down at this scale.
+    val focusX = tap.x - side / 2f
+    assertThat(zoom.offset.x).isWithin(1f).of(-focusX * (IMAGE_DOUBLE_TAP_SCALE - 1f))
+    assertThat(zoom.offset.y).isEqualTo(0f)
   }
 
   @Test
@@ -324,5 +329,12 @@ class ImageViewerTest {
     composeRule.waitForIdle()
     assertThat(zoom.scale).isGreaterThan(IMAGE_MIN_SCALE)
     assertThat(pixel(at.x, at.y).isGreen).isTrue()
+    // Across, the picture moved by the pinch point's distance from the centre times the growth.
+    // Up and down, the square only gets room to move once it is taller than the window, so the
+    // early part of the pinch is held at the edge: it moved toward the point, by no more than that.
+    val focus = at - Offset(side / 2f, px(640f) / 2f)
+    assertThat(zoom.offset.x).isWithin(2f).of(-focus.x * (zoom.scale - 1f))
+    assertThat(zoom.offset.y).isGreaterThan(0f)
+    assertThat(zoom.offset.y).isAtMost(-focus.y * (zoom.scale - 1f) + 2f)
   }
 }
