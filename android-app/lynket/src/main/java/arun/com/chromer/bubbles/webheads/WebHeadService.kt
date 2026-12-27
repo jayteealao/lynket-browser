@@ -187,6 +187,10 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
 
   private var customTabConnected = false
 
+  /** Whether the Custom Tab session is connected, so a head's page can be hinted at once. */
+  @VisibleForTesting
+  internal val tabSessionConnected: Boolean get() = customTabConnected
+
   /**
    * The head whose page the Custom Tab shows last: a navigation event of the shared tab session
    * names no address, so it belongs to the head opened last.
@@ -261,6 +265,12 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
           else -> Unit
         }
       }
+    }
+    // A browser chosen while heads are open: the session moves to it at once, so a head's page is
+    // hinted to, and opens in, the new browser. Choosing the system web view sends the same event;
+    // the stored browser stays, so the session binds to it again, and pages open in the web view.
+    serviceScope.launch(start = CoroutineStart.UNDISPATCHED) {
+      eventBus.observe<Event.SettingsEvent.ProviderChanged>().collect { bindToCustomTabSession() }
     }
   }
 
@@ -609,7 +619,12 @@ class WebHeadService : OverlayService(), CustomTabManager.ConnectionCallback, We
     customTabManager?.let {
       Timber.d("Severing existing connection")
       it.unbindCustomTabsService(this)
+      // A late callback of the old connection must not reach this service and mark the new
+      // session disconnected.
+      it.clearCallbacks()
     }
+    // Hints wait for the new session.
+    customTabConnected = false
     customTabManager = CustomTabManager()
     customTabManager?.setConnectionCallback(this)
     customTabManager?.setNavigationCallback(WebHeadNavigationCallback())

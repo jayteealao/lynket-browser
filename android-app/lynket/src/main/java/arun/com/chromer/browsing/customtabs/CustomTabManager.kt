@@ -44,6 +44,10 @@ class CustomTabManager : ServiceConnectionCallback {
     private var mConnectionCallback: ConnectionCallback? = null
     private var mNavigationCallback: NavigationCallback? = null
 
+    /** The browser this manager last bound to, or null before a bind. */
+    var boundPackage: String? = null
+        private set
+
     /**
      * The callback the browser's session holds. The browser can keep it as long as its tab lives,
      * so it holds only this manager and passes each navigation on to [mNavigationCallback], which
@@ -120,6 +124,7 @@ class CustomTabManager : ServiceConnectionCallback {
         val packageName = Preferences.get(context).customTabPackage() ?: return false
 
         mConnection = ServiceConnection(this)
+        boundPackage = packageName
         val ok = CustomTabsClient.bindCustomTabsService(context, packageName, mConnection!!)
         if (ok) {
             Timber.d("Bound successfully with %s", packageName)
