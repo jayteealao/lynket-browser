@@ -104,7 +104,7 @@ class ReaderImagesReachGoldenTest {
   @Test
   fun readerError_short_largeFont() {
     show(fontScale = 2f) { ReaderError() }
-    repeat(4) { composeRule.onNodeWithTag("reader-error").performTouchInput { swipeUp() } }
+    repeat(4) { composeRule.onNodeWithTag("reader-error").performTouchInput { swipeUp(startY = centerY, endY = top) } }
     composeRule.waitForIdle()
     composeRule.onRoot().captureRoboImage()
   }

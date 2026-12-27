@@ -287,8 +287,9 @@ class ReaderScreenTest {
     show(ReaderState.Error, fontScale = 2f)
     composeRule.onNodeWithText("Retry").performScrollTo().assertIsDisplayed()
     composeRule.onNodeWithText("Open in browser").performScrollTo().assertIsDisplayed()
-    // Scrolled to its end, the error ends above the bar, so the bar covers neither button.
-    repeat(4) { composeRule.onNodeWithTag("reader-error").performTouchInput { swipeUp() } }
+    // Scrolled to its end (swiped where the error shows, above the bar), the error ends above the
+    // bar, so the bar covers neither button.
+    repeat(4) { composeRule.onNodeWithTag("reader-error").performTouchInput { swipeUp(startY = centerY, endY = top) } }
     composeRule.waitForIdle()
     val barTop = composeRule.onNodeWithTag("browsing-bottom-bar").getBoundsInRoot().top
     listOf("Retry", "Open in browser").forEach { label ->
