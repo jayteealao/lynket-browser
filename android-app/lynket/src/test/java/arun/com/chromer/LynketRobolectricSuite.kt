@@ -20,15 +20,18 @@
 package arun.com.chromer
 
 import android.app.Application
+import android.os.Looper
 import arun.com.chromer.data.preferences.UserPreferencesRepository
 import arun.com.chromer.settings.Preferences
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
@@ -51,6 +54,17 @@ abstract class LynketRobolectricSuite {
   @Before
   fun setup() {
     hiltRule.inject()
+  }
+
+  /**
+   * Runs the work a case left posted on the main looper. Robolectric clears that looper between
+   * cases, and Compose's one main-thread dispatcher (shared by every case of the test JVM) posts
+   * only while its flag says nothing is posted: a dispatch cleared with the looper leaves the flag
+   * set, and no wait on that dispatcher runs again in any later case.
+   */
+  @After
+  fun runPostedWork() {
+    shadowOf(Looper.getMainLooper()).idle()
   }
 
 

@@ -40,7 +40,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Test
-import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowSettings
@@ -61,8 +60,14 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
   private val collectorScope = CoroutineScope(Dispatchers.Unconfined)
 
+  /** The services of this case, ended after it so nothing of them resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
   @After
-  fun cancelCollectors() = collectorScope.cancel()
+  fun endCase() {
+    collectorScope.cancel()
+    services.endAll()
+  }
 
   private fun intentFor(url: String) = Intent(application, WebHeadService::class.java).setData(Uri.parse(url))
 
@@ -78,7 +83,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   /** A started service with one head per link. */
   private fun serviceWith(vararg urls: String): ServiceController<WebHeadService> {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first()))
+    val controller = services.build(intentFor(urls.first()))
       .create()
       .startCommand(0, 1)
     urls.drop(1).forEachIndexed { i, url -> controller.withIntent(intentFor(url)).startCommand(0, i + 2) }
@@ -89,7 +94,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun a_link_adds_a_head_window_and_the_trash_window() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor("https://a.example"))
+    val controller = services.build(intentFor("https://a.example"))
       .create()
       .startCommand(0, 1)
     shadowOf(Looper.getMainLooper()).idle()
@@ -104,7 +109,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun the_same_link_twice_keeps_one_head() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor("https://a.example"))
+    val controller = services.build(intentFor("https://a.example"))
       .create()
       .startCommand(0, 1)
     controller.withIntent(intentFor("https://a.example")).startCommand(0, 2)
@@ -118,13 +123,13 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun destroying_the_service_removes_every_window() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor("https://a.example"))
+    val controller = services.build(intentFor("https://a.example"))
       .create()
       .startCommand(0, 1)
     shadowOf(Looper.getMainLooper()).idle()
     val windows = controller.get().overlayWindows.toList()
 
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(windows.none { it.isAdded }).isTrue()
   }
@@ -145,7 +150,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun an_event_sent_right_after_create_is_handled() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor("https://a.example"))
+    val controller = services.build(intentFor("https://a.example"))
     val before = eventBus.subscriptionCount.value
 
     // onCreate is called directly: ServiceController.create() runs the main looper after onCreate
@@ -158,7 +163,8 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
     eventBus.tryEmit(Event.WebHeadEvent.CloseRequested("https://a.example"))
     shadowOf(Looper.getMainLooper()).idle()
 
-    assertThat(afterCreate).isEqualTo(before + 1)
+    // The service watches two kinds of event: its own, and a chosen browser.
+    assertThat(afterCreate).isEqualTo(before + 2)
     val heads = controller.get().controller!!
     assertThat(heads["https://a.example"]).isNull()
     assertThat(heads["https://b.example"]).isNotNull()
@@ -176,16 +182,17 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
   @Test
   fun no_event_is_handled_after_destroy() {
+    val before = eventBus.subscriptionCount.value
     val controller = serviceWith("https://a.example")
     val subscribed = eventBus.subscriptionCount.value
 
-    controller.destroy()
+    services.destroy(controller)
     shadowOf(Looper.getMainLooper()).idle()
     eventBus.tryEmit(Event.WebHeadEvent.CloseRequested("https://a.example"))
     shadowOf(Looper.getMainLooper()).idle()
 
-    assertThat(subscribed).isAtLeast(1)
-    assertThat(eventBus.subscriptionCount.value).isEqualTo(subscribed - 1)
+    assertThat(subscribed - before).isEqualTo(2)
+    assertThat(eventBus.subscriptionCount.value).isEqualTo(before)
   }
 
   @Test
@@ -230,11 +237,11 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
   @Test
   fun a_pending_preload_stops_with_the_service() {
-    val controller = Robolectric.buildService(WebHeadService::class.java).create()
+    val controller = services.build().create()
     shadowOf(Looper.getMainLooper()).idle()
     val job = controller.get().deferPreload("https://a.example")
 
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(job.isCancelled).isTrue()
   }
@@ -252,7 +259,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   fun with_the_permission_off_a_link_goes_to_the_refusal_path_and_the_service_stops() {
     ShadowSettings.setCanDrawOverlays(false)
     val intent = intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intent).create()
+    val controller = services.build(intent).create()
     val service = controller.get()
 
     val result = service.onStartCommand(intent, 0, 1)
@@ -272,7 +279,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun a_revocation_after_create_refuses_the_link_and_adds_no_head() {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java).create()
+    val controller = services.build().create()
     val service = controller.get()
     assertThat(service.controller).isNotNull()
 
@@ -291,7 +298,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun with_the_permission_off_a_restart_without_a_link_stops_and_opens_nothing() {
     ShadowSettings.setCanDrawOverlays(false)
-    val controller = Robolectric.buildService(WebHeadService::class.java).create()
+    val controller = services.build().create()
     val service = controller.get()
 
     val result = service.onStartCommand(null, 0, 1)
@@ -305,7 +312,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   fun with_the_permission_on_a_link_keeps_the_service_sticky() {
     ShadowSettings.setCanDrawOverlays(true)
     val intent = intentFor("https://a.example")
-    val controller = Robolectric.buildService(WebHeadService::class.java, intent).create()
+    val controller = services.build(intent).create()
     val service = controller.get()
 
     val result = service.onStartCommand(intent, 0, 1)
@@ -322,7 +329,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun a_restart_with_no_head_stops_and_removes_the_notification() {
     ShadowSettings.setCanDrawOverlays(true)
-    val service = Robolectric.buildService(WebHeadService::class.java).create().get()
+    val service = services.build().create().get()
     assertThat(webHeadNotification(service)).isNotNull()
     assertThat(service.controller!!.size).isEqualTo(0)
 
@@ -341,7 +348,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun a_start_without_a_link_and_no_head_stops() {
     ShadowSettings.setCanDrawOverlays(true)
-    val service = Robolectric.buildService(WebHeadService::class.java).create().get()
+    val service = services.build().create().get()
 
     val result = service.onStartCommand(Intent(application, WebHeadService::class.java), 0, 1)
 
@@ -366,7 +373,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   @Test
   fun an_empty_link_with_no_head_stops() {
     ShadowSettings.setCanDrawOverlays(true)
-    val service = Robolectric.buildService(WebHeadService::class.java).create().get()
+    val service = services.build().create().get()
 
     val result = service.onStartCommand(
       Intent(application, WebHeadService::class.java).setData(Uri.parse("")),
@@ -383,9 +390,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
   fun an_incognito_head_is_never_hinted_to_the_browser() {
     clearPreferences()
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(
-      WebHeadService::class.java,
-      intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true),
+    val controller = services.build(intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true),
     ).create().startCommand(0, 1)
     controller.withIntent(intentFor("https://b.example")).startCommand(0, 2)
     shadowOf(Looper.getMainLooper()).idle()
@@ -407,9 +412,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
     clearPreferences()
     preferences.articleMode(true)
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(
-      WebHeadService::class.java,
-      intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true),
+    val controller = services.build(intentFor("https://a.example").putExtra(EXTRA_KEY_INCOGNITO, true),
     ).create().startCommand(0, 1)
     controller.withIntent(intentFor("https://b.example")).startCommand(0, 2)
     shadowOf(Looper.getMainLooper()).idle()
@@ -427,7 +430,7 @@ class WebHeadServiceOverlayTest : LynketRobolectricSuite() {
 
   @Test
   fun a_pending_preload_runs_after_the_delay() {
-    val controller = Robolectric.buildService(WebHeadService::class.java).create()
+    val controller = services.build().create()
     shadowOf(Looper.getMainLooper()).idle()
     val job = controller.get().deferPreload("https://a.example")
 

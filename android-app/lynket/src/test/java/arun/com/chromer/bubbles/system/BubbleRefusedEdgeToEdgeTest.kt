@@ -15,6 +15,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -35,6 +36,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import javax.inject.Inject
@@ -81,6 +84,7 @@ class BubbleRefusedEdgeToEdgeTest {
       BubbleRefusedActivity::class.java,
       Intent(application, BubbleRefusedActivity::class.java).putExtra(EXTRA_KEY_BUBBLE_REFUSAL, refusal.name),
     ).setup()
+    open += controller
     composeRule.mainClock.autoAdvance = false
     composeRule.mainClock.advanceTimeBy(1_000)
     composeRule.waitForIdle()
@@ -88,8 +92,18 @@ class BubbleRefusedEdgeToEdgeTest {
   }
 
   private fun close(controller: ActivityController<BubbleRefusedActivity>) {
+    open -= controller
     controller.pause().stop().destroy()
     composeRule.mainClock.autoAdvance = true
+  }
+
+  /** The activities of this case that are still open, ended after it so no window or wait outlives it. */
+  private val open = mutableListOf<ActivityController<BubbleRefusedActivity>>()
+
+  @After
+  fun endActivities() {
+    open.toList().forEach(::close)
+    shadowOf(Looper.getMainLooper()).idle()
   }
 
   private fun assertEdgeToEdge(activity: BubbleRefusedActivity, lightIcons: Boolean) {

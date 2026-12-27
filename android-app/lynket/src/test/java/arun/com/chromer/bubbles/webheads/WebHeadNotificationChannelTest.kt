@@ -20,8 +20,8 @@ import android.os.Looper
 import arun.com.chromer.LynketRobolectricSuite
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.junit.After
 import org.junit.Test
-import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.util.ReflectionHelpers
@@ -33,11 +33,17 @@ import org.robolectric.util.ReflectionHelpers
 @HiltAndroidTest
 class WebHeadNotificationChannelTest : LynketRobolectricSuite() {
 
+  /** The service of this case, ended after it so nothing of it resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
+  @After
+  fun endServices() = services.endAll()
+
   @Test
   fun below_android_8_the_notification_is_built_without_a_channel() {
     ShadowSettings.setCanDrawOverlays(true)
     val intent = Intent(application, WebHeadService::class.java).setData(Uri.parse("https://a.example"))
-    val service = Robolectric.buildService(WebHeadService::class.java, intent).create().startCommand(0, 1).get()
+    val service = services.build(intent).create().startCommand(0, 1).get()
     shadowOf(Looper.getMainLooper()).idle()
     val notificationManager = service.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     notificationManager.notificationChannels.forEach { notificationManager.deleteNotificationChannel(it.id) }
