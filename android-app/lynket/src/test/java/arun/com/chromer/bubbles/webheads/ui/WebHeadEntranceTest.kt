@@ -33,9 +33,9 @@ import arun.com.chromer.ui.theme.ChromerTheme
 import arun.com.chromer.ui.theme.ThemeMode
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -65,7 +65,8 @@ class WebHeadEntranceTest {
   @get:Rule(order = 99)
   val accessibilityChecks = AccessibilityChecksRule(composeRule)
 
-  private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+  /** The controller's motion never runs here (its tuck-in after 6 s has no frame clock): only the head draws. */
+  private val controllerScope = CoroutineScope(SupervisorJob() + StandardTestDispatcher())
 
   /** A host with no windows: the head is drawn by this test. */
   private val host = object : WebHeadHost {

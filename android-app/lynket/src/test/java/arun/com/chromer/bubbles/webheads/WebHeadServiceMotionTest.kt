@@ -76,6 +76,18 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
 
   private fun WebHeadService.head(url: String) = controller!![url]!!
 
+  /**
+   * Lets the trash's exit run: its wait is in real time (the overlay's dispatcher has no clock of
+   * its own), then it comes back to the main looper. Waits 1.5 s, or until the service stopped.
+   */
+  private fun runTheTrashExit(service: WebHeadService) {
+    val deadline = System.currentTimeMillis() + 1_500
+    while (System.currentTimeMillis() < deadline && !shadowOf(service).isStoppedBySelf) {
+      Thread.sleep(20)
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+    }
+  }
+
   @Test
   fun a_link_sent_while_the_last_head_closes_keeps_its_head_and_the_service() {
     val controller = serviceWith(A)
@@ -84,7 +96,7 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
     service.controller!!.close(A)
     // The link arrives before the trash has scaled out.
     controller.withIntent(intentFor(B)).startCommand(0, 2)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    runTheTrashExit(service)
 
     assertThat(shadowOf(service).isStoppedBySelf).isFalse()
     assertThat(service.controller!!.all.map { it.url }).containsExactly(B)
@@ -97,7 +109,7 @@ class WebHeadServiceMotionTest : LynketRobolectricSuite() {
 
     service.controller!!.close(A)
     service.controller!!.close(B)
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    runTheTrashExit(service)
 
     assertThat(shadowOf(service).isStoppedBySelf).isTrue()
     assertThat(shadowOf(service).stopSelfResultId).isEqualTo(2)

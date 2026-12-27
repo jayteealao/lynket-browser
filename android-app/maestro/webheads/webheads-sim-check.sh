@@ -4,8 +4,8 @@
 #                hierarchy. With no overlay window shown, every mode asked for is NOT-VERIFIED.
 #   entrance     A new link: screenshots before it and at about 100 and 600 ms; the area the head
 #                covers (pixels that differ from the frame before the link, around the head) must
-#                be smaller at 100 ms than at 600 ms (it grows in). Without Pillow, or with frames
-#                that come too late to tell, it is NOT-VERIFIED.
+#                be more than none and smaller at 100 ms than at 600 ms (it grows in). Without
+#                Pillow, or with frames too early or too late to tell, it is NOT-VERIFIED.
 #   close-front  Three links; the front head is closed from the web head list; the next head must
 #                rest where the front head rested (within 30 px), not in a corner.
 #   list-task    The Settings screen open (its Browsing mode row), then the web head list and Back:
@@ -158,7 +158,7 @@ entrance() {
   late="$(changed_area "$OUT/entrance-before.png" "$OUT/entrance-600.png" ${at% *} ${at#* } 120)"
   if [ -z "$early" ] || [ -z "$late" ]; then
     notv "entrance: no screenshots or no Pillow to measure them"
-  elif [ "$late" -gt 0 ] && [ $((early * 10)) -lt $((late * 9)) ]; then
+  elif [ "$early" -gt 0 ] && [ $((early * 10)) -lt $((late * 9)) ]; then
     pass "entrance: the head covers $early px at about 100 ms and $late px at about 600 ms (it grows in)"
   else
     notv "entrance: the head covers $early px at about 100 ms and $late px at about 600 ms; the frames came too late to see the entrance"

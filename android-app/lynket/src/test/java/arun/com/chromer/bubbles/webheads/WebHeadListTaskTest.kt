@@ -19,12 +19,16 @@ import android.provider.Settings
 import arun.com.chromer.LynketRobolectricSuite
 import arun.com.chromer.browsing.article.ArticleActivity
 import arun.com.chromer.browsing.customtabs.CustomTabActivity
+import arun.com.chromer.browsing.customtabs.CustomTabs
 import arun.com.chromer.browsing.webview.WebViewActivity
 import arun.com.chromer.bubbles.webheads.ui.context.WebHeadContextActivity
 import arun.com.chromer.data.preferences.BrowsingMode
 import arun.com.chromer.data.website.model.Website
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -84,9 +88,18 @@ class WebHeadListTaskTest : LynketRobolectricSuite() {
   @Test
   fun with_merge_tabs_off_a_custom_tab_from_the_list_gets_a_task_of_its_own() {
     preferences.useWebView(false)
-    val page = openFromTheList(merge = false, CustomTabActivity::class.java.name)
+    // A browser that opens Custom Tabs, so the page is not sent to the app's web view.
+    mockkObject(CustomTabs.Companion)
+    try {
+      every { CustomTabs.getCustomTabSupportingPackages(any()) } returns listOf("com.android.chrome")
+      every { CustomTabs.customTabPackage(any()) } returns "com.android.chrome"
+      every { CustomTabs.customTabPackageAmong(any(), any()) } returns "com.android.chrome"
+      val page = openFromTheList(merge = false, CustomTabActivity::class.java.name)
 
-    assertThat(page.flags and Intent.FLAG_ACTIVITY_NEW_TASK).isNotEqualTo(0)
+      assertThat(page.flags and Intent.FLAG_ACTIVITY_NEW_TASK).isNotEqualTo(0)
+    } finally {
+      unmockkObject(CustomTabs.Companion)
+    }
   }
 
   @Test
