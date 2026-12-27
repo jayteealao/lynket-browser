@@ -22,11 +22,13 @@ import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -118,8 +120,12 @@ class ModernProviderSelectionViewModel @Inject constructor(
         }
     }
 
-    /** Stores [provider] as the Custom Tab provider and turns WebView off; not-installed ones are ignored. */
-    fun selectProvider(provider: Provider) {
+    /**
+     * Stores [provider] as the Custom Tab provider and turns WebView off; not-installed ones are
+     * ignored. [onNotSaved] runs on the main thread when the choice could not be stored, also after
+     * the screen has closed, so it must not need the screen.
+     */
+    fun selectProvider(provider: Provider, onNotSaved: () -> Unit = {}) {
         if (!provider.installed) {
             Timber.w("Cannot select non-installed provider: ${provider.packageName}")
             return
@@ -134,12 +140,13 @@ class ModernProviderSelectionViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error selecting provider")
+                withContext(Dispatchers.Main) { onNotSaved() }
             }
         }
     }
 
-    /** Uses the System WebView; the stored provider package stays, as before. */
-    fun selectWebView() {
+    /** Uses the System WebView; the stored provider package stays, as before. [onNotSaved] as in [selectProvider]. */
+    fun selectWebView(onNotSaved: () -> Unit = {}) {
         writeScope.launch {
             try {
                 preferencesRepository.setUseWebView(true)
@@ -149,6 +156,7 @@ class ModernProviderSelectionViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 Timber.e(e, "Error selecting WebView")
+                withContext(Dispatchers.Main) { onNotSaved() }
             }
         }
     }

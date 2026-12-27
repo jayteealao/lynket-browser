@@ -254,10 +254,12 @@ class ModernProviderSelectionViewModelTest {
 
         // When: Selecting an installed provider
         val brave = sampleProviders[1] // Brave is installed
-        viewModel.selectProvider(brave)
+        var notSaved = 0
+        viewModel.selectProvider(brave, onNotSaved = { notSaved++ })
         advanceUntilIdle()
 
-        // Then: Should set as default
+        // Then: Should set as default, with no failure told
+        assertThat(notSaved).isEqualTo(0)
         coVerify { preferencesRepository.setCustomTabPackage("com.brave.browser") }
     }
 
@@ -339,10 +341,13 @@ class ModernProviderSelectionViewModelTest {
 
         // When: Selecting a provider (should not crash)
         val chrome = sampleProviders[0]
-        viewModel.selectProvider(chrome)
+        var notSaved = 0
+        viewModel.selectProvider(chrome, onNotSaved = { notSaved++ })
         advanceUntilIdle()
 
-        // Then: Should handle error gracefully (no crash)
+        // Then: no crash, the person is told once, and nobody hears of a change that did not happen
+        assertThat(notSaved).isEqualTo(1)
+        verify(exactly = 0) { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
         coVerify { preferencesRepository.setCustomTabPackage("com.android.chrome") }
     }
 
@@ -402,10 +407,13 @@ class ModernProviderSelectionViewModelTest {
         advanceUntilIdle()
 
         // When: Selecting WebView (should not crash)
-        viewModel.selectWebView()
+        var notSaved = 0
+        viewModel.selectWebView(onNotSaved = { notSaved++ })
         advanceUntilIdle()
 
-        // Then: Should handle error gracefully
+        // Then: no crash, the person is told once, and nobody hears of a change that did not happen
+        assertThat(notSaved).isEqualTo(1)
+        verify(exactly = 0) { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
         coVerify { preferencesRepository.setUseWebView(true) }
     }
 

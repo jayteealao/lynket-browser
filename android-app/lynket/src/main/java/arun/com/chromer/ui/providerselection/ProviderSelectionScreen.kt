@@ -11,6 +11,7 @@
 
 package arun.com.chromer.ui.providerselection
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -75,11 +76,14 @@ fun ProviderSelectionScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
+  // A choice closes the screen before it is stored, so a failure is told over whatever shows then.
+  val appContext = context.applicationContext
+  val notSaved = { Toast.makeText(appContext, R.string.setting_not_saved, Toast.LENGTH_LONG).show() }
   ProviderSelectionRoute(
     navigator = navigator,
     state = state,
-    selectProvider = viewModel::selectProvider,
-    selectWebView = viewModel::selectWebView,
+    selectProvider = { provider -> viewModel.selectProvider(provider, notSaved) },
+    selectWebView = { viewModel.selectWebView(notSaved) },
     refresh = viewModel::refresh,
     openPlayStore = { packageName -> Utils.openPlayStore(context, packageName) },
   )

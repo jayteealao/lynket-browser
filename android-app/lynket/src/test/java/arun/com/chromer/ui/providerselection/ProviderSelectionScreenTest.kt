@@ -50,6 +50,15 @@ import arun.com.chromer.ui.navigation.LynketNavigator
 import arun.com.chromer.ui.settings.components.SettingsScaffold
 import arun.com.chromer.ui.theme.ChromerTheme
 import com.google.common.truth.Truth.assertThat
+import arun.com.chromer.browsing.providerselection.ModernProviderSelectionViewModel
+import arun.com.chromer.data.apps.AppRepository
+import arun.com.chromer.data.preferences.UserPreferencesRepository
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
+import org.robolectric.shadows.ShadowToast
+import java.io.IOException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -210,6 +219,28 @@ class ProviderSelectionScreenTest {
     settle()
 
     assertThat(navigator.backStack).containsExactly(LynketKey.Home, LynketKey.History).inOrder()
+  }
+
+  // A choice closes the screen before it is stored.
+
+  @Test
+  fun aChoiceThatCannotBeStoredIsToldAfterTheScreenClosed() {
+    val apps = mockk<AppRepository> { coEvery { allProviders() } returns listOf(chrome) }
+    val preferences = mockk<UserPreferencesRepository> {
+      every { userPreferencesFlow } returns flowOf(UserPreferencesRepository.UserPreferences())
+      coEvery { setCustomTabPackage(any()) } throws IOException("disk full")
+    }
+    val viewModel = ModernProviderSelectionViewModel(apps, preferences, mockk(relaxed = true))
+    val navigator = LynketNavigator(mutableStateListOf(LynketKey.Home, LynketKey.ProviderSelection))
+    composeRule.setContent { ChromerTheme { ProviderSelectionScreen(navigator, viewModel) } }
+    composeRule.waitUntil(5_000) { viewModel.uiState.value is ProviderSelectionUiState.Success }
+
+    composeRule.onNodeWithTag("provider-com.android.chrome").performClick()
+    composeRule.onNodeWithTag("provider-confirm").performClick()
+    composeRule.waitForIdle()
+
+    assertThat(navigator.backStack).containsExactly(LynketKey.Home)
+    assertThat(ShadowToast.getTextOfLatestToast()).isEqualTo(string(R.string.setting_not_saved))
   }
 
   // A return to the screen reads the providers again.
