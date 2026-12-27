@@ -14,6 +14,7 @@ package arun.com.chromer.app
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
+import arun.com.chromer.R
 import arun.com.chromer.tabs.ui.TabsActivity
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.xmlpull.v1.XmlPullParser
 
 /**
  * The entries of the built (merged debug) manifest: the Tabs screen is not open to other apps, and
@@ -53,5 +55,37 @@ class ManifestEntriesTest {
     )
     // The ones the app uses stay.
     assertThat(requested).containsAtLeast("android.permission.INTERNET", "android.permission.SYSTEM_ALERT_WINDOW")
+  }
+
+  /** The target package and class of each shortcut intent, as the launcher reads them. */
+  private fun shortcutTargets(): List<Pair<String, String?>> {
+    val targets = mutableListOf<Pair<String, String?>>()
+    application.resources.getXml(R.xml.shortcuts).use { parser ->
+      while (parser.next() != XmlPullParser.END_DOCUMENT) {
+        if (parser.eventType != XmlPullParser.START_TAG || parser.name != "intent") continue
+        val packageRes = parser.getAttributeResourceValue(ANDROID, "targetPackage", 0)
+        val target = if (packageRes != 0) application.getString(packageRes) else parser.getAttributeValue(ANDROID, "targetPackage")
+        targets += target to parser.getAttributeValue(ANDROID, "targetClass")
+      }
+    }
+    return targets
+  }
+
+  @Test
+  fun eachShortcutOpensTheBuildItBelongsTo() {
+    val targets = shortcutTargets()
+
+    assertThat(targets).hasSize(3)
+    assertThat(application.packageName).isEqualTo("arun.com.chromer.debug")
+    targets.forEach { (target, _) -> assertThat(target).isEqualTo(application.packageName) }
+  }
+
+  @Test
+  fun theTabsShortcutStillNamesTheTabsScreen() {
+    assertThat(shortcutTargets().map { it.second }).contains(TabsActivity::class.java.name)
+  }
+
+  private companion object {
+    const val ANDROID = "http://schemas.android.com/apk/res/android"
   }
 }

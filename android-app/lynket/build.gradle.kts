@@ -49,6 +49,8 @@ android {
     buildTypes {
         release {
             resValue("string", "app_name", "Lynket")
+            // The home screen shortcuts open the build they belong to (res/xml/shortcuts.xml).
+            resValue("string", "shortcut_package", defaultConfig.applicationId!!)
             isDebuggable = false
             // R8 code and resource shrinking. AGP adds proguard-android-optimize.txt (includeDefault) and
             // the app rules in src/main/keepRules/*.keep, which also reach the benchmark build type.
@@ -63,6 +65,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = " - dev"
             resValue("string", "app_name", "Lynket Dev")
+            resValue("string", "shortcut_package", defaultConfig.applicationId!! + ".debug")
             isMinifyEnabled = false
             isShrinkResources = false
             isDebuggable = true
@@ -75,6 +78,7 @@ android {
             matchingFallbacks += listOf("release")
             applicationIdSuffix = ".benchmark"
             resValue("string", "app_name", "Lynket-bench")
+            resValue("string", "shortcut_package", defaultConfig.applicationId!! + ".benchmark")
             isDebuggable = false
             isProfileable = true
         }
