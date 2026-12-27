@@ -56,12 +56,14 @@ internal fun String.javaLowerCase(): String = lowercase(java.util.Locale.getDefa
 internal fun urlEncodeSpaceCharacter(url: String): String =
   if (url.isEmpty()) url else WHITESPACE.matcher(url.javaTrim()).replaceAll("%20")
 
+/** The number of times [substring] occurs in [str] without overlap, read left to right; 0 for "". */
 internal fun countMatches(str: String, substring: String): Int {
+  if (substring.isEmpty()) return 0
   var count = 0
-  val indexOf = str.indexOf(substring)
-  if (indexOf >= 0) {
+  var from = str.indexOf(substring)
+  while (from >= 0) {
     count++
-    count += countMatches(str.substring(indexOf + substring.length), substring)
+    from = str.indexOf(substring, from + substring.length)
   }
   return count
 }
