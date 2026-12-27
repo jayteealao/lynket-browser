@@ -119,6 +119,7 @@ import arun.com.chromer.ui.webview.WebViewPage
 import arun.com.chromer.ui.webview.WebViewScreen
 import arun.com.chromer.util.appicon.ApplicationIcon
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
@@ -202,8 +203,9 @@ class ThemeMatrixGoldenTest(
     when {
       screen.animated -> {
         composeRule.mainClock.advanceTimeBy(1_000)
-        // Work on a real thread (the picker reads its apps on the IO dispatcher) is outside the held
-        // clock: run frames and the main looper until the screen marks its settled content.
+        // The picker reads its apps in place (Dispatchers.Unconfined, see its screen), so the read
+        // ends inside the held clock: run frames and the main looper until the screen marks its
+        // settled content.
         screen.settledTag?.let { tag ->
           composeRule.waitUntil(10_000) {
             composeRule.mainClock.advanceTimeByFrame()
@@ -355,7 +357,7 @@ class ThemeMatrixGoldenTest(
         }
       },
       Screen("openWith", capture = Capture.Dialog, animated = true, settledTag = APP_PICKER_SETTLED) {
-        AppPickerSheet(title = "Open with…", subtitle = url, intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)), onPick = {}, onDismiss = {})
+        AppPickerSheet(title = "Open with…", subtitle = url, intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)), onPick = {}, onDismiss = {}, loadDispatcher = Dispatchers.Unconfined)
       },
       Screen("newTab") {
         BottomFrame {

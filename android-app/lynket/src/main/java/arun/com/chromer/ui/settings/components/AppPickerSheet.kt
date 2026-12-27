@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import arun.com.chromer.R
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,7 +83,9 @@ fun pickableApps(context: Context, intent: Intent): List<PickableApp> {
  * apps that handle [intent], as the old picker sheet showed them. A tap on an app reports it to
  * [onPick] at once; the sheet then slides away and [onDismiss] runs when it is gone, so the caller
  * closes the sheet only in [onDismiss]. A second tap while it slides away is ignored. The list,
- * once read, carries the test tag `app-picker-settled` (the empty text or the grid).
+ * once read, carries the test tag `app-picker-settled` (the empty text or the grid). The list is
+ * read on [loadDispatcher]; a screenshot test passes a dispatcher that runs the read in place, so
+ * the read ends inside the Compose clock instead of on a thread the test cannot wait for.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,10 +95,11 @@ fun AppPickerSheet(
   onPick: (PickableApp) -> Unit,
   onDismiss: () -> Unit,
   subtitle: String? = null,
+  loadDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
   val context = LocalContext.current
   var apps by remember { mutableStateOf<List<PickableApp>?>(null) }
-  LaunchedEffect(intent) { apps = withContext(Dispatchers.IO) { pickableApps(context, intent) } }
+  LaunchedEffect(intent) { apps = withContext(loadDispatcher) { pickableApps(context, intent) } }
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val scope = rememberCoroutineScope()
   var closing by remember { mutableStateOf(false) }
