@@ -7,8 +7,9 @@
 #             simulator's browser).
 #   openwith  The simulator's browser shows a page first; then "Open with" for another page, a tap
 #             on Browser: the browser's activity is on top with that page, Lynket's sheet is gone,
-#             and the browser's earlier page is still in the back stack (the old code cleared that
-#             task).
+#             and the browser's earlier page is still in the back stack; with [base-apk] the same
+#             steps on the base build (which cleared that task) decide whether the simulator shows
+#             the difference, else that part is NOT-VERIFIED.
 #   shortcut  The three static shortcuts of the debug build (New tab, History, Tabs) name the debug
 #             package, and each opens its screen on top (the session runs with --launcher, which the
 #             shortcut commands need).
@@ -176,14 +177,6 @@ crashed() { grep -q -E "FATAL EXCEPTION|AndroidRuntime: Shutting down" "$OUT/$1-
 # Whether the saved file $1 contains $2 (the file itself, so no pipe ends early under pipefail).
 file_has() { grep -q -- "$2" "$1" 2>/dev/null; }
 
-# The activity names of the back stack saved in the file $1, one per line.
-stack_names() {
-  node -e '
-    try {
-      const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result || {};
-      for (const a of r.activities || []) console.log(a.activity || "");
-    } catch (e) {}' "$1"
-}
 
 run_browser() {
   # Web View mode, as a person chooses it: System WebView on the provider screen, then Yes.
@@ -201,8 +194,9 @@ run_browser() {
   shot browser
   back_stack browser > /dev/null
   # The saved back stack is read as data; an empty or failed answer proves nothing.
-  names="$(stack_names "$OUT/activities-browser.json")"
-  printf '%s\n' "$names" > "$OUT/activities-browser.txt"
+  stack_entries "$OUT/activities-browser.json" > "$OUT/activities-browser.txt"
+  # Only the entries of the link sent here count: an earlier mode leaves its own pages behind.
+  names="$(awk -F'|' -v p="$PAGE_A" '$2 == p { print $1 }' "$OUT/activities-browser.txt")"
   case "$names" in
     *arun.com.chromer.browsing.customtabs.CustomTabActivity*)
       nope "browser: Lynket's Custom Tab activity is in the back stack with Web View chosen (activities-browser.txt; top: ${top:-unknown})" ;;
@@ -213,6 +207,37 @@ run_browser() {
   esac
   app_log browser
   crashed browser && nope "browser: the app crashed (browser-log.txt)"
+}
+
+KEPT_NEW=""
+KEPT_BASE=""
+# The same Open with steps on the base build, for the contrast: whether the earlier page stays there.
+openwith_base() {
+  sim "{\"cmd\":\"startActivity\",\"intent\":{\"action\":\"android.intent.action.VIEW\",\"data\":\"$PAGE_B\",\"component\":\"com.android.browser/.BrowserActivity\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\"]}}" >/dev/null
+  sleep 3
+  sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"arun.com.chromer.browsing.openwith.OpenIntentWithActivity\",\"data\":\"$PAGE_A\",\"flags\":[\"FLAG_ACTIVITY_NEW_TASK\"],\"extras\":{\"EXTRA_KEY_ORIGINAL_URL\":\"$PAGE_A\"}}}" >/dev/null
+  sleep 3
+  if has_text "Browser"; then
+    sim tap --text "Browser" >/dev/null
+    sleep 3
+    shot openwith-base-picked
+    back_stack openwith-base > /dev/null
+    stack_entries "$OUT/activities-openwith-base.json" > "$OUT/activities-openwith-base.txt"
+    if file_has "$OUT/activities-openwith-base.txt" "|$PAGE_B"; then KEPT_BASE="kept"; else KEPT_BASE="gone"; fi
+  else
+    KEPT_BASE="unseen"
+  fi
+  log "openwith: the other app's earlier page after Open with on the base build: $KEPT_BASE"
+}
+# The verdict on the other app's earlier page, from both builds.
+openwith_verdict() {
+  case "$KEPT_NEW/$KEPT_BASE" in
+    gone/*) nope "openwith: the other app's earlier page is gone after Open with (activities-openwith.txt)" ;;
+    kept/gone) pass "openwith: the other app's earlier page stays under the new one, and on the base build it was cleared (activities-openwith-base.txt)" ;;
+    kept/kept) unseen "openwith: the other app's earlier page stays, but it stays on the base build too, so the simulator does not show the task clear (activities-openwith-base.txt)" ;;
+    "") ;;
+    *) unseen "openwith: the other app's earlier page could not be compared (this build: ${KEPT_NEW:-not run}, base: ${KEPT_BASE:-not run})" ;;
+  esac
 }
 
 # The back stack saved in the file $1 as "<activity>|<data>" lines.
@@ -251,12 +276,13 @@ run_openwith() {
       pass "openwith: the picked app opened the page on top ($first) and Lynket's sheet closed"
     fi
     if ! file_has "$OUT/activities-openwith-before.txt" "|$PAGE_B"; then
-      unseen "openwith: the other app's earlier page did not open first, so its staying cannot be seen (activities-openwith-before.txt)"
+      KEPT_NEW="unseen"
     elif file_has "$OUT/activities-openwith.txt" "|$PAGE_B"; then
-      pass "openwith: the other app's earlier page is still in the back stack under the new one"
+      KEPT_NEW="kept"
     else
-      nope "openwith: the other app's earlier page is gone after Open with (activities-openwith.txt)"
+      KEPT_NEW="gone"
     fi
+    log "openwith: the other app's earlier page after Open with on this build: $KEPT_NEW" 
   fi
   app_log openwith
   crashed openwith && nope "openwith: the app crashed (openwith-log.txt)"
@@ -299,15 +325,17 @@ run_deadtab() {
   back_stack deadtab > /dev/null
   stack_entries "$OUT/activities-deadtab.json" > "$OUT/activities-deadtab.txt"
   count="$(awk -F'|' -v p="$page" '$2 == p && $1 !~ /MainActivity$/ { n++ } END { print n + 0 }' "$OUT/activities-deadtab.txt")"
-  if [ "$count" -eq 0 ]; then
+  app_log deadtab
+  if file_has "$OUT/deadtab-log.txt" "No of app tasks 0" && ! grep -q -E "No of app tasks [1-9]" "$OUT/deadtab-log.txt"; then
+    unseen "deadtab: the simulator gives Lynket no app tasks (deadtab-log.txt: \"No of app tasks 0\" for each link), so the first tab cannot be found and reused here ($count entries of the page; JVM: DeadTabReuseTest)"
+  elif [ "$count" -eq 0 ]; then
     unseen "deadtab: the page's tab is not in the back stack, so its reuse cannot be seen (activities-deadtab.txt)"
   elif [ "$count" -le 2 ] && [ "$(awk -F'|' -v p="$page" '$2 == p && $1 ~ /BrowserActivity$/ { n++ } END { print n + 0 }' "$OUT/activities-deadtab.txt")" -le 1 ]; then
     pass "deadtab: the same link twice left one tab of the page ($count entries of it: Lynket's tab activity and the browser's page; activities-deadtab.txt)"
   else
-    unseen "deadtab: the same link twice left $count entries of the page; the simulator may not list the app's tasks to Lynket, so reuse cannot be judged here (activities-deadtab.txt; JVM: DeadTabReuseTest)"
+    nope "deadtab: the same link twice left $count entries of the page although Lynket saw its tasks (activities-deadtab.txt, deadtab-log.txt)"
   fi
   unseen "deadtab: a tab whose browser was stopped, since the simulator stops only the app (forceStop), never its browser alone (JVM: DeadTabReuseTest)"
-  app_log deadtab
   crashed deadtab && nope "deadtab: the app crashed (deadtab-log.txt)"
 }
 
@@ -317,6 +345,7 @@ run_update() {
   fi
   stop_session
   if ! start_session base "$BASE_APK"; then nope "update: the simulator did not start on the base build (sim-start-base.log)"; return; fi
+  [ -n "$KEPT_NEW" ] && openwith_base
   view_link "$PAGE_A"; wait_top WebViewActivity 20 > /dev/null; sleep 4
   view_link "$PAGE_B"; wait_top WebViewActivity 20 > /dev/null; sleep 4
   shot update-base-page
@@ -365,11 +394,11 @@ case "$MODE" in
     if ! start_session main "$APK" --launcher; then log "FAIL the simulator did not start (sim-start-main.log)"; FAILS=1; result; exit 1; fi
     case "$MODE" in
       browser) run_browser ;;
-      openwith) run_openwith ;;
+      openwith) run_openwith; [ -n "$BASE_APK" ] && { stop_session; start_session base "$BASE_APK" && openwith_base; }; openwith_verdict ;;
       shortcut) run_shortcut ;;
       deadtab) run_deadtab ;;
       # deadtab first: browser then chooses Web View for the rest of the session.
-      all) run_deadtab; run_openwith; run_browser; run_shortcut; stop_session; run_update ;;
+      all) run_deadtab; run_openwith; run_browser; run_shortcut; stop_session; run_update; openwith_verdict ;;
     esac
     ;;
 esac
