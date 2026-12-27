@@ -28,6 +28,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +53,9 @@ import org.robolectric.shadows.ShadowToast
 class WebViewDownloadTest {
   @get:Rule
   val hiltRule = HiltAndroidRule(this)
+
+  @Inject
+  lateinit var hostCheck: FakeDownloadHostCheck
 
   private val application: Application get() = RuntimeEnvironment.getApplication()
   private val downloads get() = shadowOf(application.getSystemService(DownloadManager::class.java))
@@ -147,6 +151,26 @@ class WebViewDownloadTest {
     open(incognito = true).download("https://example.org/b.txt", "attachment; filename=\"b.txt\"", "text/plain")
     val incognito = shadowOf(requests(expected = 2).last())
     assertThat(incognito.requestHeaders.map { it.first }).doesNotContain("Cookie")
+  }
+
+  @Test
+  fun aCookieIsNotSentWhenTheRequestCouldLeaveItsHost() {
+    CookieManager.getInstance().setCookie("https://example.org/r.txt", "session=kept")
+    hostCheck.stays = false
+
+    open().download("https://example.org/r.txt", "attachment; filename=\"r.txt\"", "text/plain")
+
+    val request = shadowOf(requests().single())
+    assertThat(request.requestHeaders.map { it.first }).doesNotContain("Cookie")
+    assertThat(hostCheck.asked).containsExactly("https://example.org/r.txt")
+  }
+
+  @Test
+  fun aDownloadWithNoCookieNeverAsksTheHostCheck() {
+    open().download("https://example.net/plain.txt", "attachment; filename=\"plain.txt\"", "text/plain")
+
+    requests().single()
+    assertThat(hostCheck.asked).isEmpty()
   }
 
   @Test

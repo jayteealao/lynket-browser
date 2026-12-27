@@ -23,15 +23,9 @@ package arun.com.chromer.browsing.webview
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.pm.PackageManager
 import android.webkit.CookieManager
 import androidx.activity.result.contract.ActivityResultContracts
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import arun.com.chromer.di.hilt.ApplicationScope
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -107,8 +101,7 @@ open class WebViewActivity : BrowsingActivity() {
   lateinit var incognitoWebProfile: IncognitoWebProfile
 
   @Inject
-  @ApplicationScope
-  lateinit var appScope: CoroutineScope
+  lateinit var pageDownloads: PageDownloads
 
   private var webView: WebView? = null
   private var swipeRefresh: SwipeRefreshLayout? = null
@@ -160,18 +153,12 @@ open class WebViewActivity : BrowsingActivity() {
     }
   }
 
-  /**
-   * Downloads that wait for storage access (Android 7 to 9), asked for once for all of them. They
-   * are kept across a recreation without their cookies.
-   */
-  private val pendingDownloads = mutableListOf<PageDownload>()
-
+  /** Asks for storage access once for all downloads that wait for it (Android 7 to 9). */
   private val storagePermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-    if (pendingDownloads.isEmpty()) return@registerForActivityResult
-    val downloads = pendingDownloads.toList()
-    pendingDownloads.clear()
+    val downloads = pageDownloads.takeHeld()
+    if (downloads.isEmpty()) return@registerForActivityResult
     if (granted) {
-      downloads.forEach(::enqueue)
+      downloads.forEach(pageDownloads::enqueue)
     } else {
       Toast.makeText(this, R.string.web_view_download_needs_storage, Toast.LENGTH_SHORT).show()
     }
@@ -252,9 +239,7 @@ open class WebViewActivity : BrowsingActivity() {
     fullscreen = PageFullscreen(this)
 
     noticeDismissed = savedInstanceState?.getBoolean(KEY_NOTICE_DISMISSED) == true
-    savedInstanceState?.getStringArrayList(KEY_PENDING_DOWNLOADS)?.chunked(4)?.forEach { (address, agent, disposition, type) ->
-      pendingDownloads += PageDownload(address, agent.ifEmpty { null }, disposition.ifEmpty { null }, type.ifEmpty { null }, cookies = null)
-    }
+    pageDownloads.restoreFrom(savedInstanceState)
     // Without separate profiles, an incognito page shares cookies with normal pages: it says so.
     val sharedCookiesNotice = getString(R.string.web_view_incognito_shared_cookies)
       .takeIf { incognito && !incognitoWebProfile.supported }
@@ -426,7 +411,9 @@ open class WebViewActivity : BrowsingActivity() {
 
   /**
    * Saves a file the page offers in Downloads through the system's downloads. An incognito page
-   * sends no cookie, as the system keeps a download's headers in its own list.
+   * sends no cookie, as the system keeps a download's headers in its own list. The file, its
+   * address and its notification still appear in the system's Downloads list and in the public
+   * Downloads folder, also for an incognito page: a person who saves a file there keeps it.
    */
   private fun startDownload(url: String, userAgent: String?, contentDisposition: String?, mimeType: String?) {
     if (!downloadable(url)) {
@@ -439,33 +426,10 @@ open class WebViewActivity : BrowsingActivity() {
       ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
     if (needsStorage) {
       // A prompt that is open already answers for this download too.
-      val asking = pendingDownloads.isNotEmpty()
-      pendingDownloads += download
-      if (!asking) storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+      if (!pageDownloads.hold(download)) storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
       return
     }
-    enqueue(download)
-  }
-
-  /**
-   * Hands [download] to the system's downloads off the main thread (the request makes the folder
-   * and the system writes its list), on the app's scope, so a page that closes at once still
-   * downloads. The message says whether it started.
-   */
-  private fun enqueue(download: PageDownload) {
-    val app = applicationContext
-    appScope.launch {
-      val started = runCatching {
-        val request = with(download) { downloadRequest(url, userAgent, contentDisposition, mimeType, cookies) }!!
-        app.getSystemService(DownloadManager::class.java)!!.enqueue(request)
-      }.onFailure { Timber.e(it, "Download refused") }.isSuccess
-      val message = if (started) {
-        app.getString(R.string.web_view_download_started, with(download) { fileName(url, contentDisposition, mimeType) })
-      } else {
-        app.getString(R.string.web_view_download_failed)
-      }
-      withContext(Dispatchers.Main) { Toast.makeText(app, message, Toast.LENGTH_SHORT).show() }
-    }
+    pageDownloads.enqueue(download)
   }
 
   /** Opens a link that is not the WebView's own: in the same page, in another app, or a message. */
@@ -506,11 +470,13 @@ open class WebViewActivity : BrowsingActivity() {
     // The back and forward list lives in the app process, so it survives the renderer.
     stateAfterRendererGone = runCatching { Bundle().also { view.saveState(it) } }.getOrNull()
     (view.parent as? ViewGroup)?.removeView(view)
-    if (incognito) incognitoWebProfile.release(view)
+    val recoveries = intent.getIntExtra(EXTRA_RENDERER_RECOVERIES, 0)
+    val rebuild = !isFinishing && !isDestroyed && recoveries < MAX_RENDERER_RECOVERIES
+    // A page built again keeps the incognito session: the profile is not cleared before it attaches.
+    if (incognito) incognitoWebProfile.release(view, keepSession = rebuild)
     view.destroy()
     if (isFinishing || isDestroyed) return
-    val recoveries = intent.getIntExtra(EXTRA_RENDERER_RECOVERIES, 0)
-    if (recoveries >= MAX_RENDERER_RECOVERIES) {
+    if (!rebuild) {
       Toast.makeText(this, R.string.web_view_page_stopped, Toast.LENGTH_LONG).show()
       finish()
       return
@@ -556,12 +522,7 @@ open class WebViewActivity : BrowsingActivity() {
     val state = webView?.let { view -> Bundle().also { view.saveState(it) } } ?: stateAfterRendererGone
     state?.let { outState.putBundle(KEY_WEB_VIEW_STATE, it) }
     outState.putBoolean(KEY_NOTICE_DISMISSED, noticeDismissed)
-    if (pendingDownloads.isNotEmpty()) {
-      outState.putStringArrayList(
-        KEY_PENDING_DOWNLOADS,
-        ArrayList(pendingDownloads.flatMap { listOf(it.url, it.userAgent.orEmpty(), it.contentDisposition.orEmpty(), it.mimeType.orEmpty()) }),
-      )
-    }
+    pageDownloads.saveTo(outState)
   }
 
   override fun onDestroy() {
@@ -579,7 +540,6 @@ open class WebViewActivity : BrowsingActivity() {
   private companion object {
     const val KEY_WEB_VIEW_STATE = "web_view_state"
     const val KEY_NOTICE_DISMISSED = "web_view_notice_dismissed"
-    const val KEY_PENDING_DOWNLOADS = "web_view_pending_downloads"
     const val EXTRA_RENDERER_RECOVERIES = "arun.com.chromer.extra.RENDERER_RECOVERIES"
     const val MAX_RENDERER_RECOVERIES = 2
   }

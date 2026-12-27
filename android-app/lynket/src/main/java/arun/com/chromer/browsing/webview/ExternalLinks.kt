@@ -36,17 +36,11 @@ private val WEB_VIEW_SCHEMES = setOf("http", "https", "about", "data", "blob", "
 /** Schemes never handed out: they name files of this app or of the phone. */
 private val LOCAL_SCHEMES = setOf("file", "content")
 
-/** The flags that would grant another app access to Lynket's files. */
-private const val GRANT_FLAGS = Intent.FLAG_GRANT_READ_URI_PERMISSION or
-  Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-  Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-  Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-
 private const val FALLBACK_URL = "browser_fallback_url"
 
 /**
  * What [url], followed by a page, leads to. An app link is made safe to start: it is opened as a
- * browser would (category browsable), with no component, selector or grant flag, and with none of
+ * browser would (category browsable), with no component, selector or flag, and with none of
  * Lynket's own marks or extras. A link that names Lynket itself ([ownPackage]) is refused, as it
  * could reach screens that are not exported. An `intent:` link whose address is a web one and
  * that names no app loads in the same page, so it keeps the page's privacy.
@@ -85,8 +79,8 @@ private fun appLink(url: String, scheme: String, ownPackage: String): PageLink {
   intent.apply {
     component = null
     selector = null
-    // Intent.removeFlags needs Android 8; the app runs from Android 7.
-    flags = flags and GRANT_FLAGS.inv()
+    // The page chose the flags, such as a new task that clears the other app's: none are kept.
+    flags = 0
     addCategory(Intent.CATEGORY_BROWSABLE)
     dropIncognitoMark()
     extras?.keySet()?.filter { it.startsWith(ownPackage) || it.startsWith(LYNKET_NAMESPACE) }?.forEach(::removeExtra)

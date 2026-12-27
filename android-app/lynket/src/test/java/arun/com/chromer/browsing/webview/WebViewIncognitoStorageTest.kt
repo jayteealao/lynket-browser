@@ -15,6 +15,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -122,6 +123,23 @@ class WebViewIncognitoStorageTest {
     idle()
 
     assertThat(api.calls.count { it == "clear $name" }).isEqualTo(1)
+  }
+
+  @Test
+  fun aStoppedRendererOfTheOnlyIncognitoPageDoesNotClearTheSessionBeforeTheNewPage() {
+    api.supported = true
+    val controller = open(WebViewActivity::class.java, "https://example.com/private", incognito = true)
+    val view = controller.get().ownWebView()
+    view.awaitLoad()
+
+    val gone = object : RenderProcessGoneDetail() {
+      override fun didCrash() = false
+      override fun rendererPriorityAtExit() = 0
+    }
+    shadowOf(view).webViewClient.onRenderProcessGone(view, gone)
+    idle()
+
+    assertThat(api.calls).doesNotContain("clear $name")
   }
 
   @Test
