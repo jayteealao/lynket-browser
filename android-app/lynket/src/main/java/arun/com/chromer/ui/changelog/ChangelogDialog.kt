@@ -75,16 +75,20 @@ fun ChangelogDialog(onOk: () -> Unit, onRate: () -> Unit) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = AlertDialogDefaults.textContentColor,
+        // The notes take only the height the title and the buttons leave, so a short window
+        // scrolls the notes and keeps Rate and OK on screen.
         modifier = Modifier
+          .weight(1f, fill = false)
           .padding(horizontal = 24.dp, vertical = 16.dp)
           .heightIn(max = 440.dp)
-          .verticalScroll(rememberScrollState()),
+          .verticalScroll(rememberScrollState())
+          .testTag("changelog-body"),
       )
       Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
       ) {
-        TextButton(onClick = onRate, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(onClick = onRate, modifier = Modifier.heightIn(min = 48.dp).testTag("changelog-rate")) {
           Text(stringResource(R.string.rate_play_store))
         }
         TextButton(onClick = onOk, modifier = Modifier.heightIn(min = 48.dp).testTag("changelog-ok")) {
