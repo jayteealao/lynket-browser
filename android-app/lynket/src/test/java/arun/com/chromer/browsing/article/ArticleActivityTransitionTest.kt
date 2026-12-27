@@ -19,11 +19,14 @@ import arun.com.chromer.R
 import arun.com.chromer.ui.reader.ReaderDismissDirection
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidTest
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.URI
+import java.nio.file.FileSystems
 
 /**
  * The reader opens with a slide up from the bottom edge and closes with a slide down, and the
@@ -36,6 +39,21 @@ class ArticleActivityTransitionTest : LynketRobolectricSuite() {
   @Before
   fun reset() {
     clearPreferences()
+  }
+
+  /**
+   * Waits until Robolectric has closed the zip file system it opens on its fonts jar. A case at API 33
+   * leaves it open for a few seconds after the case ends; when the API 36 sandbox loads its native
+   * runtime in that time, it cannot open the same jar (FileSystemAlreadyExistsException), whatever
+   * the reader does. Waiting here keeps every case independent of the order the cases run in.
+   */
+  @After
+  fun awaitRobolectricFontsJarClosed() {
+    val fonts = Thread.currentThread().contextClassLoader?.getResource("fonts/")?.toString() ?: return
+    if (!fonts.startsWith("jar:")) return
+    val jar = URI(fonts.substringBefore("!/"))
+    val deadline = System.nanoTime() + 15_000_000_000L
+    while (System.nanoTime() < deadline && runCatching { FileSystems.getFileSystem(jar) }.isSuccess) Thread.sleep(50)
   }
 
   private fun reader() = Robolectric.buildActivity(

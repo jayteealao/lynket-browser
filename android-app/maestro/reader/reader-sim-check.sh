@@ -6,7 +6,8 @@
 #             reader at all, every mode writes NOT-VERIFIED and the script exits 0.
 #   error     no-article.html: the reader's error shows Retry and Open in browser.
 #   image     The image viewer on header.png: a double tap zooms (the image-zoomed tag).
-#   drag-up   article.html scrolled to its end, then dragged up 300 dp: the reader closes. Screenshots
+#   drag-up   article.html scrolled to its end in short swipes, then pulled up by more than 300 dp: the
+#             reader closes (NOT-VERIFIED when it closed already while scrolling). Screenshots
 #             before and after; which way the window leaves is only seen if the simulator draws the
 #             frames of the close, so it is NOT-VERIFIED otherwise.
 #   all       Every mode above, in one session.
@@ -64,8 +65,9 @@ screen() {
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
       try {
         for (const n of JSON.parse(s).result.nodes) {
-          const b = n.bounds || {};
-          console.log([n.resourceId || "", n.text || "", [b.left, b.top, b.right, b.bottom].join(" ")].join("|"));
+          // android-simulator 1.31.0 gives bounds as [left, top, right, bottom].
+          const b = Array.isArray(n.bounds) ? n.bounds : [n.bounds?.left, n.bounds?.top, n.bounds?.right, n.bounds?.bottom];
+          console.log([n.resourceId || "", (n.text || "").replace(/[|\n]/g, " "), b.join(" ")].join("|"));
         }
       } catch (e) {}
     });'
@@ -79,7 +81,26 @@ wait_id() {
   return 1
 }
 shot() { sim "{\"cmd\":\"screenshot\",\"path\":\"$OUT/$1.png\"}" >/dev/null; }
-touch_at() { sim "{\"cmd\":\"touch\",\"action\":\"$1\",\"x\":$2,\"y\":$3}" >/dev/null; }
+# A double tap at $1 $2: down, up, down, up 60 ms apart through one `attach` stream, after a short
+# wait for the stream to join; the attach output goes to attach.txt.
+double_tap() {
+  node -e '
+    const [x, y] = process.argv.slice(1).map(Number);
+    const t = (action) => JSON.stringify({ cmd: "touch", action, x, y });
+    const lines = [t("down"), t("up"), t("down"), t("up")];
+    setTimeout(() => {
+      let i = 0;
+      const timer = setInterval(() => {
+        if (i < lines.length) return process.stdout.write(lines[i++] + "\n");
+        clearInterval(timer);
+        setTimeout(() => process.stdout.write(JSON.stringify({ cmd: "quit" }) + "\n"), 2000);
+      }, 60);
+    }, 3000);' "$1" "$2" | android-simulator attach "$S" --name reader-sim-check > "$OUT/attach.txt" 2>&1
+}
+# A swipe from $1,$2 to $3,$4 in one call, over $5 ms.
+swipe() { sim "{\"cmd\":\"swipe\",\"x1\":$1,\"y1\":$2,\"x2\":$3,\"y2\":$4,\"durationMs\":$5,\"steps\":20}" >/dev/null; }
+# The ids and bounds of the reader's nodes, to see whether a swipe still moves the article.
+reader_signature() { screen | awk -F'|' '$1 ~ /^(article|reader)/ { printf "%s %s;", $1, $3 }'; }
 open_reader() {
   sim "{\"cmd\":\"startActivity\",\"intent\":{\"component\":\"$ARTICLE_ACTIVITY\",\"action\":\"android.intent.action.VIEW\",\"data\":\"$1\"}}" >/dev/null
 }
@@ -111,6 +132,10 @@ if ! wait_id reader-title 30; then
 fi
 pass "probe: the reader shows article.html"
 shot probe
+# Close the probe reader, so each mode below reads only the screen it opens (a reader left below
+# would answer has_id reader and hold still under the swipes).
+sim '{"cmd":"tap","resourceId":"reader-close"}' >/dev/null
+sleep 1
 
 run_error() {
   open_reader "$(url no-article.html)"
@@ -131,8 +156,13 @@ run_image() {
   sleep 2
   read -r l t r b <<< "$(bounds_of image)"
   local x=$(((l + r) / 2)) y=$(((t + b) / 2))
-  touch_at down "$x" "$y"; touch_at up "$x" "$y"
-  touch_at down "$x" "$y"; touch_at up "$x" "$y"
+  # Each `cmd` call takes one to two seconds, far longer than Android's double tap time (300 ms),
+  # so the four touches go down one attached control stream, 60 ms apart.
+  if ! double_tap "$x" "$y"; then
+    unseen "image: the double tap could not be sent in time (attach failed, see attach.txt)"
+    shot image-zoomed
+    return
+  fi
   sleep 2
   wait_id image-zoomed 5 && pass "image: a double tap zooms in" || nope "image: no zoom after a double tap"
   shot image-zoomed
@@ -142,24 +172,37 @@ run_image() {
 
 run_drag_up() {
   open_reader "$(url article.html)"
-  if ! wait_id article 30; then nope "drag-up: no article"; return; fi
+  if ! wait_id reader-title 30; then nope "drag-up: no article"; return; fi
+  sleep 2
+  # The article node ends where the bottom bar starts, so every touch stays inside the article.
   read -r l t r b <<< "$(bounds_of article)"
-  local x=$(((l + r) / 2))
-  # Scroll to the end of the article.
-  for _ in $(seq 1 8); do
-    touch_at down "$x" $((b - 60))
-    for i in 1 2 3 4 5; do touch_at move "$x" $((b - 60 - (b - t - 120) * i / 5)); done
-    touch_at up "$x" $((t + 60))
-    sleep 0.5
+  local x=$(((l + r) / 2)) h=$((b - t))
+  # Scroll to the end of the article in short swipes (a third of its height), each too short to
+  # close the reader at the end, until a swipe no longer moves anything.
+  local before after ended="" moved=""
+  before="$(reader_signature)"
+  for _ in $(seq 1 15); do
+    swipe "$x" $((t + h * 4 / 5)) "$x" $((t + h * 7 / 15)) 400
+    sleep 1
+    if ! has_id reader; then
+      shot drag-up-before
+      unseen "drag-up: the reader closed while scrolling to the end, before the pull; nothing to check"
+      return
+    fi
+    after="$(reader_signature)"
+    if [ "$after" = "$before" ]; then
+      # The end, once a swipe has moved the article; before that, the swipe did not reach it.
+      [ -n "$moved" ] && { ended=1; break; }
+    else
+      moved=1
+    fi
+    before="$after"
   done
   shot drag-up-before
-  # Then one slow pull up of about 300 dp past the end.
-  local density step
-  density="$(sim '{"cmd":"display"}' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).result.density||2.625)}catch(e){console.log(2.625)}})')"
-  step="$(node -e "console.log(Math.round(300 * $density / 10))")"
-  touch_at down "$x" $((b - 40))
-  for i in $(seq 1 10); do touch_at move "$x" $((b - 40 - step * i)); sleep 0.05; done
-  touch_at up "$x" $((b - 40 - step * 10))
+  [ -n "$moved" ] || { unseen "drag-up: no swipe moved the article, so the pull at its end was not tried"; return; }
+  [ -n "$ended" ] || { unseen "drag-up: the article did not reach its end in 15 swipes"; return; }
+  # Then one slow pull up of three quarters of the article's height (more than 300 dp) past the end.
+  swipe "$x" $((t + h * 7 / 8)) "$x" $((t + h / 10)) 900
   sleep 2
   shot drag-up-after
   has_id reader && nope "drag-up: the reader is still open after a pull up past the end" || pass "drag-up: a pull up past the end closes the reader"

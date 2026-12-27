@@ -309,6 +309,8 @@ class ImageViewerTest {
     composeRule.mainClock.autoAdvance = false
     composeRule.onNodeWithTag("image").performTouchInput { doubleClick(center) }
     repeat(3) { composeRule.mainClock.advanceTimeByFrame() }
+    // The zoom has started and is not done when the fingers come down.
+    assertThat(zoom.scale).isGreaterThan(IMAGE_MIN_SCALE)
     assertThat(zoom.scale).isLessThan(IMAGE_DOUBLE_TAP_SCALE)
     // Two fingers that close in, while the zoom still runs, zoom all the way out; the double tap
     // must not finish at 1.75x after them.
