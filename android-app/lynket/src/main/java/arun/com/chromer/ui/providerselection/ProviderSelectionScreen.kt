@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import arun.com.chromer.R
 import arun.com.chromer.browsing.providerselection.ModernProviderSelectionViewModel
 import arun.com.chromer.browsing.providerselection.ModernProviderSelectionViewModel.ProviderSelectionUiState
@@ -49,6 +50,7 @@ import arun.com.chromer.shared.Constants
 import arun.com.chromer.ui.components.ErrorState
 import arun.com.chromer.ui.components.LoadingList
 import arun.com.chromer.ui.navigation.LynketNavigator
+import arun.com.chromer.ui.navigation.dropUnlessResumedWith
 import arun.com.chromer.ui.settings.components.RowControl
 import arun.com.chromer.ui.settings.components.RowIcon
 import arun.com.chromer.ui.settings.components.SettingsGroup
@@ -70,20 +72,43 @@ fun ProviderSelectionScreen(
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val context = LocalContext.current
+  ProviderSelectionRoute(
+    navigator = navigator,
+    state = state,
+    selectProvider = viewModel::selectProvider,
+    selectWebView = viewModel::selectWebView,
+    refresh = viewModel::refresh,
+    openPlayStore = { packageName -> Utils.openPlayStore(context, packageName) },
+  )
+}
+
+/**
+ * The screen with its navigation: Back, Use and Use WebView close this screen once. Each is dropped
+ * while a screen transition runs, so a second quick tap cannot close the screen under it too.
+ */
+@Composable
+internal fun ProviderSelectionRoute(
+  navigator: LynketNavigator,
+  state: ProviderSelectionUiState,
+  selectProvider: (Provider) -> Unit,
+  selectWebView: () -> Unit,
+  refresh: () -> Unit,
+  openPlayStore: (String) -> Unit,
+) {
   ProviderSelectionContent(
     state = state,
-    onBack = navigator::back,
-    onUseProvider = { provider ->
-      viewModel.selectProvider(provider)
+    onBack = dropUnlessResumed { navigator.back() },
+    onUseProvider = dropUnlessResumedWith { provider: Provider ->
+      selectProvider(provider)
       navigator.back()
     },
-    onInstall = { provider -> Utils.openPlayStore(context, provider.packageName) },
-    onUseWebView = {
-      viewModel.selectWebView()
+    onInstall = { provider -> openPlayStore(provider.packageName) },
+    onUseWebView = dropUnlessResumed {
+      selectWebView()
       navigator.back()
     },
-    onGetChrome = { Utils.openPlayStore(context, Constants.CHROME_PACKAGE) },
-    onRetry = viewModel::refresh,
+    onGetChrome = { openPlayStore(Constants.CHROME_PACKAGE) },
+    onRetry = refresh,
   )
 }
 

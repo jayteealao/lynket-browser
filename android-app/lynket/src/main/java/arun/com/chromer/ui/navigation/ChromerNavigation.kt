@@ -103,7 +103,7 @@ fun LynketNavDisplay(
       entry<LynketKey.History> { entries.history(navigator) }
       entry<LynketKey.Tabs> { entries.tabs(navigator) }
       entry<LynketKey.Settings> { SettingsScreen(navigator = navigator) }
-      entry<LynketKey.ProviderSelection> { ProviderSelectionScreen(navigator = navigator) }
+      entry<LynketKey.ProviderSelection> { entries.providerSelection(navigator) }
       entry<LynketKey.About> { AboutScreen(navigator = navigator) }
       entry<LynketKey.Tips> { TipsScreen(navigator = navigator) }
       entry<LynketKey.Intro> { entries.intro(navigator) }
@@ -167,6 +167,7 @@ class LynketEntries(
   val tabs: @Composable (LynketNavigator) -> Unit,
   val intro: @Composable (LynketNavigator) -> Unit,
   val changelog: @Composable (LynketNavigator) -> Unit = { navigator -> Changelog(navigator) },
+  val providerSelection: @Composable (LynketNavigator) -> Unit = { navigator -> ProviderSelectionScreen(navigator = navigator) },
 ) {
   companion object {
     val Default = LynketEntries(

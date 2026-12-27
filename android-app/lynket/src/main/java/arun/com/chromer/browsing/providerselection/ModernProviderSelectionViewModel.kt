@@ -16,10 +16,12 @@ import androidx.lifecycle.viewModelScope
 import arun.com.chromer.data.apps.AppRepository
 import arun.com.chromer.data.apps.model.Provider
 import arun.com.chromer.data.preferences.UserPreferencesRepository
+import arun.com.chromer.di.hilt.ApplicationScope
 import arun.com.chromer.util.events.Event
 import arun.com.chromer.util.events.EventBus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -37,8 +39,16 @@ import javax.inject.Inject
 class ModernProviderSelectionViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val preferencesRepository: UserPreferencesRepository,
-    private val eventBus: EventBus
+    private val eventBus: EventBus,
+    @ApplicationScope private val appScope: CoroutineScope? = null,
 ) : ViewModel() {
+
+    /**
+     * Where a choice is stored. The screen closes as soon as the person chooses, and closing it
+     * clears this view model, so the store write and its event run on the app's scope and finish
+     * after the screen has gone. Tests that pass no app scope use the view model's own.
+     */
+    private val writeScope: CoroutineScope get() = appScope ?: viewModelScope
 
     sealed interface ProviderSelectionUiState {
         data object Loading : ProviderSelectionUiState
@@ -94,7 +104,7 @@ class ModernProviderSelectionViewModel @Inject constructor(
             Timber.w("Cannot select non-installed provider: ${provider.packageName}")
             return
         }
-        viewModelScope.launch {
+        writeScope.launch {
             try {
                 // Stores the package and turns WebView off in one edit.
                 preferencesRepository.setCustomTabPackage(provider.packageName)
@@ -110,7 +120,7 @@ class ModernProviderSelectionViewModel @Inject constructor(
 
     /** Uses the System WebView; the stored provider package stays, as before. */
     fun selectWebView() {
-        viewModelScope.launch {
+        writeScope.launch {
             try {
                 preferencesRepository.setUseWebView(true)
                 notifyProviderChanged()

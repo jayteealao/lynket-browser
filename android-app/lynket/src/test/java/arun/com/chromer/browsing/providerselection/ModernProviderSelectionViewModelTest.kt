@@ -26,6 +26,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -598,5 +599,50 @@ class ModernProviderSelectionViewModelTest {
 
         // Then: the cancellation is not reported as an error
         assertThat(viewModel.uiState.value).isEqualTo(ModernProviderSelectionViewModel.ProviderSelectionUiState.Loading)
+    }
+
+    // ========== A choice outlives the screen ==========
+
+    @Test
+    fun aChosenProviderIsStoredAfterTheScreenHasGone() = runTest {
+        // Given: a slow store, and the view model of a screen that closes as soon as Use is tapped
+        coEvery { appRepository.allProviders() } returns createSampleProviders()
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        var stored: String? = null
+        coEvery { preferencesRepository.setCustomTabPackage(any()) } coAnswers {
+            delay(1_000)
+            stored = firstArg()
+        }
+        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = backgroundScope)
+        advanceUntilIdle()
+
+        // When: Use is tapped and the screen's view model is cleared at once
+        viewModel.selectProvider(createSampleProviders()[1])
+        viewModel.viewModelScope.cancel()
+        advanceUntilIdle()
+
+        // Then: the choice is stored and the change is announced all the same
+        assertThat(stored).isEqualTo("com.brave.browser")
+        verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
+    }
+
+    @Test
+    fun webViewChosenIsStoredAfterTheScreenHasGone() = runTest {
+        coEvery { appRepository.allProviders() } returns createSampleProviders()
+        every { preferencesRepository.userPreferencesFlow } returns flowOf(createPreferences())
+        var stored: Boolean? = null
+        coEvery { preferencesRepository.setUseWebView(any()) } coAnswers {
+            delay(1_000)
+            stored = firstArg()
+        }
+        viewModel = ModernProviderSelectionViewModel(appRepository, preferencesRepository, eventBus, appScope = backgroundScope)
+        advanceUntilIdle()
+
+        viewModel.selectWebView()
+        viewModel.viewModelScope.cancel()
+        advanceUntilIdle()
+
+        assertThat(stored).isTrue()
+        verify { eventBus.tryEmit(Event.SettingsEvent.ProviderChanged) }
     }
 }

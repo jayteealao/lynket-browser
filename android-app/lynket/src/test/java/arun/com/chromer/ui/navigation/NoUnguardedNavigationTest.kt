@@ -18,10 +18,11 @@ import java.io.File
 /**
  * Every tap handler of a screen that opens or closes a screen drops the tap while a screen
  * transition runs: a lambda that calls the navigator straight away (`= { navigator.back() }`,
- * `-> navigator.navigateToTabs()`) sits inside a `dropUnlessResumed` or `dropUnlessResumedWith`
- * block. The display's own back handler is the one exception: system back may interrupt a
- * transition. The effects that hand a link on and pop their own key call the navigator outside a
- * tap handler, so these patterns do not match them.
+ * `-> navigator.navigateToTabs()`), a method reference to it (`navigator::back`) and a call after
+ * other work in a lambda (`select(); navigator.back()`, or on a line of its own) sit inside a
+ * `dropUnlessResumed` or `dropUnlessResumedWith` block. The display's own back handler is the one
+ * exception: system back may interrupt a transition. The effects that hand a link on and pop their
+ * own key call the navigator inside an effect block, not a tap handler, so they are not reported.
  */
 class NoUnguardedNavigationTest {
 
@@ -41,34 +42,42 @@ class NoUnguardedNavigationTest {
   private fun unguardedCalls(file: File): List<String> {
     val path = file.relativeTo(sources).invariantSeparatorsPath
     val text = file.readText()
-    val guardedRanges = guardBlocks(text)
+    val guardedRanges = blocks(text, GUARD_OPEN) + blocks(text, EFFECT_OPEN)
     return NAVIGATING_LAMBDA.findAll(text)
       .filter { match -> guardedRanges.none { match.range.first in it } }
       .map { match ->
-        val line = text.substring(0, match.range.first).count { it == '\n' } + 1
+        val at = match.range.first + match.value.indexOf("navigator")
+        val line = text.substring(0, at).count { it == '\n' } + 1
         "$path:$line: ${text.lines()[line - 1].trim()}"
       }
       .filterNot { it.substringAfter(": ") in ALLOWED["$path"].orEmpty() }
       .toList()
   }
 
-  /** The character ranges of every `dropUnlessResumed { ... }` and `dropUnlessResumedWith { ... }` body. */
-  private fun guardBlocks(text: String): List<IntRange> = GUARD_OPEN.findAll(text).map { match ->
-    val open = match.range.last
+  /** The character ranges of the body of every block that [open] starts, such as `dropUnlessResumed { ... }`. */
+  private fun blocks(text: String, open: Regex): List<IntRange> = open.findAll(text).map { match ->
+    val start = match.range.last
     var depth = 0
     var end = text.length - 1
-    for (i in open until text.length) {
+    for (i in start until text.length) {
       when (text[i]) {
         '{' -> depth++
         '}' -> if (--depth == 0) { end = i; break }
       }
     }
-    open..end
+    start..end
   }.toList()
 
   private companion object {
-    val NAVIGATING_LAMBDA = Regex("""(=\s*\{\s*navigator\.(navigate\w*|back)\()|(->\s*navigator\.navigate\w*\()""")
+    val NAVIGATING_LAMBDA = Regex(
+      """(=\s*\{\s*navigator\.(navigate\w*|back)\()|(->\s*navigator\.navigate\w*\()""" +
+        """|(navigator::(navigate\w*|back)\b)""" +
+        """|((;|\n)[ \t]*navigator\.(navigate\w*|back)\()""",
+    )
     val GUARD_OPEN = Regex("""dropUnlessResumed(With)?\s*(\([^)]*\))?\s*\{""")
+
+    /** Effects run on composition or on a lifecycle event, not on a tap. */
+    val EFFECT_OPEN = Regex("""(LaunchedEffect|DisposableEffect|LifecycleResumeEffect|LifecycleStartEffect)\s*\([^)]*\)\s*\{""")
 
     /** The display's back handler: Navigation 3 owns system back and predictive back. */
     val ALLOWED = mapOf("navigation/ChromerNavigation.kt" to setOf("onBack = { navigator.back() },"))
