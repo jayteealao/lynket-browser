@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 # Opening links in android-simulator (no emulator, no device). Modes:
-#   browser   A web link handed to MainActivity (a VIEW intent) goes through the one decision of how
-#             links open: with no Custom Tab browser in the simulator that is Lynket's web view, so
-#             WebViewActivity is on top and CustomTabActivity is never in the back stack (the old
-#             Browser key started CustomTabActivity directly).
+#   browser   With System WebView chosen on the Custom Tab provider screen, a web link handed to
+#             MainActivity (a VIEW intent) goes through the one decision of how links open, so
+#             Lynket's WebViewActivity opens and its CustomTabActivity is not in the back stack (the
+#             old Browser key started CustomTabActivity directly, which hands the page to the
+#             simulator's browser).
 #   openwith  "Open with" for a page: NOT-VERIFIED when no other app takes web links (the simulator
 #             runs Lynket alone), else the pick opens it.
-#   shortcut  The three static shortcuts of the debug build (New tab, History, Tabs) open, each with
-#             its screen on top in the debug app.
+#   shortcut  The three static shortcuts of the debug build (New tab, History, Tabs) name the debug
+#             package, and each opens its screen on top (the session runs with --launcher, which the
+#             shortcut commands need).
 #   deadtab   NOT-VERIFIED: the simulator has no browser whose tab could be stopped.
 #   update    Needs [base-apk]: the session starts on the base build, opens two pages, turns "Show
 #             bottom bar" in Browsing options over, then `update`s to <apk> with the data kept: the
-#             History screen lists both pages and the switch keeps its new state. Open tabs are
+#             History screen lists both pages and the switch keeps its new state (read from the
+#             screenshot: the switch's track is coloured when on; needs python with Pillow). Open tabs are
 #             NOT-VERIFIED (the fresh JVM of the update has no tasks).
 #   all       Every mode above, in one session (update in a second one, on the base build).
 #
@@ -68,9 +71,11 @@ trap stop_session EXIT
 
 sim() { android-simulator cmd --session "$S" "$@" 2>/dev/null; }
 # Starts a session named after $1 on the APK $2; the intro, when it shows, is skipped.
-start_session() {
-  S="lynket-opening-links-$1-$$"
-  if ! android-simulator start --session "$S" --timeout 300000 "$2" > "$OUT/sim-start-$1.log" 2>&1; then
+start_session() {  # $1 = name, $2 = APK, then any start options
+  local name="$1" apk="$2"
+  shift 2
+  S="lynket-opening-links-$name-$$"
+  if ! android-simulator start --session "$S" --timeout 300000 "$@" "$apk" > "$OUT/sim-start-$name.log" 2>&1; then
     S=""
     return 1
   fi
@@ -79,23 +84,47 @@ start_session() {
   sleep 1
   return 0
 }
-# Every node on screen, one per line: "<resource id>|<text>|<content description>|<checked>".
+# Every node on screen, one per line: "<resource id>|<text>|<content description>|<l t r b>".
 screen() {
   sim hierarchy --flat | node -e '
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
       try {
         for (const n of JSON.parse(s).result.nodes) {
           const clean = (v) => (v || "").replace(/[|\n]/g, " ");
-          console.log([n.resourceId || "", clean(n.text), clean(n.desc || n.contentDescription), n.checked === undefined ? "" : String(n.checked)].join("|"));
+          const b = Array.isArray(n.bounds) ? n.bounds : [];
+          console.log([n.resourceId || "", clean(n.text), clean(n.desc || n.contentDescription), b.join(" ")].join("|"));
         }
       } catch (e) {}
     });'
 }
 has_text() { screen | awk -F'|' -v t="$1" '$2 == t { f = 1 } END { exit !f }'; }
 contains() { screen | awk -F'|' -v t="$1" 'index($2, t) || index($3, t) { f = 1 } END { exit !f }'; }
-# The checked state ("true" or "false") of the first checkable node in the row whose text is $1, or "".
-checked_near() {
-  screen | awk -F'|' -v t="$1" '$2 == t { seen = 1 } seen && $4 != "" { print $4; exit }'
+# The state ("on" or "off") of the switch in the row whose text is $1, read from a screenshot named $2:
+# the hierarchy gives no checked state, so the right end of the row is looked at, where the track of
+# an on switch is coloured and an off one is grey. "" when the row or the picture is missing.
+switch_state() {
+  local top bottom
+  read -r top bottom < <(screen | awk -F'|' -v t="$1" '$2 == t { split($4, b, " "); print b[2], b[4]; exit }')
+  [ -n "${top:-}" ] || { echo ""; return; }
+  shot "$2"
+  python - "$OUT/$2.png" "$top" "$bottom" <<'PY' 2>/dev/null || echo ""
+import colorsys, sys
+from PIL import Image
+img = Image.open(sys.argv[1]).convert("RGB")
+w, h = img.size
+top, bottom = int(sys.argv[2]), int(sys.argv[3])
+mid = (top + bottom) // 2
+coloured = 0
+total = 0
+for y in range(max(0, mid - 40), min(h, mid + 40)):
+    for x in range(int(w * 0.74), int(w * 0.94)):
+        r, g, b = (c / 255 for c in img.getpixel((x, y)))
+        _, s, v = colorsys.rgb_to_hsv(r, g, b)
+        total += 1
+        if s > 0.35 and v > 0.3:
+            coloured += 1
+print("on" if total and coloured / total > 0.08 else "off")
+PY
 }
 # The top activity's class name, read from the info command.
 top_activity() {
@@ -126,27 +155,57 @@ wait_top() {  # $1 = a part of the class name, $2 = seconds
   echo "$top"
   return 1
 }
+# Scrolls until the text $1 is on screen in the upper two thirds, so its whole row shows.
+scroll_to() {
+  local top
+  for _ in 1 2 3 4 5; do
+    top="$(screen | awk -F'|' -v t="$1" '$2 == t { split($4, b, " "); print b[2]; exit }')"
+    [ -n "$top" ] && [ "$top" -lt 600 ] && return 0
+    sim '{"cmd":"swipe","x1":270,"y1":700,"x2":270,"y2":400,"durationMs":400,"steps":20}' >/dev/null
+    sleep 1
+  done
+  return 1
+}
 app_log() { android-simulator logs --session "$S" --tail 400 > "$OUT/$1-log.txt" 2>&1; }
 crashed() { grep -q -E "FATAL EXCEPTION|AndroidRuntime: Shutting down" "$OUT/$1-log.txt" 2>/dev/null; }
 # Whether the saved file $1 contains $2 (the file itself, so no pipe ends early under pipefail).
 file_has() { grep -q -- "$2" "$1" 2>/dev/null; }
 
+# The activity names of the back stack saved in the file $1, one per line.
+stack_names() {
+  node -e '
+    try {
+      const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).result || {};
+      for (const a of r.activities || []) console.log(a.activity || "");
+    } catch (e) {}' "$1"
+}
+
 run_browser() {
+  # Web View mode, as a person chooses it: System WebView on the provider screen, then Yes.
+  open_destination ProviderSelection
+  sleep 3
+  sim '{"cmd":"tap","resourceId":"provider-webview"}' >/dev/null
+  sleep 2
+  has_text "OK" && sim tap --text "OK" >/dev/null
+  has_text "Yes" && sim tap --text "Yes" >/dev/null
+  sleep 2
+  shot browser-webview-chosen
   view_link "$PAGE_A"
-  local top
+  local top names
   top="$(wait_top WebViewActivity 20)"
   shot browser
   back_stack browser > /dev/null
-  # The saved back stack itself is searched (no pipe that ends early); an empty or failed answer
-  # proves nothing.
-  local stack="$OUT/activities-browser.json"
-  if grep -q "CustomTabActivity" "$stack"; then
-    nope "browser: a Custom Tab activity is in the back stack after a link handed to the home screen (activities-browser.json)"
-  elif grep -q "WebViewActivity" "$stack"; then
-    pass "browser: a link handed to the home screen opened by the settings decision (WebViewActivity in the back stack, no Custom Tab activity; top: ${top:-unknown})"
-  else
-    unseen "browser: the back stack names neither the web view nor a Custom Tab (activities-browser.json; top: ${top:-unknown})"
-  fi
+  # The saved back stack is read as data; an empty or failed answer proves nothing.
+  names="$(stack_names "$OUT/activities-browser.json")"
+  printf '%s\n' "$names" > "$OUT/activities-browser.txt"
+  case "$names" in
+    *arun.com.chromer.browsing.customtabs.CustomTabActivity*)
+      nope "browser: Lynket's Custom Tab activity is in the back stack with Web View chosen (activities-browser.txt; top: ${top:-unknown})" ;;
+    *arun.com.chromer.browsing.webview.WebViewActivity*)
+      pass "browser: with Web View chosen, a link handed to the home screen opened in Lynket's web view (activities-browser.txt; top: ${top:-unknown})" ;;
+    *)
+      unseen "browser: the back stack names neither the web view nor a Custom Tab (activities-browser.txt; top: ${top:-unknown})" ;;
+  esac
   app_log browser
   crashed browser && nope "browser: the app crashed (browser-log.txt)"
 }
@@ -165,8 +224,12 @@ run_shortcut() {
   local id class top
   for pair in new_tab:NewTabDialogActivity history:HistoryActivity tabs:TabsActivity; do
     id="${pair%%:*}"; class="${pair##*:}"
-    if ! file_has "$OUT/shortcuts.json" "\"$id\""; then
+    if ! file_has "$OUT/shortcuts.json" "\"shortcutId\":\"$id\""; then
       nope "shortcut $id: not listed among the app's shortcuts (shortcuts.json)"
+      continue
+    fi
+    if ! file_has "$OUT/shortcuts.json" "\"component\":\"$PKG/[a-z.]*$class\""; then
+      nope "shortcut $id: its intent does not name $PKG (shortcuts.json)"
       continue
     fi
     sim "{\"cmd\":\"shortcut\",\"shortcutId\":\"$id\"}" > "$OUT/shortcut-$id.json"
@@ -198,12 +261,11 @@ run_update() {
   open_destination BrowsingOptions
   sleep 3
   local label="Show bottom bar" before after
-  for _ in 1 2 3; do has_text "$label" && break; sim '{"cmd":"swipe","x1":270,"y1":800,"x2":270,"y2":300,"durationMs":400,"steps":20}' >/dev/null; sleep 1; done
-  before="$(checked_near "$label")"
+  scroll_to "$label"
+  before="$(switch_state "$label" update-base-setting-before)"
   sim tap --text "$label" >/dev/null
   sleep 2
-  after="$(checked_near "$label")"
-  shot update-base-setting
+  after="$(switch_state "$label" update-base-setting)"
   log "update: before the update '$label' was '${before:-?}', after the tap '${after:-?}'"
   app_log update-base
 
@@ -219,10 +281,9 @@ run_update() {
   fi
   open_destination BrowsingOptions
   sleep 3
-  for _ in 1 2 3; do has_text "$label" && break; sim '{"cmd":"swipe","x1":270,"y1":800,"x2":270,"y2":300,"durationMs":400,"steps":20}' >/dev/null; sleep 1; done
+  scroll_to "$label"
   local kept
-  kept="$(checked_near "$label")"
-  shot update-setting
+  kept="$(switch_state "$label" update-setting)"
   if [ -z "$after" ] || [ -z "$kept" ] || [ "$before" = "$after" ]; then
     unseen "update: the switch state could not be read or did not change before the update (before '${before:-?}', after tap '${after:-?}', after update '${kept:-?}')"
   elif [ "$kept" = "$after" ]; then
@@ -239,7 +300,7 @@ log "android-simulator $(android-simulator --version 2>/dev/null | head -1), APK
 case "$MODE" in
   update) run_update ;;
   *)
-    if ! start_session main "$APK"; then log "FAIL the simulator did not start (sim-start-main.log)"; FAILS=1; result; exit 1; fi
+    if ! start_session main "$APK" --launcher; then log "FAIL the simulator did not start (sim-start-main.log)"; FAILS=1; result; exit 1; fi
     case "$MODE" in
       browser) run_browser ;;
       openwith) run_openwith ;;
