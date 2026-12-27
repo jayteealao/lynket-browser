@@ -208,17 +208,18 @@ fun AboutContent(onBack: () -> Unit, onRow: (AboutRow) -> Unit) {
       verticalArrangement = Arrangement.spacedBy(16.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      sections.forEach { section ->
-        item(key = section.title) { AboutSectionCard(section, onRow) }
+      sections.forEachIndexed { index, section ->
+        item(key = section.title) { AboutSectionCard(section, onRow, Modifier.testTag("about-card-$index")) }
       }
     }
   }
 }
 
 @Composable
-private fun AboutSectionCard(section: AboutSection, onRow: (AboutRow) -> Unit) {
+private fun AboutSectionCard(section: AboutSection, onRow: (AboutRow) -> Unit, modifier: Modifier = Modifier) {
   Card(
-    modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+    // The limit comes first: a full width taken first would leave the limit nothing to cap.
+    modifier = modifier.widthIn(max = 680.dp).fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
   ) {

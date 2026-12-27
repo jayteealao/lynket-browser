@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -110,15 +110,18 @@ fun TipsContent(onClose: () -> Unit) {
       verticalArrangement = Arrangement.spacedBy(12.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      items(Tips, key = { it.title }) { tip -> TipCard(tip) }
+      itemsIndexed(Tips, key = { _, tip -> tip.title }) { index, tip ->
+        TipCard(tip, Modifier.testTag("tips-card-$index"))
+      }
     }
   }
 }
 
 @Composable
-private fun TipCard(tip: Tip) {
+private fun TipCard(tip: Tip, modifier: Modifier = Modifier) {
   Card(
-    modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+    // The limit comes first: a full width taken first would leave the limit nothing to cap.
+    modifier = modifier.widthIn(max = 680.dp).fillMaxWidth(),
     shape = RoundedCornerShape(16.dp),
     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
   ) {

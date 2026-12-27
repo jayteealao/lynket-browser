@@ -255,7 +255,11 @@ private fun IntroPageContent(
       )
     }
     Spacer(Modifier.height(32.dp))
-    Column(Modifier.fillMaxWidth().widthIn(max = 560.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+      // The limit comes first: a full width taken first would leave the limit nothing to cap.
+      Modifier.widthIn(max = 560.dp).fillMaxWidth().testTag("intro-text"),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
       Text(
         text = stringResource(page.title),
         style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold),
