@@ -11,11 +11,13 @@
 
 package arun.com.chromer.bubbles.system
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,6 +47,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +56,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -90,6 +94,25 @@ class BubbleRefusedMessageTest {
     }
   }
 
+  /** The activities of this case that are still open, ended after it so no window or wait outlives it. */
+  private val open = mutableListOf<ActivityController<*>>()
+
+  private fun <T : Activity> launched(controller: ActivityController<T>): ActivityController<T> {
+    open += controller
+    return controller
+  }
+
+  private fun end(controller: ActivityController<*>) {
+    open -= controller
+    controller.pause().stop().destroy()
+  }
+
+  @After
+  fun endActivities() {
+    open.toList().forEach(::end)
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+
   /** The snackbar animates in; the clock is held so its timeout does not pass during the checks. */
   private fun showSnackbar() {
     composeRule.mainClock.autoAdvance = false
@@ -101,7 +124,7 @@ class BubbleRefusedMessageTest {
   fun eachCauseNamesItselfAndOffersOpenSettings() {
     for (refusal in BubbleRefusal.entries) {
       var opened = 0
-      val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+      val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
       controller.get().setContent {
         ChromerTheme { BubbleRefusedMessage(refusal, onOpenSettings = { opened++ }, onDone = {}) }
       }
@@ -112,14 +135,14 @@ class BubbleRefusedMessageTest {
       composeRule.mainClock.advanceTimeBy(1_000)
       composeRule.waitForIdle()
       assertThat(opened).isEqualTo(1)
-      controller.pause().stop().destroy()
+      end(controller)
       composeRule.mainClock.autoAdvance = true
     }
   }
 
   @Test
   fun theMessageIsALiveRegionWithAPaneTitle() {
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
     controller.get().setContent {
       ChromerTheme { BubbleRefusedMessage(BubbleRefusal.BUBBLES_OFF, onOpenSettings = {}, onDone = {}) }
     }
@@ -132,7 +155,7 @@ class BubbleRefusedMessageTest {
   @Test
   fun theMessageClosesItselfAfterItsTimeout() {
     var done = false
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
     controller.get().setContent {
       ChromerTheme { BubbleRefusedMessage(BubbleRefusal.BUBBLES_OFF, onOpenSettings = {}, onDone = { done = true }) }
     }
@@ -147,7 +170,7 @@ class BubbleRefusedMessageTest {
   @Test
   fun withTouchExplorationTheMessageStaysPastTheLongTimeout() {
     var done = false
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
     controller.get().setContent {
       ChromerTheme {
         BubbleRefusedMessage(BubbleRefusal.BUBBLES_OFF, onOpenSettings = {}, onDone = { done = true }, touchExploration = true)
@@ -165,10 +188,12 @@ class BubbleRefusedMessageTest {
     assertThat(done).isTrue()
   }
 
-  private fun messageActivity(refusal: BubbleRefusal?) = Robolectric.buildActivity(
-    BubbleRefusedActivity::class.java,
-    Intent(application, BubbleRefusedActivity::class.java).apply { refusal?.let { putExtra(EXTRA_KEY_BUBBLE_REFUSAL, it.name) } },
-  ).setup()
+  private fun messageActivity(refusal: BubbleRefusal?) = launched(
+    Robolectric.buildActivity(
+      BubbleRefusedActivity::class.java,
+      Intent(application, BubbleRefusedActivity::class.java).apply { refusal?.let { putExtra(EXTRA_KEY_BUBBLE_REFUSAL, it.name) } },
+    ).setup(),
+  )
 
   @Test
   fun openSettingsOpensThePageOfTheCauseAndCloses() {
@@ -188,14 +213,14 @@ class BubbleRefusedMessageTest {
       assertThat(started.action).isEqualTo(action)
       assertThat(started.getStringExtra(Settings.EXTRA_APP_PACKAGE)).isEqualTo(application.packageName)
       assertThat(controller.get().isFinishing).isTrue()
-      controller.pause().stop().destroy()
+      end(controller)
       composeRule.mainClock.autoAdvance = true
     }
   }
 
   @Test
   fun overlayCauseShowsTheApprovedSentence() {
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
     controller.get().setContent {
       ChromerTheme { BubbleRefusedMessage(BubbleRefusal.OVERLAY_OFF, onOpenSettings = {}, onDone = {}) }
     }
@@ -209,7 +234,7 @@ class BubbleRefusedMessageTest {
   @Test
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun overlayCauseAtDoubleTextSizeKeepsTheSentenceWholeAndTheActionOnItsOwnLine() {
-    val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    val controller = launched(Robolectric.buildActivity(ComponentActivity::class.java).setup())
     controller.get().setContent {
       val density = LocalDensity.current.density
       CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 2f)) {
@@ -254,7 +279,7 @@ class BubbleRefusedMessageTest {
     val intent = Intent(application, WebViewActivity::class.java)
       .setData(Uri.parse("https://example.com/"))
       .putExtra(EXTRA_KEY_BUBBLE_REFUSAL, BubbleRefusal.BUBBLES_OFF.name)
-    val controller = Robolectric.buildActivity(WebViewActivity::class.java, intent).setup()
+    val controller = launched(Robolectric.buildActivity(WebViewActivity::class.java, intent).setup())
 
     val started = shadowOf(controller.get()).nextStartedActivity
     assertThat(started.component?.className).isEqualTo(BubbleRefusedActivity::class.java.name)
@@ -270,7 +295,7 @@ class BubbleRefusedMessageTest {
     val intent = Intent(application, CustomTabActivity::class.java)
       .setData(Uri.parse("https://example.com/"))
       .putExtra(EXTRA_KEY_BUBBLE_REFUSAL, BubbleRefusal.OVERLAY_OFF.name)
-    val controller = Robolectric.buildActivity(CustomTabActivity::class.java, intent).setup()
+    val controller = launched(Robolectric.buildActivity(CustomTabActivity::class.java, intent).setup())
     fun messages() = generateSequence { shadowOf(controller.get()).nextStartedActivity }
       .filter { it.component?.className == BubbleRefusedActivity::class.java.name }.toList()
 
@@ -289,7 +314,7 @@ class BubbleRefusedMessageTest {
   @Test
   fun aBrowsingActivityWithoutACauseStartsNoMessage() {
     val intent = Intent(application, WebViewActivity::class.java).setData(Uri.parse("https://example.com/"))
-    val controller = Robolectric.buildActivity(WebViewActivity::class.java, intent).setup()
+    val controller = launched(Robolectric.buildActivity(WebViewActivity::class.java, intent).setup())
 
     assertThat(shadowOf(controller.get()).nextStartedActivity).isNull()
   }

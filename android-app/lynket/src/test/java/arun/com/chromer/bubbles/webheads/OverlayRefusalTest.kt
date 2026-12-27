@@ -119,7 +119,13 @@ class OverlayRefusalTest : LynketRobolectricSuite() {
     tabs.openOverlayRefused(application, Website(url), privacy = Privacy.Normal)
     val tab = startedActivities().single()
     val controller = Robolectric.buildActivity(WebViewActivity::class.java, Intent(tab).setClass(application, WebViewActivity::class.java)).setup()
-    val fromTab = generateSequence { shadowOf(controller.get()).nextStartedActivity }.toList() + startedActivities()
+    val fromTab = try {
+      generateSequence { shadowOf(controller.get()).nextStartedActivity }.toList() + startedActivities()
+    } finally {
+      // End the tab, so no window or wait of it outlives this case.
+      controller.pause().stop().destroy()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
 
     val message = fromTab.single { it.component?.className == BubbleRefusedActivity::class.java.name }
     assertThat(BubbleRefusedActivity.refusalOf(message)).isEqualTo(BubbleRefusal.OVERLAY_OFF)

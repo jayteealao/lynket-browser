@@ -13,6 +13,7 @@ package arun.com.chromer.bubbles.system
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -32,6 +33,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import javax.inject.Inject
@@ -71,6 +74,16 @@ class BubbleRefusedWindowGoldenTest {
       BubbleRefusedActivity::class.java,
       Intent(application, BubbleRefusedActivity::class.java).putExtra(EXTRA_KEY_BUBBLE_REFUSAL, refusal.name),
     ).setup()
+    try {
+      captureOf(controller)
+    } finally {
+      // End the activity, so no window or wait of it outlives this case.
+      controller.pause().stop().destroy()
+      shadowOf(Looper.getMainLooper()).idle()
+    }
+  }
+
+  private fun captureOf(controller: ActivityController<BubbleRefusedActivity>) {
     composeRule.mainClock.autoAdvance = false
     composeRule.mainClock.advanceTimeBy(1_000)
     composeRule.waitForIdle()

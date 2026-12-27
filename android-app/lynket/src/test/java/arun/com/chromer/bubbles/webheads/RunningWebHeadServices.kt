@@ -11,7 +11,9 @@
 
 package arun.com.chromer.bubbles.webheads
 
+import android.content.Intent
 import android.os.Looper
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 
@@ -34,6 +36,15 @@ class RunningWebHeadServices {
     running += controller
     return controller
   }
+
+  /** Builds a service, with [intent] when given, and notes it as running. */
+  fun build(intent: Intent? = null): ServiceController<WebHeadService> = track(
+    if (intent == null) {
+      Robolectric.buildService(WebHeadService::class.java)
+    } else {
+      Robolectric.buildService(WebHeadService::class.java, intent)
+    },
+  )
 
   /** Destroys [controller], as a case that ends its service itself does. */
   fun destroy(controller: ServiceController<WebHeadService>) {

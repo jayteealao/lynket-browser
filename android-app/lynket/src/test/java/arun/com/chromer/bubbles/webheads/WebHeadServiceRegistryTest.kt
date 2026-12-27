@@ -32,7 +32,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Test
-import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.shadows.ShadowSettings
@@ -53,8 +52,14 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
 
   private val collectorScope = CoroutineScope(Dispatchers.Unconfined)
 
+  /** The services of this case, ended after it so nothing of them resumes in the next case. */
+  private val services = RunningWebHeadServices()
+
   @After
-  fun cancelCollectors() = collectorScope.cancel()
+  fun endCase() {
+    collectorScope.cancel()
+    services.endAll()
+  }
 
   private fun intentFor(url: String) = Intent(application, WebHeadService::class.java).setData(Uri.parse(url))
 
@@ -63,7 +68,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
   /** A started service with one head per link. */
   private fun serviceWith(vararg urls: String): ServiceController<WebHeadService> {
     ShadowSettings.setCanDrawOverlays(true)
-    val controller = Robolectric.buildService(WebHeadService::class.java, intentFor(urls.first()))
+    val controller = services.build(intentFor(urls.first()))
       .create()
       .startCommand(0, 1)
     urls.drop(1).forEachIndexed { i, url -> controller.withIntent(intentFor(url)).startCommand(0, i + 2) }
@@ -184,7 +189,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
   fun a_start_with_the_overlay_permission_off_lists_nothing() {
     ShadowSettings.setCanDrawOverlays(false)
     val intent = intentFor(A)
-    val service = Robolectric.buildService(WebHeadService::class.java, intent).create().get()
+    val service = services.build(intent).create().get()
 
     service.onStartCommand(intent, 0, 1)
     idle()
@@ -195,7 +200,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
   @Test
   fun a_start_with_no_link_lists_nothing() {
     ShadowSettings.setCanDrawOverlays(true)
-    val service = Robolectric.buildService(WebHeadService::class.java).create().get()
+    val service = services.build().create().get()
 
     service.onStartCommand(null, 0, 1)
     idle()
@@ -308,14 +313,14 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
 
   @Test
   fun a_stopped_service_leaves_no_web_head_entry() {
-    serviceWith(A, B, C).destroy()
+    services.destroy(serviceWith(A, B, C))
 
     assertThat(listedUrls()).isEmpty()
   }
 
   @Test
   fun a_stopped_service_leaves_no_row_for_the_list() {
-    serviceWith(A, B, C).destroy()
+    services.destroy(serviceWith(A, B, C))
 
     assertThat(rowUrls()).isEmpty()
   }
@@ -331,7 +336,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
 
   @Test
   fun a_stop_marks_none_of_the_heads_as_closed_on_purpose() {
-    serviceWith(A, B, C).destroy()
+    services.destroy(serviceWith(A, B, C))
 
     listOf(A, B, C).forEach { assertThat(registry.isClosedOnPurpose(webHeadKey(it))).isFalse() }
   }
@@ -341,7 +346,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
     val controller = serviceWith(A)
     val native = registry.add(BrowsingMode.NativeBubbles, A, false)
 
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(registry.list(BrowsingMode.NativeBubbles)).containsExactly(native)
   }
@@ -351,14 +356,14 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
     val controller = serviceWith(A, B)
     closeFromTheList(A)
 
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(registry.isClosedOnPurpose(webHeadKey(A))).isTrue()
   }
 
   @Test
   fun a_link_sent_to_a_new_service_after_the_stop_is_listed_again() {
-    serviceWith(A, B).destroy()
+    services.destroy(serviceWith(A, B))
 
     serviceWith(A)
 
@@ -372,7 +377,7 @@ class WebHeadServiceRegistryTest : LynketRobolectricSuite() {
     ShadowSettings.setCanDrawOverlays(false)
     controller.get().onStartCommand(intentFor(C), 0, 3)
     idle()
-    controller.destroy()
+    services.destroy(controller)
 
     assertThat(listedUrls()).isEmpty()
   }
